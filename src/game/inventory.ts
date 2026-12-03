@@ -1,0 +1,142 @@
+/**
+ * Inventory operations as pure functions over GameStateData, so they are
+ * trivially unit-testable and shared by player, containers and vendors.
+ */
+import type { GameStateData, ItemStack } from '../state/GameState';
+import { ITEM, item, lootTable } from '../data';
+import type { Component } from '../data/types';
+import type { Rng } from '../core/Rng';
+
+export function count(inv: ItemStack[], id: string): number {
+  let n = 0;
+  for (const s of inv) if (s.id === id) n += s.count;
+  return n;
+}
+
+/** Add items; stacks identical unmodded items. */
+export function add(inv: ItemStack[], id: string, n = 1, extra?: Partial<ItemStack>): void {
+  if (n <= 0) return;
+  if (!extra) {
+    const s = inv.find((x) => x.id === id && !x.mods && !x.legendary && x.condition === undefined);
+    if (s) {
+      s.count += n;
+      return;
+    }
+  }
+  inv.push({ id, count: n, ...extra });
+}
+
+/** Remove up to n items; returns how many were removed. */
+export function remove(inv: ItemStack[], id: string, n = 1): number {
+  let left = n;
+  for (let i = inv.length - 1; i >= 0 && left > 0; i--) {
+    const s = inv[i]!;
+    if (s.id !== id) continue;
+    const take = Math.min(s.count, left);
+    s.count -= take;
+    left -= take;
+    if (s.count <= 0) inv.splice(i, 1);
+  }
+  return n - left;
+}
+
+export function weight(inv: ItemStack[]): number {
+  let w = 0;
+  for (const s of inv) w += (ITEM.get(s.id)?.weight ?? 0) * s.count;
+  return Math.round(w * 10) / 10;
+}
+
+export function value(inv: ItemStack[]): number {
+  let v = 0;
+  for (const s of inv) v += (ITEM.get(s.id)?.value ?? 0) * s.count;
+  return v;
+}
+
+/** Carry capacity from Strength (Fallout-like: 200 + 10/STR). */
+export function carryCapacity(state: GameStateData): number {
+  return 150 + state.player.attributes.str * 10 + (state.player.perks.packmule ?? 0) * 25;
+}
+
+/** Total component units available from junk + loose components. */
+export function componentsAvailable(inv: ItemStack[]): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const s of inv) {
+    const d = ITEM.get(s.id);
+    if (!d) continue;
+    if (d.componentOf) out[d.componentOf] = (out[d.componentOf] ?? 0) + s.count;
+    if (d.category === 'junk' && d.components) for (const [c, n] of Object.entries(d.components)) out[c] = (out[c] ?? 0) + n * s.count;
+  }
+  return out;
+}
+
+export function canAfford(inv: ItemStack[], cost: Partial<Record<Component, number>>): boolean {
+  const have = componentsAvailable(inv);
+  return Object.entries(cost).every(([c, n]) => (have[c] ?? 0) >= (n ?? 0));
+}
+
+/**
+ * Pay a component cost. Uses loose components first, then breaks down junk,
+ * cheapest-per-needed-unit first; leftovers from scrapped junk are returned
+ * as loose components (Fallout 4 behaviour). Returns false (and changes
+ * nothing) if unaffordable.
+ */
+export function payComponents(inv: ItemStack[], cost: Partial<Record<Component, number>>): boolean {
+  if (!canAfford(inv, cost)) return false;
+  const need: Record<string, number> = {};
+  for (const [c, n] of Object.entries(cost)) if (n) need[c] = n;
+  // 1. loose components
+  for (const c of Object.keys(need)) {
+    const looseId = `c_${c}`;
+    need[c]! -= remove(inv, looseId, need[c]!);
+  }
+  // 2. scrap junk
+  const leftovers: Record<string, number> = {};
+  while (Object.values(need).some((n) => n > 0)) {
+    let best: ItemStack | null = null;
+    let bestScore = -Infinity;
+    for (const s of inv) {
+      const d = ITEM.get(s.id);
+      if (d?.category !== 'junk' || !d.components) continue;
+      const useful = Object.entries(d.components).reduce((a, [c, n]) => a + Math.min(n, need[c] ?? 0), 0);
+      if (useful <= 0) continue;
+      const score = useful / Math.max(1, d.value);
+      if (score > bestScore) {
+        bestScore = score;
+        best = s;
+      }
+    }
+    if (!best) return false; // shouldn't happen after canAfford
+    const d = item(best.id);
+    remove(inv, best.id, 1);
+    for (const [c, n] of Object.entries(d.components!)) {
+      const used = Math.min(n, need[c] ?? 0);
+      if (need[c] !== undefined) need[c] -= used;
+      if (n - used > 0) leftovers[c] = (leftovers[c] ?? 0) + n - used;
+    }
+  }
+  for (const [c, n] of Object.entries(leftovers)) add(inv, `c_${c}`, n);
+  return true;
+}
+
+/** Break a junk item into loose components. */
+export function scrap(inv: ItemStack[], id: string): boolean {
+  const d = ITEM.get(id);
+  if (!d?.components || remove(inv, id, 1) !== 1) return false;
+  for (const [c, n] of Object.entries(d.components)) add(inv, `c_${c}`, n);
+  return true;
+}
+
+/** Roll a loot table into item stacks. `luck` (Instinkt/perk) adds bonus rolls. */
+export function rollLoot(tableId: string, rng: Rng, luck = 0): { items: ItemStack[]; caps: number } {
+  const t = lootTable(tableId);
+  const items: ItemStack[] = [];
+  for (const g of t.guaranteed ?? []) add(items, g.item, rng.int(g.min, g.max));
+  let rolls = rng.int(t.rolls[0], t.rolls[1]);
+  if (luck > 0 && rng.chance(Math.min(0.6, luck * 0.06))) rolls++;
+  for (let i = 0; i < rolls; i++) {
+    const e = rng.weighted(t.entries.map((x) => [x, x.w] as const));
+    add(items, e.item, rng.int(e.min ?? 1, e.max ?? 1));
+  }
+  const caps = t.caps ? rng.int(t.caps[0], t.caps[1]) : 0;
+  return { items, caps };
+}

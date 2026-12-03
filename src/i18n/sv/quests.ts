@@ -1,0 +1,53 @@
+/** Uppdragstexter: quests.<id>.title / desc / s<stage> / obj.<objective> */
+export const quests = {
+  mq01_flotten: {
+    title: 'Flotten',
+    desc: 'Familjens flotte i Kransjön. Allt vi äger flyter på fyrtio tomfat.',
+    s10: 'Ilse har varit tystlåten i veckor. I kväll vill hon prata.',
+    s20: 'Ilse tappade sin verktygsväska i bussvraket på sjöns botten. Vattnet faller – dyk nu, medan det är grunt. Ta det lugnt med syret.',
+    s30: 'Väskan är bärgad. Tillbaka till flotten innan mörkret.',
+    s40: 'Drönare. Konsortiets vita drönare, över flotten. De är här för Ilse.',
+    s50: 'De tog henne. Transportdrönaren flög österut, mot Takbyns hustak. Följ efter.',
+    done: 'Ilse är borta. Flotten ligger kvar i Kransjön, tommare än förut.',
+    obj: {
+      talk_ilse: 'Prata med Ilse',
+      get_toolkit: 'Hämta Ilses verktygsväska i bussvraket',
+      find_bus: 'Hitta bussvraket på botten',
+      return_raft: 'Återvänd till flotten',
+      kill_drones: 'Förstör drönarna',
+      open_chest: 'Ta pappas pistol ur kistan',
+      goto_takbyn: 'Följ drönarens kurs till Takbyn',
+    },
+  },
+  mq02_takbyn: {
+    title: 'Ett tak att stå på',
+    desc: 'Takbyn – tre skjul, ett vattentorn och Fria Flottans flagga på ett hustak i Kransjön.',
+    s10: 'Någon på Takbyn kan ha sett drönaren. Den som bestämmer här heter Hedda Varg.',
+    s20: 'Hedda hjälper till – om Takbyn får något tillbaka. Bygg en säng och en regnsamlare vid verkstadsbänken.',
+    s30: 'Takbyn har en säng till och vatten som inte smakar tak. Prata med Hedda.',
+    done: 'Hedda såg transportdrönaren dyka ner mot Sänkan, de gamla tunnelbanenedgångarna. Vid ebb går de att nå till fots. Spåret fortsätter där.',
+    obj: {
+      talk_hedda: 'Prata med Hedda Varg',
+      build_bed: 'Bygg en säng',
+      build_water: 'Bygg en regnsamlare',
+      build_food: 'Bygg en kelpodling (valfritt)',
+      report_hedda: 'Rapportera till Hedda',
+    },
+  },
+  sq_utkiken: {
+    title: 'Utkiken',
+    desc: 'Rostkrokarna på utkiken tömmer Tomas fiskenät varje natt.',
+    s10: 'Tomas vill att Rostkrokarna på utkiken nordost om Takbyn försvinner. Hur är hans sak; vad han betalar är min.',
+    s20: 'Utkiken är tyst. Tomas vill nog höra det från mig.',
+    done: 'Tomas nät får vara i fred. Ett tag.',
+    obj: { clear_lookout: 'Rensa Rostkrokarnas utkik', report_tomas: 'Prata med Tomas' },
+  },
+  sq_konsum: {
+    title: 'Sill i dill',
+    desc: 'Nells odlingar räcker inte till alla. Sjunkna Konsum har ett förråd som bara går att nå vid ebb.',
+    s10: 'Nell tror att kassavalvet i Sjunkna Konsum innehåller konserver. Valvet ligger i markplan – vänta på ebb.',
+    s20: 'Tre burkar sill. Nell väntar vid odlingarna.',
+    done: 'Takbyn äter sill i kväll. Ingen klagar på datumet.',
+    obj: { get_cans: 'Hämta 3 fiskkonserver från Sjunkna Konsum (ebb)', give_nell: 'Ge konserverna till Nell' },
+  },
+};

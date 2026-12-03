@@ -1,0 +1,442 @@
+/**
+ * Streams the city in 64 m chunks around the camera.
+ *
+ *  - Near ring (quality-dependent radius): full detail meshes, colliders,
+ *    containers, NPCs and lights.
+ *  - Far ring (up to draw distance): a merged low-detail LOD mesh per chunk.
+ *  - Beyond: fog + a static skyline of future zones.
+ *
+ * Chunk content is a pure function of the chunk coordinates (see City.ts),
+ * so unloading simply discards meshes; reloading regenerates them. At most a
+ * couple of chunks are generated per frame to avoid hitches.
+ */
+import * as THREE from 'three';
+import { ChunkCtx, type ContainerSpec, type FloaterSpec, type LightSpec, type NpcSpawn, type MatKey, type MarkerSpec } from './ChunkCtx';
+import { blockBuildings, blockExists, groundY, SEED } from './City';
+import { buildBuilding, streetProps } from './buildings';
+import { PREFABS } from './prefabs';
+import { LOCATIONS, BLOCK } from '../data/locations';
+import { SKYLINE } from '../data/zones';
+import type { CollisionWorld, Collider } from '../game/physics';
+import { facadeMaterials, concreteMaterial, woodMaterial, metalMaterial, propMaterial, clothMaterial, glowMaterial, lodMaterial } from '../render/materials';
+import { GeoBuilder } from '../render/GeoBuilder';
+import { Rng, hash2 } from '../core/Rng';
+import { waveHeight } from '../render/Water';
+
+export const CHUNK = 64;
+
+export interface WorldHooks {
+  addContainer(spec: ContainerSpec, anchor: THREE.Object3D | null): void;
+  removeContainer(id: string): void;
+  addInteractable(i: ChunkCtx['interactables'][number], anchor: THREE.Object3D | null): void;
+  removeInteractable(id: string): void;
+  addNpc(n: NpcSpawn): void;
+  removeNpc(id: string): void;
+  marker(m: MarkerSpec, anchor: THREE.Object3D | null): void;
+}
+
+function materialFor(key: MatKey): THREE.Material {
+  const [f0, f1] = facadeMaterials();
+  switch (key) {
+    case 'facade0':
+      return f0!;
+    case 'facade1':
+      return f1!;
+    case 'concrete':
+    case 'ground':
+      return concreteMaterial();
+    case 'wood':
+      return woodMaterial();
+    case 'metal':
+      return metalMaterial();
+    case 'cloth':
+      return clothMaterial();
+    case 'glowWarm':
+      return glowMaterial('#ffc070');
+    case 'glowRed':
+      return glowMaterial('#ff3020');
+    case 'glowCyan':
+      return glowMaterial('#60f0ff');
+    case 'prop':
+    default:
+      return propMaterial();
+  }
+}
+
+interface Chunk {
+  cx: number;
+  cz: number;
+  level: 'full' | 'lod';
+  group: THREE.Group;
+  colliders: Collider[];
+  containers: string[];
+  interactables: string[];
+  npcs: string[];
+  lights: THREE.PointLight[];
+  lightSpecs: LightSpec[];
+}
+
+/** A floating object (raft, dock, debris pallet) that rides the tide and waves. */
+export class Floater {
+  readonly group = new THREE.Group();
+  readonly colliders: { local: { minX: number; minY: number; minZ: number; maxX: number; maxY: number; maxZ: number }; c: Collider }[] = [];
+  y = 0;
+  lastDy = 0;
+  constructor(readonly spec: FloaterSpec) {}
+
+  update(level: number, t: number): void {
+    const s = this.spec;
+    const wave = waveHeight(s.x, s.z, t, 1) * 0.55;
+    const ny = level + wave + s.yOffset;
+    this.lastDy = ny - this.y;
+    this.y = ny;
+    this.group.position.set(s.x, ny, s.z);
+    // gentle visual roll
+    this.group.rotation.set(Math.sin(t * 0.7 + s.x) * 0.02, s.yaw, Math.cos(t * 0.6 + s.z) * 0.02);
+    for (const { local: l, c } of this.colliders) {
+      c.minX = s.x + l.minX;
+      c.maxX = s.x + l.maxX;
+      c.minZ = s.z + l.minZ;
+      c.maxZ = s.z + l.maxZ;
+      c.minY = ny + l.minY;
+      c.maxY = ny + l.maxY;
+    }
+  }
+
+  owns(c: Collider | null): boolean {
+    return !!c && this.colliders.some((x) => x.c === c);
+  }
+}
+
+export class ChunkManager {
+  readonly root = new THREE.Group();
+  private chunks = new Map<string, Chunk>();
+  readonly floaters = new Map<string, Floater>();
+  private queue: { cx: number; cz: number; level: 'full' | 'lod' }[] = [];
+  private activeLights: THREE.PointLight[] = [];
+  fullRadius = 3;
+  lodRadius = 7;
+  /** Generated chunk count since start (debug overlay). */
+  generated = 0;
+
+  constructor(
+    private world: CollisionWorld,
+    private hooks: WorldHooks,
+    private castShadows: boolean,
+  ) {
+    this.root.name = 'world';
+    this.root.add(this.buildSkyline());
+  }
+
+  setRadii(full: number, drawDistance: number): void {
+    this.fullRadius = full;
+    this.lodRadius = Math.max(full + 1, Math.ceil(drawDistance / CHUNK));
+  }
+
+  /** Synchronously load everything around a point (used behind the loading screen). */
+  preload(x: number, z: number): void {
+    this.update(x, z, Infinity);
+  }
+
+  /** Call every frame with the camera position. */
+  update(x: number, z: number, budget = 2): void {
+    const ccx = Math.floor(x / CHUNK),
+      ccz = Math.floor(z / CHUNK);
+    const want = new Map<string, 'full' | 'lod'>();
+    const R = this.lodRadius;
+    for (let dz = -R; dz <= R; dz++)
+      for (let dx = -R; dx <= R; dx++) {
+        const d = Math.hypot(dx, dz);
+        if (d > R + 0.5) continue;
+        want.set(`${ccx + dx},${ccz + dz}`, d <= this.fullRadius + 0.5 ? 'full' : 'lod');
+      }
+    // unload / downgrade
+    for (const [k, ch] of this.chunks) {
+      const w = want.get(k);
+      if (!w || w !== ch.level) this.unload(k);
+    }
+    // queue missing, nearest first
+    this.queue = [];
+    for (const [k, level] of want) {
+      if (this.chunks.has(k)) continue;
+      const [cx, cz] = k.split(',').map(Number) as [number, number];
+      this.queue.push({ cx, cz, level });
+    }
+    const pri = (q: { cx: number; cz: number; level: string }) => Math.hypot(q.cx - ccx, q.cz - ccz) + (q.level === 'full' ? 0 : 100);
+    this.queue.sort((a, b) => pri(a) - pri(b));
+    let n = 0;
+    while (this.queue.length && n < budget) {
+      const q = this.queue.shift()!;
+      this.load(q.cx, q.cz, q.level);
+      n += q.level === 'full' ? 1 : 0.34;
+    }
+    this.updateLights(x, z);
+  }
+
+  get pending(): number {
+    return this.queue.length;
+  }
+
+  private generate(cx: number, cz: number): ChunkCtx {
+    const ctx = new ChunkCtx();
+    const x0 = cx * CHUNK,
+      z0 = cz * CHUNK;
+    // Blocks whose centre lies in this chunk
+    const i0 = Math.floor(x0 / BLOCK) - 1,
+      i1 = Math.floor((x0 + CHUNK) / BLOCK) + 1;
+    const j0 = Math.floor(z0 / BLOCK) - 1,
+      j1 = Math.floor((z0 + CHUNK) / BLOCK) + 1;
+    for (let i = i0; i <= i1; i++)
+      for (let j = j0; j <= j1; j++) {
+        const bcx = i * BLOCK + BLOCK / 2,
+          bcz = j * BLOCK + BLOCK / 2;
+        if (bcx < x0 || bcx >= x0 + CHUNK || bcz < z0 || bcz >= z0 + CHUNK) continue;
+        if (!blockExists(i, j)) continue;
+        for (const b of blockBuildings(i, j)) buildBuilding(ctx, b);
+        streetProps(ctx, i, j, i * BLOCK, j * BLOCK, groundY(bcx, bcz));
+      }
+    // Hand-placed locations
+    for (const loc of LOCATIONS) {
+      const [lx, , lz] = loc.pos;
+      if (lx < x0 || lx >= x0 + CHUNK || lz < z0 || lz >= z0 + CHUNK) continue;
+      if (loc.prefab) PREFABS[loc.prefab]?.(ctx, loc);
+      loc.containers?.forEach((c, n) =>
+        ctx.containers.push({ id: `${loc.id}:c${n}`, loot: c.loot, x: lx + c.offset[0], y: loc.pos[1] + c.offset[1], z: lz + c.offset[2], yaw: 0, kind: c.kind ?? 'crate', locked: c.locked, requiresTide: c.requiresTide }),
+      );
+    }
+    // Containers get a simple mesh
+    for (const c of ctx.containers) containerMesh(ctx, c);
+    this.ground(ctx, cx, cz);
+    this.generated++;
+    return ctx;
+  }
+
+  private ground(ctx: ChunkCtx, cx: number, cz: number): void {
+    const g = ctx.geo('ground');
+    const N = 16,
+      s = CHUNK / N;
+    const x0 = cx * CHUNK,
+      z0 = cz * CHUNK;
+    const col = new THREE.Color();
+    for (let i = 0; i < N; i++)
+      for (let j = 0; j < N; j++) {
+        const xa = x0 + i * s,
+          xb = xa + s,
+          za = z0 + j * s,
+          zb = za + s;
+        const ya = groundY(xa, za),
+          yb = groundY(xb, za),
+          yc = groundY(xb, zb),
+          yd = groundY(xa, zb);
+        const avg = (ya + yb + yc + yd) / 4;
+        const n = hash2(i + cx * N, j + cz * N, 3);
+        if (avg > -2) col.setRGB(0.36 + n * 0.06, 0.35 + n * 0.05, 0.31 + n * 0.04); // silted asphalt
+        else col.setRGB(0.3 + n * 0.08, 0.3 + n * 0.06, 0.22 + n * 0.04); // lake mud
+        g.quadAuto([xa, yd, zb], [xb, yc, zb], [xb, yb, za], [xa, ya, za], col);
+      }
+  }
+
+  private load(cx: number, cz: number, level: 'full' | 'lod'): void {
+    const key = `${cx},${cz}`;
+    const ctx = this.generate(cx, cz);
+    const group = new THREE.Group();
+    group.name = `chunk ${key} ${level}`;
+    const chunk: Chunk = { cx, cz, level, group, colliders: [], containers: [], interactables: [], npcs: [], lights: [], lightSpecs: [] };
+    if (level === 'full') {
+      for (const [k, gb] of ctx.b) {
+        if (gb.empty) continue;
+        const mesh = new THREE.Mesh(gb.build(), materialFor(k));
+        mesh.castShadow = this.castShadows && !k.startsWith('glow') && k !== 'ground';
+        mesh.receiveShadow = this.castShadows && !k.startsWith('glow');
+        mesh.matrixAutoUpdate = false;
+        mesh.updateMatrix();
+        group.add(mesh);
+      }
+      for (const c of ctx.colliders) chunk.colliders.push(this.world.add(c.box, { material: c.material }));
+      for (const c of ctx.containers) {
+        this.hooks.addContainer(c, null);
+        chunk.containers.push(c.id);
+      }
+      for (const it of ctx.interactables) {
+        this.hooks.addInteractable(it, null);
+        chunk.interactables.push(it.id);
+      }
+      for (const n of ctx.npcs) {
+        this.hooks.addNpc(n);
+        chunk.npcs.push(n.id);
+      }
+      for (const m of ctx.markers) this.hooks.marker(m, null);
+      chunk.lightSpecs = ctx.lights;
+      for (const f of ctx.floaters) this.ensureFloater(f);
+    } else {
+      // LOD: merge facades into one mesh, roofs + concrete into another, plus coarse ground.
+      const facade = new GeoBuilder();
+      const rest = new GeoBuilder();
+      for (const [k, gb] of ctx.b) {
+        const target = k === 'facade0' || k === 'facade1' ? facade : k === 'concrete' || k === 'ground' ? rest : null;
+        if (!target || gb.empty) continue;
+        appendBuilder(target, gb);
+      }
+      if (!facade.empty) group.add(staticMesh(facade.build(), facadeMaterials()[0]!));
+      if (!rest.empty) group.add(staticMesh(rest.build(), lodMaterial()));
+      for (const f of ctx.floaters) this.ensureFloater(f);
+      for (const m of ctx.markers) this.hooks.marker(m, null);
+    }
+    this.root.add(group);
+    this.chunks.set(key, chunk);
+  }
+
+  private ensureFloater(spec: FloaterSpec): void {
+    if (this.floaters.has(spec.id)) return;
+    const f = new Floater(spec);
+    const ctx = new ChunkCtx();
+    spec.build(ctx);
+    for (const c of ctx.containers) containerMesh(ctx, c);
+    for (const [k, gb] of ctx.b) {
+      if (gb.empty) continue;
+      const m = new THREE.Mesh(gb.build(), materialFor(k));
+      m.castShadow = m.receiveShadow = this.castShadows;
+      f.group.add(m);
+    }
+    for (const c of ctx.containers) {
+      const anchor = new THREE.Object3D();
+      anchor.position.set(c.x, c.y, c.z);
+      f.group.add(anchor);
+      this.hooks.addContainer({ ...c }, anchor);
+    }
+    for (const it of ctx.interactables) {
+      const anchor = new THREE.Object3D();
+      anchor.position.set(it.x, it.y, it.z);
+      f.group.add(anchor);
+      this.hooks.addInteractable(it, anchor);
+    }
+    for (const m of ctx.markers) {
+      const anchor = new THREE.Object3D();
+      anchor.position.set(m.x, m.y, m.z);
+      f.group.add(anchor);
+      this.hooks.marker(m, anchor);
+    }
+    for (const c of ctx.colliders) f.colliders.push({ local: { ...c.box }, c: this.world.add({ ...c.box }, { material: c.material }) });
+    this.floaters.set(spec.id, f);
+    this.root.add(f.group);
+  }
+
+  private unload(key: string): void {
+    const ch = this.chunks.get(key);
+    if (!ch) return;
+    this.root.remove(ch.group);
+    ch.group.traverse((o) => (o as THREE.Mesh).geometry?.dispose());
+    for (const c of ch.colliders) this.world.remove(c);
+    for (const id of ch.containers) this.hooks.removeContainer(id);
+    for (const id of ch.interactables) this.hooks.removeInteractable(id);
+    for (const id of ch.npcs) this.hooks.removeNpc(id);
+    this.chunks.delete(key);
+  }
+
+  updateFloaters(level: number, t: number): void {
+    for (const f of this.floaters.values()) f.update(level, t);
+  }
+
+  /** Only the nearest few point lights are real lights (mobile budget). */
+  private updateLights(x: number, z: number): void {
+    const specs: LightSpec[] = [];
+    for (const ch of this.chunks.values()) specs.push(...ch.lightSpecs);
+    specs.sort((a, b) => Math.hypot(a.x - x, a.z - z) - Math.hypot(b.x - x, b.z - z));
+    const max = 4;
+    while (this.activeLights.length < max) {
+      const l = new THREE.PointLight('#fff', 0, 10, 2);
+      l.castShadow = false;
+      this.activeLights.push(l);
+      this.root.add(l);
+    }
+    this.activeLights.forEach((l, i) => {
+      const s = specs[i];
+      if (!s || Math.hypot(s.x - x, s.z - z) > 90) {
+        l.intensity = 0;
+        l.userData.spec = null;
+        return;
+      }
+      l.position.set(s.x, s.y, s.z);
+      l.color.set(s.color);
+      l.distance = s.distance;
+      l.userData.spec = s;
+    });
+  }
+
+  /** Per-frame light flicker and night boost. */
+  animateLights(t: number, night: number): void {
+    for (const l of this.activeLights) {
+      const s = l.userData.spec as LightSpec | null;
+      if (!s) continue;
+      const fl = s.flicker ? 0.8 + Math.sin(t * 13 + s.x) * 0.1 + Math.sin(t * 31 + s.z) * 0.1 : 1;
+      l.intensity = s.intensity * fl * (0.35 + night * 0.9);
+    }
+  }
+
+  private buildSkyline(): THREE.Object3D {
+    const g = new GeoBuilder();
+    const rng = new Rng(SEED + 7);
+    for (const s of SKYLINE)
+      for (let i = 0; i < s.count; i++) {
+        const a = rng.range(0, Math.PI * 2),
+          r = Math.sqrt(rng.next()) * s.radius;
+        const x = s.center[0] + Math.cos(a) * r,
+          z = s.center[1] + Math.sin(a) * r;
+        const w = rng.range(14, 34),
+          h = rng.range(s.minH, s.maxH);
+        const c = 0.35 + rng.next() * 0.15;
+        g.box(x, -14, z, w, h + 14, w * rng.range(0.7, 1.3), { color: new THREE.Color(c, c * 1.02, c * 1.06), uvScale: [16, 24], skip: { ny: true } });
+        if (h > 80 && rng.chance(0.5)) g.box(x, h - 14, z, w * 0.5, 18, w * 0.5, { color: new THREE.Color(c, c, c), uvScale: [16, 24] });
+      }
+    const m = staticMesh(g.build(), facadeMaterials()[1]!);
+    m.name = 'skyline';
+    return m;
+  }
+
+  dispose(): void {
+    for (const k of [...this.chunks.keys()]) this.unload(k);
+    for (const f of this.floaters.values()) for (const c of f.colliders) this.world.remove(c.c);
+    this.floaters.clear();
+  }
+
+  get loadedCount(): number {
+    return this.chunks.size;
+  }
+}
+
+function staticMesh(geo: THREE.BufferGeometry, mat: THREE.Material): THREE.Mesh {
+  const m = new THREE.Mesh(geo, mat);
+  m.matrixAutoUpdate = false;
+  m.updateMatrix();
+  return m;
+}
+
+function appendBuilder(target: GeoBuilder, src: GeoBuilder): void {
+  // Re-emit src quads into target (src is quads/tris already in world space).
+  const base = target.vertexCount;
+  target.pos.push(...src.pos);
+  target.nor.push(...src.nor);
+  target.uv.push(...src.uv);
+  target.col.push(...src.col);
+  const idx = (src as unknown as { idx: number[] }).idx;
+  (target as unknown as { idx: number[] }).idx.push(...idx.map((i) => i + base));
+}
+
+/** Visual for a loot container. */
+function containerMesh(ctx: ChunkCtx, c: ContainerSpec): void {
+  switch (c.kind) {
+    case 'locker':
+      ctx.box('metal', c.x, c.y, c.z, 0.9, 1.9, 0.6, { color: '#4a6a6a', rotY: c.yaw });
+      break;
+    case 'safe':
+      ctx.box('metal', c.x, c.y, c.z, 0.9, 0.9, 0.8, { color: '#3a3f44', rotY: c.yaw });
+      break;
+    case 'chest':
+      ctx.box('wood', c.x, c.y, c.z, 1.2, 0.7, 0.7, { color: '#7a5030', rotY: c.yaw });
+      ctx.geo('metal').box(c.x, c.y + 0.5, c.z, 1.22, 0.08, 0.72, { color: '#8a8a7a', rotY: c.yaw });
+      break;
+    default:
+      ctx.box('wood', c.x, c.y, c.z, 1.0, 0.8, 1.0, { color: '#8a6a40', rotY: c.yaw, jitter: 0.2 });
+      ctx.geo('wood').box(c.x, c.y + 0.8, c.z, 1.04, 0.06, 1.04, { color: '#6a4a2a', rotY: c.yaw });
+  }
+}
