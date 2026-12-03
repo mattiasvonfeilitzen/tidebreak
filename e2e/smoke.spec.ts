@@ -56,7 +56,24 @@ test('boots, plays and saves', async ({ page }) => {
 
   // Talk to Ilse (she stands in front of you on the raft) and accept the dive.
   // Wait for the interaction prompt first – software-rendered CI can take a while to settle.
-  await expect(page.locator('#hud .prompt')).toContainText('Ilse', { timeout: 90_000 });
+  try {
+    await expect(page.locator('#hud .prompt')).toContainText('Ilse', { timeout: 90_000 });
+  } catch (err) {
+    // Diagnostics for CI-only failures.
+    const info = await page.evaluate(() => {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const tb = (window as any).__tb;
+      const g = tb?.game;
+      const b = g?.player.body;
+      const near = g ? [...g.interactions.items.values()].map((i: { id: string; pos: { x: number; y: number; z: number }; anchor: { getWorldPosition(v: unknown): { x: number; y: number; z: number } } | null }) => {
+        const p = i.anchor ? i.anchor.getWorldPosition(new (g.camera.position.constructor)()) : i.pos;
+        return { id: i.id, d: Math.hypot(p.x - b.x, p.y - b.y, p.z - b.z).toFixed(1), y: p.y.toFixed(2) };
+      }).filter((x: { d: string }) => Number(x.d) < 12) : [];
+      return { screen: tb?.screen, dbg: g?.debugInfo(), yaw: g?.player.yaw, pitch: g?.player.pitch, frozen: g?.player.frozen, realTime: g?.realTime, near, device: g?.input?.lastDevice, lock: !!document.pointerLockElement };
+    });
+    console.log('DIAG', JSON.stringify(info));
+    throw err;
+  }
   await page.keyboard.press('KeyE');
   await expect(page.locator('#dialogue')).toBeVisible({ timeout: 10_000 });
   await shot(page, '03b-dialogue');
