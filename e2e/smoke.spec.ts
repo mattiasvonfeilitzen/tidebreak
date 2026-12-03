@@ -38,8 +38,10 @@ test('boots, plays and saves', async ({ page }) => {
   await shot(page, '03-world');
 
   // Talk to Ilse (she stands in front of you on the raft) and accept the dive.
+  // Wait for the interaction prompt first – software-rendered CI can take a while to settle.
+  await expect(page.locator('#hud .prompt')).toContainText('Ilse', { timeout: 30_000 });
   await page.keyboard.press('KeyE');
-  await expect(page.locator('#dialogue')).toBeVisible();
+  await expect(page.locator('#dialogue')).toBeVisible({ timeout: 10_000 });
   await shot(page, '03b-dialogue');
   await page.click('#dlg-opt-0');
   await page.click('#dlg-opt-0');
