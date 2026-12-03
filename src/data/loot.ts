@@ -72,6 +72,36 @@ export const LOOT: LootTable[] = [
     guaranteed: [{ item: 'armor_rubber_chest', min: 1, max: 1 }],
     caps: [30, 60],
   },
+  {
+    id: 'industrial',
+    rolls: [2, 4],
+    entries: [{ item: 'gear_set', w: 4 }, { item: 'pipe_section', w: 4 }, { item: 'car_battery', w: 2 }, { item: 'glue_tube', w: 2 }, { item: 'cleaning_fluid', w: 3 }, { item: 'rope_coil', w: 3 }, { item: 'ammo_pipe', w: 4, min: 6, max: 14 }, { item: 'grenade_pipe', w: 1.5 }, { item: 'armor_scrap_chest', w: 0.5 }, { item: 'bobby_pin', w: 2, min: 1, max: 3 }],
+    caps: [5, 25],
+  },
+  {
+    id: 'konsortiet_cache',
+    rolls: [2, 4],
+    entries: [{ item: 'fiber_cable', w: 3 }, { item: 'circuit_board', w: 3 }, { item: 'alloy_fragment', w: 2 }, { item: 'grenade_emp', w: 2 }, { item: 'focus_tab', w: 2 }, { item: 'code_breaker', w: 1 }, { item: 'dead_corecell', w: 2 }, { item: 'antitox', w: 1 }, { item: 'clean_water', w: 2 }],
+    caps: [25, 70],
+  },
+  {
+    id: 'lab_cache',
+    rolls: [3, 5],
+    entries: [{ item: 'antitox', w: 3 }, { item: 'filter_pill', w: 3 }, { item: 'deepbreath', w: 3 }, { item: 'air_canister', w: 3 }, { item: 'chitin_paste', w: 2 }, { item: 'focus_tab', w: 1 }, { item: 'circuit_board', w: 2 }, { item: 'alloy_fragment', w: 1 }, { item: 'diver_hood', w: 0.6 }, { item: 'wetsuit', w: 0.4 }],
+    caps: [20, 60],
+  },
+  {
+    id: 'cult_offering',
+    rolls: [2, 3],
+    entries: [{ item: 'kelp_raw', w: 4, min: 2, max: 5 }, { item: 'kelp_stew', w: 2 }, { item: 'saltrush', w: 2 }, { item: 'ceramic_mug', w: 2 }, { item: 'toy_boat', w: 1 }, { item: 'old_phone', w: 1 }, { item: 'chitin_paste', w: 1 }],
+    caps: [5, 40],
+  },
+  {
+    id: 'storm_cache',
+    rolls: [3, 6],
+    entries: [{ item: 'alloy_fragment', w: 3 }, { item: 'fiber_cable', w: 3 }, { item: 'car_battery', w: 2 }, { item: 'grenade_emp', w: 2 }, { item: 'grenade_pipe', w: 2 }, { item: 'ammo_harpoon', w: 3, min: 4, max: 8 }, { item: 'ammo_pipe', w: 3, min: 10, max: 20 }, { item: 'saltrush', w: 2 }, { item: 'focus_tab', w: 1 }, { item: 'armor_scrap_chest', w: 1 }],
+    caps: [40, 120],
+  },
   { id: 'mudcrab', rolls: [1, 2], entries: [{ item: 'crab_meat_raw', w: 5 }, { item: 'crab_shell', w: 4 }] },
   {
     id: 'raider',

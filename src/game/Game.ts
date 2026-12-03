@@ -25,7 +25,7 @@ import { tideLevel, tideRising, tidePhase, gameSecondsPerRealSecond, clockString
 import { Hud, type CompassMarker } from '../ui/Hud';
 import { EventBus } from '../core/EventBus';
 import { ChunkManager, type WorldHooks } from '../world/ChunkManager';
-import { groundY, zoneAt } from '../world/City';
+import { groundY, locY, zoneAt } from '../world/City';
 import { EnemyManager, type Enemy, type EnemyHost, type PlayerTarget } from './enemies';
 import { WeaponSystem, FISTS, type CombatHost } from './Weapons';
 import { NpcManager } from './Npcs';
@@ -35,7 +35,7 @@ import { addXp, type RulesEvents } from './rules';
 import { DialogueRunner } from './Dialogue';
 import { Settlements, BuildMode, SETTLEMENTS } from './Settlement';
 import { LOCATIONS } from '../data/locations';
-import { ITEM, LOCATION, NPC, ENEMY, item as itemDef, TERMINAL, BUFF, VENDOR, PERK } from '../data';
+import { ITEM, LOCATION, NPC, ENEMY, item as itemDef, TERMINAL, BUFF, VENDOR, PERK, ZONE } from '../data';
 import type { DamageType, WeaponDef, LocationDef, ThrownInfo, BenchId, RecipeDef } from '../data/types';
 import { add, count, remove, rollLoot, weight, carryCapacity, scrap } from './inventory';
 import { playerDamage, enemyDamage, maxHp, xpForLevel, focusHitChance, applyArmor, type BodyPart } from './combat';
@@ -72,6 +72,11 @@ interface ContainerRef {
   /** Lock level 0–3 (undefined = unlocked). */
   locked?: number;
   terminal?: string;
+}
+
+interface ElevatorData {
+  stops: { x: number; y: number; z: number; kind: 'base' | 'bridge' | 'roof' }[];
+  index: number;
 }
 
 type Modal = 'none' | 'pip' | 'dialogue' | 'loot' | 'sleep' | 'death' | 'bench' | 'trade' | 'hack' | 'lock';
@@ -271,7 +276,7 @@ export class Game {
       },
       removeContainer: (id) => this.interactions.remove(id),
       addInteractable: (i, anchor) => {
-        const kind: InteractKind = i.kind === 'workshop' || i.kind === 'bed' || i.kind === 'terminal' || i.kind === 'bench' || i.kind === 'detox' ? i.kind : 'placed';
+        const kind: InteractKind = i.kind === 'workshop' || i.kind === 'bed' || i.kind === 'terminal' || i.kind === 'bench' || i.kind === 'detox' || i.kind === 'elevator' ? i.kind : 'placed';
         this.interactions.add({ id: i.id, kind, pos: new THREE.Vector3(i.x, i.y, i.z), anchor, data: i.data });
       },
       removeInteractable: (id) => this.interactions.remove(id),
@@ -609,11 +614,15 @@ export class Game {
   private spawnLocation(loc: LocationDef): boolean {
     const s = this.state;
     const ground = groundY(loc.pos[0], loc.pos[2]);
-    const raised = loc.pos[1] > ground + 1;
+    const ly = locY(loc);
+    const raised = ly > ground + 1;
     if (raised) {
-      const probe = this.collision.raycast(loc.pos[0], loc.pos[1] + 4, loc.pos[2], 0, -1, 0, 8);
+      const probe = this.collision.raycast(loc.pos[0], ly + 4, loc.pos[2], 0, -1, 0, 8);
       if (!probe) return false;
     }
+    // Enemies scale with the player but stay inside the zone's level band.
+    const band = ZONE.get(loc.zone)?.levelRange ?? [1, 99];
+    const level = Math.min(band[1], Math.max(band[0], s.player.level));
     loc.spawns!.forEach((sp, gi) => {
       const def = ENEMY.get(sp.enemy)!;
       for (let n = 0; n < sp.count; n++) {
@@ -625,16 +634,16 @@ export class Game {
           z = loc.pos[2] + rng.range(-r, r);
         let y = Math.max(groundY(x, z), -40);
         if (raised) {
-          const hit = this.collision.raycast(x, loc.pos[1] + 4, z, 0, -1, 0, 10);
-          if (hit) y = loc.pos[1] + 4 - hit.dist;
+          const hit = this.collision.raycast(x, ly + 4, z, 0, -1, 0, 10);
+          if (hit) y = ly + 4 - hit.dist;
           else {
             x = loc.pos[0];
             z = loc.pos[2];
-            y = loc.pos[1] + 0.2;
+            y = ly + 0.2;
           }
         }
         if (def.flies) y = Math.max(y, this.waterLevel) + 4 + rng.range(0, 3);
-        this.enemies.spawn(sp.enemy, id, sp.tag ?? loc.id, new THREE.Vector3(x, y + 0.05, z), Math.max(sp.level ?? 1, s.player.level));
+        this.enemies.spawn(sp.enemy, id, sp.tag ?? loc.id, new THREE.Vector3(x, y + 0.05, z), Math.max(sp.level ?? 1, level));
       }
     });
     return true;
@@ -1112,6 +1121,8 @@ export class Game {
         return { text: t('interact.bench', { name: t(`bench.${i.data as BenchId}` as 'bench.weapon') }) };
       case 'detox':
         return { text: t('interact.detox') };
+      case 'elevator':
+        return { text: t('interact.elevator') };
       case 'corpse': {
         const e = i.data as Enemy;
         const name = tr(`enemies.${e.def.id}.name`);
@@ -1162,6 +1173,8 @@ export class Game {
         return this.openBench(i.data as BenchId);
       case 'detox':
         return this.detox();
+      case 'elevator':
+        return this.openElevator(i.data as ElevatorData);
     }
   }
 
@@ -1472,6 +1485,36 @@ export class Game {
       this.closeModal();
       if (hours !== null) void this.sleep(hours);
     });
+  }
+
+  private openElevator(e: ElevatorData): void {
+    if (!this.uiRoot) return;
+    const label = (st: ElevatorData['stops'][number]) => t(`elevator.${st.kind}`, { h: Math.round(st.y - this.waterLevel) });
+    const opts = e.stops.map((st, n) => ({ label: n === e.index ? t('elevator.here', { s: label(st) }) : label(st), hours: n, disabled: n === e.index }));
+    this.modal = 'sleep';
+    this.input.exitPointerLock();
+    this.sleepUi = new SleepUi(
+      this.uiRoot,
+      opts,
+      (n) => {
+        this.closeModal();
+        if (n !== null && n !== e.index) void this.rideElevator(e.stops[n]!);
+      },
+      t('elevator.title'),
+      'elev',
+    );
+  }
+
+  private async rideElevator(to: { x: number; y: number; z: number }): Promise<void> {
+    this.fadeEl?.classList.add('on');
+    this.modal = 'sleep';
+    sfx.ui('click');
+    await wait(500);
+    this.player.setPosition(to.x, to.y + 0.1, to.z);
+    this.state.world.time += 30;
+    await wait(300);
+    this.modal = 'none';
+    this.fadeEl?.classList.remove('on');
   }
 
   private async sleep(hours: number): Promise<void> {

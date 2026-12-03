@@ -2,7 +2,7 @@
  * Geometry for procedural buildings and street furniture.
  */
 import type { ChunkCtx } from './ChunkCtx';
-import type { Building } from './City';
+import { bridgesTo, type Building, type SkyBridge } from './City';
 import { Rng } from '../core/Rng';
 
 const PALETTE_TANK = ['#7b4a2e', '#4f5d5f', '#6d6a4e'];
@@ -13,7 +13,10 @@ export function buildBuilding(ctx: ChunkCtx, b: Building, withContainers = true)
   const h = b.y1 - b.y0;
   const tint = `rgb(${Math.round(b.tint[0] * 255)},${Math.round(b.tint[1] * 255)},${Math.round(b.tint[2] * 255)})`;
   // Body (facade) – top/bottom skipped; roof slab added separately.
-  ctx.box(b.variant === 0 ? 'facade0' : 'facade1', b.x, b.y0, b.z, b.w, h - 0.3, b.d, { color: tint, uvScale: [16, 24], skip: { py: true, ny: true } });
+  const facadeKey = (['facade0', 'facade1', 'facade2', 'facade3'] as const)[b.variant];
+  ctx.box(facadeKey, b.x, b.y0, b.z, b.w, h - 0.3, b.d, { color: tint, uvScale: [16, 24], skip: { py: true, ny: true } });
+  if (b.shape === 'house') return house(ctx, b, rng);
+  if (b.elevator) elevator(ctx, b, rng);
   // Roof slab + parapet
   const roofCol = '#77786f';
   ctx.box('concrete', b.x, b.y1 - 0.3, b.z, b.w, 0.3, b.d, { color: roofCol, uvScale: [6, 6] }, false);
@@ -52,6 +55,16 @@ export function buildBuilding(ctx: ChunkCtx, b: Building, withContainers = true)
     roomZ = b.d / 2 - 2;
   if (roomX < 1.5 || roomZ < 1.5) return;
   const spot = () => [b.x + rng.range(-roomX, roomX), b.z + rng.range(-roomZ, roomZ)] as const;
+  if (b.shape === 'warehouse') {
+    // Saw-tooth roof lights and stacked shipping containers.
+    const n = Math.max(1, Math.floor(b.d / 6));
+    for (let k = 0; k < n; k++) ctx.geo('metal').prism(b.x, b.y1, b.z - b.d / 2 + 3 + k * 6, b.w - 1.5, 1.4, 2.6, '#5a5e5a');
+    if (rng.chance(0.6)) {
+      const [cx, cz] = spot();
+      const cols = ['#8a3a2a', '#2a5a7a', '#3a6a3a', '#a07a2a'];
+      for (let k = 0; k < rng.int(1, 3); k++) ctx.box('metal', cx, b.y1 + k * 2.6, cz, 6, 2.6, 2.5, { color: rng.pick(cols), jitter: 0.1 }, true, 'metal');
+    }
+  }
   if (rng.chance(0.6)) {
     const [sx, sz] = spot();
     // stair hut with door
@@ -200,4 +213,87 @@ export function streetProps(ctx: ChunkCtx, i: number, j: number, x0: number, z0:
       ctx.box('concrete', x, streetY, z, 2.4, 0.9, 0.6, { color: '#a59a80', rotY: rng.range(0, 3) });
     }
   }
+}
+
+/** Gabled suburban house (Kelpskogen): the roof is a prism, eaves at y1. */
+function house(ctx: ChunkCtx, b: Building, rng: Rng): void {
+  const roofH = Math.min(b.w, b.d) * 0.35;
+  const alongX = b.w >= b.d;
+  const col = rng.pick(['#6a3a2e', '#4a4a48', '#5a4a3a', '#3e4e4a']);
+  ctx.geo('metal').prism(b.x, b.y1 - 0.3, b.z, alongX ? b.w + 0.6 : b.d + 0.6, roofH, alongX ? b.d + 0.6 : b.w + 0.6, col, alongX ? 0 : Math.PI / 2);
+  // You can stand on the ridge line, roughly.
+  ctx.collider(b.x - b.w / 2, b.y0, b.z - b.d / 2, b.x + b.w / 2, b.y1 + roofH * 0.45, b.z + b.d / 2);
+  if (rng.chance(0.5)) ctx.box('concrete', b.x + b.w * 0.25, b.y1 - 0.3, b.z, 0.7, roofH + 0.6, 0.7, { color: '#6a5a50' }, false); // chimney
+  // Kelp: the suburb is drowning in it.
+  for (let k = 0; k < 3; k++) kelp(ctx, b.x + rng.range(-b.w, b.w), b.z + rng.range(-b.d, b.d), b.y0, rng);
+}
+
+/** A kelp strand from the bottom towards the surface. */
+export function kelp(ctx: ChunkCtx, x: number, z: number, y0: number, rng: Rng): void {
+  const h = Math.max(1, -y0 + rng.range(-1.5, 0.8));
+  const g = ctx.geo('cloth');
+  let cx = x,
+    cz = z;
+  const segs = Math.max(2, Math.round(h / 1.6));
+  for (let k = 0; k < segs; k++) {
+    g.box(cx, y0 + (k * h) / segs, cz, 0.18, h / segs + 0.05, 0.5, { color: k % 2 ? '#3c5a2a' : '#4a6a30', rotY: rng.range(0, 3) });
+    cx += rng.range(-0.3, 0.3);
+    cz += rng.range(-0.3, 0.3);
+  }
+}
+
+/**
+ * Glasrevet tower elevator: a door on a ledge just above the waterline, plus
+ * a stop on the roof and at every sky bridge that ends at this tower. Each
+ * stop is an interactable listing all stops (the Game teleports between them).
+ */
+function elevator(ctx: ChunkCtx, b: Building, rng: Rng): void {
+  const side = rng.int(0, 3);
+  const stops: { x: number; y: number; z: number; kind: 'base' | 'bridge' | 'roof' }[] = [];
+  const out = (sd: number, dist: number, along = 0): [number, number] =>
+    sd === 0 ? [b.x + along, b.z + b.d / 2 + dist] : sd === 1 ? [b.x + along, b.z - b.d / 2 - dist] : sd === 2 ? [b.x + b.w / 2 + dist, b.z + along] : [b.x - b.w / 2 - dist, b.z + along];
+  // Base ledge above high tide, reachable by boat or by swimming.
+  const ledgeY = 2.4;
+  const [lx, lz] = out(side, 1.5);
+  const alongX = side < 2;
+  ctx.box('concrete', lx, ledgeY - 0.4, lz, alongX ? 4 : 3, 0.4, alongX ? 3 : 4, { color: '#7a7c76' });
+  ctx.box('metal', lx, ledgeY - 3.4, lz, 0.3, 3, 0.3, { color: '#3a3c3a' }, false);
+  doorPanel(ctx, b, side, ledgeY);
+  stops.push({ x: lx, y: ledgeY, z: lz, kind: 'base' });
+  for (const br of bridgesTo(b)) {
+    const bx = br.x1 + Math.sign(br.x1 - br.x0) * -0.6,
+      bz = br.z1 + Math.sign(br.z1 - br.z0) * -0.6;
+    stops.push({ x: bx, y: br.y, z: bz, kind: 'bridge' });
+  }
+  stops.push({ x: b.x, y: b.y1, z: b.z, kind: 'roof' });
+  // Elevator machine room on the roof.
+  ctx.box('concrete', b.x, b.y1, b.z + 2.2, 3, 2.8, 2.2, { color: '#6e6f68' });
+  ctx.box('glowCyan', b.x, b.y1 + 2.4, b.z + 1.09, 0.4, 0.15, 0.02);
+  stops.forEach((st, n) => ctx.interactables.push({ id: `elev:${b.seed}:${n}`, kind: 'elevator', x: st.x, y: st.y + 1.2, z: st.z, data: { stops, index: n } }));
+}
+
+function doorPanel(ctx: ChunkCtx, b: Building, side: number, y: number): void {
+  const along = side < 2;
+  const x = side === 2 ? b.x + b.w / 2 + 0.03 : side === 3 ? b.x - b.w / 2 - 0.03 : b.x;
+  const z = side === 0 ? b.z + b.d / 2 + 0.03 : side === 1 ? b.z - b.d / 2 - 0.03 : b.z;
+  ctx.box('metal', x, y, z, along ? 1.8 : 0.06, 2.4, along ? 0.06 : 1.8, { color: '#4a5258' }, false);
+  ctx.box('glowCyan', x, y + 2.5, z, along ? 0.5 : 0.07, 0.12, along ? 0.07 : 0.5, { color: '#fff' }, false);
+}
+
+/** Sky bridge deck with railings. */
+export function buildBridge(ctx: ChunkCtx, br: SkyBridge): void {
+  const alongX = Math.abs(br.x1 - br.x0) > Math.abs(br.z1 - br.z0);
+  const len = alongX ? Math.abs(br.x1 - br.x0) : Math.abs(br.z1 - br.z0);
+  const cx = (br.x0 + br.x1) / 2,
+    cz = (br.z0 + br.z1) / 2;
+  const W = 2.6;
+  ctx.box('metal', cx, br.y - 0.35, cz, alongX ? len + 0.4 : W, 0.35, alongX ? W : len + 0.4, { color: '#5a6064' });
+  for (const s of [-1, 1]) {
+    const ox = alongX ? 0 : (s * W) / 2,
+      oz = alongX ? (s * W) / 2 : 0;
+    ctx.box('metal', cx + ox, br.y, cz + oz, alongX ? len : 0.08, 1.05, alongX ? 0.08 : len, { color: '#7a8084' });
+    ctx.box('glowCyan', cx + ox, br.y + 1.05, cz + oz, alongX ? len : 0.06, 0.04, alongX ? 0.06 : len, { color: '#9ff' }, false);
+  }
+  // Glass canopy every other bridge
+  if ((Math.round(br.x0 + br.z0) & 1) === 0) ctx.geo('prop').box(cx, br.y + 2.6, cz, alongX ? len : W + 0.4, 0.06, alongX ? W + 0.4 : len, { color: '#1d2a33' });
 }

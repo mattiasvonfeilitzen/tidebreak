@@ -12,9 +12,12 @@
  */
 import * as THREE from 'three';
 import { ChunkCtx, type ContainerSpec, type FloaterSpec, type LightSpec, type NpcSpawn, type MatKey, type MarkerSpec } from './ChunkCtx';
-import { blockBuildings, blockExists, groundY, SEED } from './City';
-import { buildBuilding, streetProps } from './buildings';
-import { PREFABS } from './prefabs';
+import { blockBuildings, blockBridges, blockExists, groundY, locY, zoneAt, SEED } from './City';
+import { buildBuilding, buildBridge, streetProps, kelp } from './buildings';
+import { PREFABS as BASE_PREFABS } from './prefabs';
+import { ZONE_PREFABS } from './zonePrefabs';
+
+const PREFABS = { ...BASE_PREFABS, ...ZONE_PREFABS };
 import { LOCATIONS, BLOCK } from '../data/locations';
 import { SKYLINE } from '../data/zones';
 import type { CollisionWorld, Collider } from '../game/physics';
@@ -36,12 +39,16 @@ export interface WorldHooks {
 }
 
 function materialFor(key: MatKey): THREE.Material {
-  const [f0, f1] = facadeMaterials();
+  const [f0, f1, f2, f3] = facadeMaterials();
   switch (key) {
     case 'facade0':
       return f0!;
     case 'facade1':
       return f1!;
+    case 'facade2':
+      return f2!;
+    case 'facade3':
+      return f3!;
     case 'concrete':
     case 'ground':
       return concreteMaterial();
@@ -193,19 +200,45 @@ export class ChunkManager {
         if (bcx < x0 || bcx >= x0 + CHUNK || bcz < z0 || bcz >= z0 + CHUNK) continue;
         if (!blockExists(i, j)) continue;
         for (const b of blockBuildings(i, j)) buildBuilding(ctx, b);
-        streetProps(ctx, i, j, i * BLOCK, j * BLOCK, groundY(bcx, bcz));
+        for (const br of blockBridges(i, j)) buildBridge(ctx, br);
+        const zk = zoneAt(bcx, bcz)?.style.kind ?? 'mixed';
+        if (zk === 'mixed' || zk === 'ruins' || zk === 'industrial') streetProps(ctx, i, j, i * BLOCK, j * BLOCK, groundY(bcx, bcz));
+        else if (zk === 'suburb') {
+          const kr = new Rng(i * 7919 + j * 104729);
+          for (let k = 0; k < 6; k++) kelp(ctx, i * BLOCK + kr.range(0, BLOCK), j * BLOCK + kr.range(0, BLOCK), groundY(bcx, bcz), kr);
+        }
       }
     // Hand-placed locations
     for (const loc of LOCATIONS) {
       const [lx, , lz] = loc.pos;
-      if (lx < x0 || lx >= x0 + CHUNK || lz < z0 || lz >= z0 + CHUNK) continue;
-      if (loc.prefab) PREFABS[loc.prefab]?.(ctx, loc);
+      const inside = lx >= x0 && lx < x0 + CHUNK && lz >= z0 && lz < z0 + CHUNK;
+      const span = loc.span ?? 0;
+      if (!inside && !(span > 0 && lx + span >= x0 && lx - span < x0 + CHUNK && lz + span >= z0 && lz - span < z0 + CHUNK)) continue;
+      if (loc.prefab && span > 0) {
+        // Large prefab: generate clipped to this chunk; keep only the extras that fall inside.
+        const n0 = { i: ctx.interactables.length, m: ctx.markers.length, l: ctx.lights.length, f: ctx.floaters.length, n: ctx.npcs.length, c: ctx.containers.length };
+        ctx.clip = { x0, z0, x1: x0 + CHUNK, z1: z0 + CHUNK };
+        PREFABS[loc.prefab]?.(ctx, loc);
+        ctx.clip = null;
+        const keep = <T extends { x: number; z: number }>(arr: T[], from: number) => {
+          const extra = arr.splice(from).filter((e) => e.x >= x0 && e.x < x0 + CHUNK && e.z >= z0 && e.z < z0 + CHUNK);
+          arr.push(...extra);
+        };
+        keep(ctx.interactables, n0.i);
+        keep(ctx.markers, n0.m);
+        keep(ctx.lights, n0.l);
+        keep(ctx.floaters, n0.f);
+        keep(ctx.npcs, n0.n);
+        keep(ctx.containers, n0.c);
+      } else if (loc.prefab && inside) PREFABS[loc.prefab]?.(ctx, loc);
+      if (!inside) continue;
+      const ly = locY(loc);
       loc.containers?.forEach((c, n) =>
-        ctx.containers.push({ id: `${loc.id}:c${n}`, loot: c.loot, x: lx + c.offset[0], y: loc.pos[1] + c.offset[1], z: lz + c.offset[2], yaw: 0, kind: c.kind ?? 'crate', locked: c.locked, requiresTide: c.requiresTide, terminal: c.terminal }),
+        ctx.containers.push({ id: `${loc.id}:c${n}`, loot: c.loot, x: lx + c.offset[0], y: ly + c.offset[1], z: lz + c.offset[2], yaw: 0, kind: c.kind ?? 'crate', locked: c.locked, requiresTide: c.requiresTide, terminal: c.terminal }),
       );
       for (const tm of loc.terminals ?? []) {
         const tx = lx + tm.offset[0],
-          ty = loc.pos[1] + tm.offset[1],
+          ty = ly + tm.offset[1],
           tz = lz + tm.offset[2];
         terminalMesh(ctx, tx, ty, tz, tm.yaw ?? 0);
         ctx.interactables.push({ id: `term:${tm.id}`, kind: 'terminal', x: tx, y: ty + 1.2, z: tz, data: tm.id });
@@ -278,13 +311,15 @@ export class ChunkManager {
     } else {
       // LOD: merge facades into one mesh, roofs + concrete into another, plus coarse ground.
       const facade = new GeoBuilder();
+      const glass = new GeoBuilder();
       const rest = new GeoBuilder();
       for (const [k, gb] of ctx.b) {
-        const target = k === 'facade0' || k === 'facade1' ? facade : k === 'concrete' || k === 'ground' ? rest : null;
+        const target = k === 'facade0' || k === 'facade1' || k === 'facade3' ? facade : k === 'facade2' ? glass : k === 'concrete' || k === 'ground' ? rest : null;
         if (!target || gb.empty) continue;
         appendBuilder(target, gb);
       }
       if (!facade.empty) group.add(staticMesh(facade.build(), facadeMaterials()[0]!));
+      if (!glass.empty) group.add(staticMesh(glass.build(), facadeMaterials()[2]!));
       if (!rest.empty) group.add(staticMesh(rest.build(), lodMaterial()));
       for (const f of ctx.floaters) this.ensureFloater(f);
       for (const m of ctx.markers) this.hooks.marker(m, null);

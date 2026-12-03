@@ -4,6 +4,7 @@
  * buildings. Text: i18n `locations.<id>.name` (+ optional `.desc`).
  */
 import type { LocationDef } from './types';
+import { ZONE_LOCATIONS } from './zoneLocations';
 
 export const BLOCK = 44;
 /** Centre of city block (i, j). */
@@ -89,4 +90,5 @@ export const LOCATIONS: LocationDef[] = [
     spawns: [{ enemy: 'mudcrab', count: 2, radius: 6, tag: 'konsum' }],
   },
   { id: 'kranen', zone: 'kransjon', kind: 'landmark', pos: [krx, 0, krz], radius: 40, prefab: 'crane' },
+  ...ZONE_LOCATIONS,
 ];

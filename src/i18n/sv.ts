@@ -295,6 +295,7 @@ export const sv = {
     pick: 'Dyrka upp {name} ({lv})',
     lockedTerminal: '{name} – låst via terminal',
     detox: 'Avgifta (1 renat vatten)',
+    elevator: 'Ta hissen',
   },
   containers: { crate: 'Låda', locker: 'Skåp', chest: 'Kista', safe: 'Kassaskåp' },
   loot: { takeAll: 'Ta allt', take: 'Ta', store: 'Lägg in', empty: 'Tom.', close: 'Stäng', caps: '{n} kapsyler' },
@@ -402,6 +403,14 @@ export const sv = {
   },
   factions: { flottan: 'Fria Flottan', tidvakt: 'Tidvaktarna', konsortiet: 'Konsortiet', barn: 'Djupets Barn', rostkrok: 'Rostkrokarna' },
   dialogue: { check: '[{attr} {d}]', success: 'Lyckades', fail: 'Misslyckades', end: '[Lämna]' },
+  elevator: {
+    title: 'Hiss',
+    base: 'Bryggan vid vattnet',
+    bridge: 'Gångbron, {h} m',
+    roof: 'Taket, {h} m',
+    here: '{s} – du är här',
+    dead: 'Hissen hostar, gnisslar och vägrar. Någon har stulit motorn igen.',
+  },
   sleep: {
     title: 'Vila',
     toLow: 'Till ebb ({t})',

@@ -207,15 +207,24 @@ export class BuildUi {
 // ---------------------------------------------------------------- sleep / wait
 export class SleepUi {
   readonly el: HTMLElement;
-  constructor(root: HTMLElement, opts: { label: string; hours: number }[], onPick: (hours: number | null) => void) {
+  /** Also used for other short choice lists (elevator stops): pass a title and id prefix. */
+  constructor(root: HTMLElement, opts: { label: string; hours: number; disabled?: boolean }[], onPick: (hours: number | null) => void, title = t('sleep.title'), id = 'sleep') {
     this.el = h(
       'div',
-      { class: 'screen dim', id: 'sleep' },
+      { class: 'screen dim', id },
       h(
         'div',
         { class: 'panel dialog', style: 'width:min(420px,94vw)' },
-        h('h2', null, t('sleep.title')),
-        h('div', { class: 'slots' }, ...opts.map((o, i) => button(o.label, () => onPick(o.hours), { cls: i === 0 ? 'primary' : '', id: `sleep-${i}` }))),
+        h('h2', null, title),
+        h(
+          'div',
+          { class: 'slots' },
+          ...opts.map((o, i) => {
+            const b = button(o.label, () => onPick(o.hours), { cls: i === 0 ? 'primary' : '', id: `${id}-${i}` });
+            if (o.disabled) b.setAttribute('disabled', '');
+            return b;
+          }),
+        ),
         h('div', { class: 'dialog-foot' }, button(t('sleep.cancel'), () => onPick(null), { cls: 'small' })),
       ),
     );

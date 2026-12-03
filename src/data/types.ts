@@ -328,7 +328,18 @@ export interface ZoneDef {
   radius: number;
   levelRange: [number, number];
   /** City generator style parameters. */
-  style: { minFloors: number; maxFloors: number; density: number; streetLevel: number; palette: number; toxic: number; storm: number };
+  style: {
+    minFloors: number;
+    maxFloors: number;
+    density: number;
+    streetLevel: number;
+    palette: number;
+    toxic: number;
+    /** 0..1 baseline storm (Stormranden is permanently 1). */
+    storm: number;
+    /** Building generator: mixed city, glass towers with sky bridges, warehouses, small houses, a few towers in deep water, or broken ruins. */
+    kind?: 'mixed' | 'tower' | 'industrial' | 'suburb' | 'sparse' | 'ruins' | 'none';
+  };
   enemies: { id: string; w: number }[];
   music: string;
 }
@@ -350,6 +361,12 @@ export interface LocationDef {
   fastTravel?: boolean;
   /** Only accessible at a certain tide (e.g. subway entrance). */
   requiresTide?: 'low' | 'high';
+  /** pos[1] is ignored: the location sits on the sea/street floor (groundY). */
+  onGround?: boolean;
+  /** Half-size in metres of prefabs larger than a chunk (generated clipped per chunk). */
+  span?: number;
+  /** Does the prefab replace the procedural buildings of its block? Default: yes for non-wrecks. */
+  replacesBlock?: boolean;
 }
 
 // ---------------------------------------------------------------- RPG systems

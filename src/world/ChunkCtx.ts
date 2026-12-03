@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import { GeoBuilder, type BoxOpts } from '../render/GeoBuilder';
 import type { AABB } from '../game/physics';
 
-export type MatKey = 'facade0' | 'facade1' | 'concrete' | 'wood' | 'metal' | 'prop' | 'cloth' | 'glowWarm' | 'glowRed' | 'glowCyan' | 'ground';
+export type MatKey = 'facade0' | 'facade1' | 'facade2' | 'facade3' | 'concrete' | 'wood' | 'metal' | 'prop' | 'cloth' | 'glowWarm' | 'glowRed' | 'glowCyan' | 'ground';
 
 export interface ContainerSpec {
   id: string;
@@ -69,6 +69,19 @@ export class ChunkCtx {
   /** Interactables other than containers (beds, benches, doors, terminals). */
   readonly interactables: { id: string; kind: string; x: number; y: number; z: number; data?: unknown }[] = [];
 
+  /**
+   * Optional clip rectangle (chunk bounds). Large prefabs that span several
+   * chunks are generated once per chunk; box/cyl/prism/collider calls whose
+   * centre lies outside the clip are skipped so each piece lands in exactly
+   * one chunk. Direct geo() calls are not clipped.
+   */
+  clip: { x0: number; z0: number; x1: number; z1: number } | null = null;
+
+  inClip(x: number, z: number): boolean {
+    const c = this.clip;
+    return !c || (x >= c.x0 && x < c.x1 && z >= c.z0 && z < c.z1);
+  }
+
   geo(key: MatKey): GeoBuilder {
     let g = this.b.get(key);
     if (!g) this.b.set(key, (g = new GeoBuilder()));
@@ -77,6 +90,7 @@ export class ChunkCtx {
 
   /** Box with geometry and (optionally) an AABB collider. Rotated boxes get an enclosing AABB. */
   box(key: MatKey, x: number, y: number, z: number, w: number, h: number, d: number, opts: BoxOpts = {}, solid = true, material: string = key): void {
+    if (!this.inClip(x, z)) return;
     this.geo(key).box(x, y, z, w, h, d, opts);
     if (solid) {
       const r = opts.rotY ?? 0;
@@ -88,7 +102,28 @@ export class ChunkCtx {
     }
   }
 
+  /** Vertical cylinder (frustum); solid ones get a cross of AABBs that hugs the round shape. */
+  cyl(key: MatKey, x: number, y: number, z: number, r1: number, r2: number, h: number, seg: number, color: string, solid = true, material: string = key): void {
+    if (!this.inClip(x, z)) return;
+    this.geo(key).cylinder(x, y, z, r1, r2, h, seg, color);
+    if (!solid) return;
+    const r = Math.min(r1, r2) * 0.97;
+    const a = r * 0.92,
+      b = r * 0.38,
+      c = r * 0.71;
+    this.colliders.push({ box: { minX: x - a, minY: y, minZ: z - b, maxX: x + a, maxY: y + h, maxZ: z + b }, material });
+    this.colliders.push({ box: { minX: x - b, minY: y, minZ: z - a, maxX: x + b, maxY: y + h, maxZ: z + a }, material });
+    this.colliders.push({ box: { minX: x - c, minY: y, minZ: z - c, maxX: x + c, maxY: y + h, maxZ: z + c }, material });
+  }
+
+  /** Gable prism (see GeoBuilder.prism), clipped; no collider. */
+  prism(key: MatKey, x: number, y: number, z: number, w: number, h: number, d: number, color: string, rotY = 0): void {
+    if (!this.inClip(x, z)) return;
+    this.geo(key).prism(x, y, z, w, h, d, color, rotY);
+  }
+
   collider(minX: number, minY: number, minZ: number, maxX: number, maxY: number, maxZ: number, material = 'concrete'): void {
+    if (!this.inClip((minX + maxX) / 2, (minZ + maxZ) / 2)) return;
     this.colliders.push({ box: { minX, minY, minZ, maxX, maxY, maxZ }, material });
   }
 

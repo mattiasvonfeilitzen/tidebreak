@@ -18,6 +18,7 @@ import { MODS } from './mods';
 import { RECIPES } from './recipes';
 import { VENDORS } from './vendors';
 import { TERMINALS } from './terminals';
+import { ZONES } from './zones';
 import type { PerkDef, BuffDef, ModDef, RecipeDef, VendorDef, TerminalDef } from './types';
 import { COMPONENTS } from './types';
 
@@ -46,6 +47,7 @@ export const MOD = index(MODS, 'mod');
 export const RECIPE = index(RECIPES, 'recipe');
 export const VENDOR = index(VENDORS, 'vendor');
 export const TERMINAL = index(TERMINALS, 'terminal');
+export const ZONE = index(ZONES, 'zone');
 
 export function perk(id: string): PerkDef {
   const d = PERK.get(id);
@@ -133,6 +135,7 @@ export function validateContent(): string[] {
     for (const g of l.guaranteed ?? []) if (!ITEM.has(g.item)) errs.push(`loot ${l.id}: missing item ${g.item}`);
   }
   for (const loc of LOCATIONS) {
+    if (!ZONE.has(loc.zone)) errs.push(`location ${loc.id}: unknown zone ${loc.zone}`);
     for (const s of loc.spawns ?? []) if (!ENEMY.has(s.enemy)) errs.push(`location ${loc.id}: missing enemy ${s.enemy}`);
     for (const c of loc.containers ?? []) if (!LOOT_TABLE.has(c.loot)) errs.push(`location ${loc.id}: missing loot ${c.loot}`);
   }
