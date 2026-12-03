@@ -96,6 +96,27 @@ describe('Skärvan rules', () => {
     expect(count(s.inventory, 'c_wood')).toBe(0);
   });
 
+  it('crafting and building draw on the hold, which goes first', async () => {
+    const { craft, recipeStatus } = await import('../src/game/crafting');
+    const { RECIPES } = await import('../src/data');
+    const s = game();
+    const r = RECIPES.find((x) => !x.perk && !x.items?.length && Object.keys(x.cost).length)!;
+    for (const [c, n] of Object.entries(r.cost)) {
+      add(s.inventory, `c_${c}`, n!);
+      add(s.boat.cargo, `c_${c}`, n!);
+    }
+    expect(recipeStatus(s, r).ok).toBe(true);
+    expect(craft(s, r)).toBe(true);
+    for (const [c, n] of Object.entries(r.cost)) {
+      expect(count(s.boat.cargo, `c_${c}`), c).toBe(0);
+      expect(count(s.inventory, `c_${c}`), c).toBe(n);
+    }
+    // Only the hold left: still enough.
+    s.inventory = s.inventory.filter((x) => !x.id.startsWith('c_'));
+    for (const [c, n] of Object.entries(r.cost)) add(s.boat.cargo, `c_${c}`, n!);
+    expect(craft(s, r)).toBe(true);
+  });
+
   it('payShared changes nothing when unaffordable and breaks junk otherwise', () => {
     const s = game();
     const before = JSON.stringify([s.inventory, s.boat.cargo]);

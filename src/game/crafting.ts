@@ -2,13 +2,15 @@
  * Crafting and modding (pure, unit-tested).
  *
  * Recipes and mods cost components; loose components are used first, then
- * junk is broken down automatically (inventory.payComponents). Some need a
+ * junk is broken down automatically (inventory.payComponents), Skärvan's hold
+ * first (boatLogic.payShared). Some need a
  * perk rank. Replacing a mod discards the old part.
  */
 import type { GameStateData, ItemStack } from '../state/GameState';
 import type { ModDef, RecipeDef, Component } from '../data/types';
 import { ITEM, MOD, MODS, RECIPES, WEAPON } from '../data';
-import { add, canAfford, componentsAvailable, count, payComponents, remove } from './inventory';
+import { add, count, remove } from './inventory';
+import { canAffordShared, payShared, sharedComponents } from './boatLogic';
 import { single } from './equipment';
 
 export interface CraftStatus {
@@ -24,7 +26,7 @@ function hasPerk(s: GameStateData, p: { id: string; rank: number } | undefined):
 }
 
 function missing(s: GameStateData, cost: Partial<Record<Component, number>>): Partial<Record<Component, number>> {
-  const have = componentsAvailable(s.inventory);
+  const have = sharedComponents(s);
   const out: Partial<Record<Component, number>> = {};
   for (const [c, n] of Object.entries(cost) as [Component, number][]) if ((have[c] ?? 0) < n) out[c] = n - (have[c] ?? 0);
   return out;
@@ -47,7 +49,7 @@ export function recipesFor(bench: string): RecipeDef[] {
 export function craft(s: GameStateData, r: RecipeDef): boolean {
   if (!recipeStatus(s, r).ok) return false;
   for (const x of r.items ?? []) remove(s.inventory, x.id, x.count);
-  if (!payComponents(s.inventory, r.cost)) return false;
+  if (!payShared(s, r.cost)) return false;
   add(s.inventory, r.out, r.count ?? 1);
   return true;
 }
@@ -92,10 +94,10 @@ export function installMod(s: GameStateData, st: ItemStack, slot: string, modId:
   const m = MOD.get(modId);
   if (!m || m.slot !== slot || !modsFor(st, slot).includes(m)) return null;
   if (st.mods?.[slot] === modId) return st;
-  if (!modStatus(s, m).ok || !canAfford(s.inventory, m.cost)) return null;
+  if (!modStatus(s, m).ok || !canAffordShared(s, m.cost)) return null;
   // Split first so payComponents can't consume the item being modded (it isn't junk anyway).
   const one = single(s.inventory, st);
-  if (!payComponents(s.inventory, m.cost)) return null;
+  if (!payShared(s, m.cost)) return null;
   one.mods = { ...(one.mods ?? {}), [slot]: modId };
   return one;
 }

@@ -8,7 +8,6 @@ import type { DialogueView } from '../game/Dialogue';
 import type { ItemStack } from '../state/GameState';
 import { ITEM } from '../data';
 import type { BuildableDef } from '../data/types';
-import { componentsAvailable } from '../game/inventory';
 import type { SettlementStats } from '../game/Settlement';
 import { itemName } from './Pip';
 
@@ -165,8 +164,7 @@ export class BuildUi {
     root.appendChild(this.el);
   }
 
-  render(inv: ItemStack[], stats: SettlementStats, reason: string): void {
-    const have = componentsAvailable(inv);
+  render(have: Record<string, number>, stats: SettlementStats, reason: string): void {
     this.stats.textContent = t('buildUi.stats', { food: stats.food, water: stats.water, power: stats.power, defense: stats.defense, beds: stats.beds, happy: stats.happiness });
     clear(this.grid);
     const cats = [...new Set(this.host.list.map((b) => b.category))];

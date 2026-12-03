@@ -157,3 +157,68 @@ test('touch layout renders on a 20:9 phone', async ({ browser }) => {
   await shot(page, '12-mobile-touch-16x9');
   await ctx.close();
 });
+
+test('world: Skärvan, an interior and fast travel', async ({ page }) => {
+  test.setTimeout(300_000);
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.goto('./');
+  await expect(page.locator('#main-menu')).toBeVisible({ timeout: 30_000 });
+  await page.click('#btn-new');
+  await page.click('#btn-start');
+  await page.waitForFunction(() => (window as unknown as TbWindow).__tb?.screen === 'playing', null, { timeout: 60_000 });
+  await page.waitForFunction(() => ((window as unknown as TbWindow).__tb?.game?.realTime ?? 0) > 2, null, { timeout: 120_000 });
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const g = (fn: (game: any) => unknown) => page.evaluate(`(${fn.toString()})(window.__tb.game)`);
+
+  // Board Skärvan and drive forward.
+  await g((game) => {
+    game.boats.board();
+    game.player.yaw = game.state.boat.yaw;
+  });
+  await expect(page.locator('#hud .prompt')).toContainText('kliv av');
+  const start = (await g((game) => [game.state.boat.x, game.state.boat.z])) as number[];
+  await page.keyboard.down('KeyW');
+  await page.waitForFunction(
+    ([x, z]) => {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const s = (window as any).__tb.game.state.boat;
+      return Math.hypot(s.x - x!, s.z - z!) > 2;
+    },
+    start,
+    { timeout: 120_000 },
+  );
+  await page.keyboard.up('KeyW');
+  await shot(page, '20-boat');
+  await page.keyboard.press('KeyE');
+  await page.waitForFunction(() => !(window as any).__tb.game.boats.driving, null, { timeout: 30_000 }); // eslint-disable-line @typescript-eslint/no-explicit-any
+
+  // An interior loads with its own water and exits back outside.
+  await g((game) => game.enterInterior('konsum_storage'));
+  await page.waitForFunction(() => !!(window as any).__tb.game.indoors && (window as any).__tb.game.modal === 'none', null, { timeout: 60_000 }); // eslint-disable-line @typescript-eslint/no-explicit-any
+  await shot(page, '21-interior');
+  await g((game) => game.leaveInterior());
+  await page.waitForFunction(() => !(window as any).__tb.game.indoors && (window as any).__tb.game.modal === 'none', null, { timeout: 60_000 }); // eslint-disable-line @typescript-eslint/no-explicit-any
+
+  // Fast travel from the map, aboard Skärvan (the boat comes too).
+  await g((game) => {
+    game.boats.board();
+    game.state.world.discovered.push('djupet_rig');
+    game.openPip('map');
+  });
+  const before = (await g((game) => [game.player.body.x, game.player.body.z])) as number[];
+  await page.click('#map-world');
+  await shot(page, '22-map');
+  await page.click('#ft-djupet_rig');
+  await page.waitForFunction(
+    ([x, z]) => {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const game = (window as any).__tb.game;
+      return game.modal === 'none' && Math.hypot(game.player.body.x - x!, game.player.body.z - z!) > 300 && game.boats.driving;
+    },
+    before,
+    { timeout: 60_000 },
+  );
+  await shot(page, '23-travel');
+  expect(errors).toEqual([]);
+});

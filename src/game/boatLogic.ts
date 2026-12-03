@@ -27,8 +27,15 @@ export function sharedComponents(s: GameStateData): Record<string, number> {
  * Pay a component cost from inventory and hold together (the hold is used
  * first). Returns false and changes nothing when unaffordable.
  */
+/** Can the inventory and the hold together cover a component cost? */
+export function canAffordShared(s: GameStateData, cost: Partial<Record<Component, number>>): boolean {
+  const have = sharedComponents(s);
+  return Object.entries(cost).every(([c, n]) => (have[c] ?? 0) >= (n ?? 0));
+}
+
 export function payShared(s: GameStateData, cost: Partial<Record<Component, number>>): boolean {
   type Tagged = ItemStack & { _hold?: boolean };
+  // Hold last in the list: inventory.remove() takes from the end, so parts on board go first.
   const tagged: Tagged[] = [...s.inventory.map((x) => ({ ...x })), ...s.boat.cargo.map((x) => ({ ...x, _hold: true }))];
   if (!canAfford(tagged, cost)) return false;
   if (!payComponents(tagged, cost)) return false;

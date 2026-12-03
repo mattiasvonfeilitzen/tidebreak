@@ -60,7 +60,7 @@ import { Ambience } from '../audio/Ambience';
 import { Music } from '../audio/Music';
 import { transportDrone, humanoid, type CharModel } from '../render/models/characters';
 import { BoatSystem } from './BoatSystem';
-import { buyUpgrade, repair, storeJunk, transfer } from './boatLogic';
+import { buyUpgrade, repair, sharedComponents, storeJunk, transfer } from './boatLogic';
 import { StorageUi, ShipyardUi } from '../ui/boatPanels';
 import { EncounterSystem } from './encounters';
 import { stepWeather, stormAt, STORM_TOXIN } from './weather';
@@ -1985,7 +1985,7 @@ export class Game {
   }
 
   private refreshBuildUi(): void {
-    this.buildUi?.render(this.state.inventory, this.settlements.stats(this.build.sid), this.build.reason);
+    this.buildUi?.render(sharedComponents(this.state), this.settlements.stats(this.build.sid), this.build.reason);
   }
 
   private exitBuild(): void {
@@ -2112,12 +2112,15 @@ export class Game {
 
   /** Open water near (x, z) where Skärvan fits. */
   private mooringNear(x: number, z: number): [number, number] {
-    for (let r = 14; r <= 90; r += 8)
+    for (let r = 22; r <= 90; r += 8)
       for (let k = 0; k < 12; k++) {
         const a = (k / 12) * Math.PI * 2;
         const px = x + Math.cos(a) * r,
           pz = z + Math.sin(a) * r;
-        if (!this.boats.boat.blocked(px, pz, a, this.waterLevel)) return [px, pz];
+        if (this.boats.boat.blocked(px, pz, a, this.waterLevel)) continue;
+        // Open sky too: not tucked under a pier or the rig's deck.
+        if (this.collision.raycast(px, this.waterLevel + 1, pz, 0, 1, 0, 30)) continue;
+        return [px, pz];
       }
     return [x + 20, z + 20];
   }

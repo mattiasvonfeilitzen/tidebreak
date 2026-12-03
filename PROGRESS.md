@@ -11,8 +11,8 @@ Läs också `DECISIONS.md` och `docs/GAME_DESIGN.md` (originaluppdraget).
 | 0 – Grund | ✅ Klar |
 | 1 – Vertikal skiva | ✅ Spelbar |
 | 2 – RPG-system | ✅ Klar |
-| 3 – Värld | ⏳ Nästa |
-| 4 – Innehåll | ☐ |
+| 3 – Värld | ✅ Klar |
+| 4 – Innehåll | ⏳ Nästa |
 | 5 – Bosättningar | ☐ |
 | 6 – Polish | ☐ |
 | 7 – Leverans | ☐ |
@@ -65,14 +65,32 @@ Läs också `DECISIONS.md` och `docs/GAME_DESIGN.md` (originaluppdraget).
 - **Sparformat v3** (buffar, handlare, upplåsta lås, utrustade instanser) med migrering från v2 (test).
 - Tester: 64 enhetstester (stats, perks, rollpersonsskapare, utrustning, crafting/mods, handel, hackning, dyrkning, sparning v3, att all RPG-text finns). Röktestet går igenom rollpersonsskaparen och perk-tavlan.
 
+## Fas 3 – klart (Värld)
+- **Åtta zoner** i Meridian: Kransjön, Glasrevet, Sänkan, Rostbukten, Kelpskogen, Djupet, Arken och Stormranden – var och en med egen bebyggelse, färgsättning, nivåintervall (1–5 … 15–25) och fiendeurval. Djupa zoner sjunker under havsbotten; Stormranden har en stående storm.
+- **45 platser** (11 snabbresepunkter), 22 nya prefabs (torn, plattformar, växthus, fyr, luftskeppsvrak m.m.), hissar och gångbroar mellan skyskraporna i Glasrevet. Stora prefabs genereras klippta per chunk.
+- **Chunk-strömning** (64 m-celler i en LOD-ring) för hela staden och havet; nedsänkta vrak per chunk.
+- **13 interiörer** (lager, tunnelbana, pumpstation, skeppsskrov, laboratorier, krypta, ubåt, kontrollpost, gondol …) som rumskedjor av tema + frö. Vattnet inne följer tidvattnet (tunnelbanan torr vid ebb, översvämmad vid flod), upphöjda rum blir luftfickor. 39 anteckningar för miljöberättande sparas i Vågen.
+- **Båten Skärvan:** kör med W/S/A/D, Shift för full fart; flytkraft från vågorna, grundstötning (Kransjöns gator är farbara bara vid medel- till högvatten), krockskador. Sju uppgraderingsspår × 3 nivåer vid tre varv (Takbyn, Kransjöns marknad, Riggen) – skrov, motor, lastrum, fast vapen (harpun/autokanon/däckspjäs med värme), sonar (fiender och sedan bärgningsbart under ytan i kompassen), vinsch (bärgning av vrak ned till 14/24/40 m) och verkstad ombord (1–4 bänkar). Utseendet ändras med uppgraderingarna. Lastrummet delas med bosättningarnas bänkar och byggläget (komponenter tas från lastrummet först). Sjunker båten bogseras den hem mot avgift.
+- **Båtstrider:** rostkroksekor (cirklar, skjuter salvor) och tångormar (cirklar under ytan, gör utfall och biter skrovet). Skador på båten tas av skrovet, delvis av föraren.
+- **Saltstormar:** väderläge över speltid (lugn 4–16 h, storm 1,5–3,5 h). Dimma och mörker, större vågor som skadar båten i fart, toxin utomhus utan tak, drönare får sensordrift och skjuter ibland sin egen sida.
+- **Slumpmöten** var 1–2:a minut utomhus: till sjöss sekor, tångormar eller drivgods; i zoner zonens simmande/flygande fiender eller räder med båt. Aldrig i fristäder.
+- **Världskarta** i Vågen (zoom, närområde/hela staden, zonnamn och nivåer, båtens position) och **snabbresa** till upptäckta platser – till fots eller ombord (båten följer med och förtöjer i fritt vatten). Spärras i strid, inomhus och vid övervikt till fots; tar speltid.
+- **Dykning:** tryck under säkert djup (18 m + Djupdykare) skadar, djupet mörknar dimman, pannlampa (L / touch) med ljuskägla.
+- **Dag/natt-cykel och tidvatten** från fas 1 styr nu även interiörvatten, båtens farleder och vinschdjup.
+- Perkeffekter som nu verkar: `safeDepth` (Djupdykare), `boatSpeed`/`boatArmor` (Sjöbjörn).
+- Tester: 99 enhetstester (+ båtdata, uppgraderingar, delad lagring, bärgning, båtfysik, väder, slumpmöten, snabbresa). Röktestet kör båten, går in i och ut ur en interiör och snabbreser med båten från kartan.
+
 ## Återstår (nästa steg)
-- Fas 3: hela Meridian (fler zoner, båt, dykzoner med tryck, fler fiender och bosättningar), fast travel.
-- Perk-effekter som väntar på senare system (finns i data, visas i texten, men har ingen effekt ännu): `safeDepth` (Djupdykare – dykzoner i fas 3), `boatSpeed`/`boatArmor` (Sjöbjörn – båten i fas 3), `coreDrain` (Kärnfysiker – energikärnor/dräkt i fas 3–4), `companionDmg` (Föregångare – kamrater i fas 4), `settlementSupply` (Kvartermästare – försörjningslinjer i fas 5).
+- Fas 4: huvudstory, sidouppdrag, fraktioner, kamrater, fler fiendetyper (i dag fem: lerkrabba, räder, spaningsdrönare, rostkroksekor, tångorm) och fler handlare (i dag bara Bosse).
+- Perkeffekter som väntar på senare system: `coreDrain` (Kärnfysiker – energikärnor/dräkt i fas 4), `companionDmg` (Föregångare – kamrater i fas 4), `settlementSupply` (Kvartermästare – försörjningslinjer i fas 5).
 - Vapenhjul: touch-knappen "Vapen" och mushjulet växlar till nästa vapen; ett riktigt hjul kommer senare.
-- Endast en handlare (Bosse) än så länge; fler i fas 3–4.
+- Regn/stänk-partiklar under storm saknas (stormen syns som dimma, ljus och vågor).
+- Engelska texter för fas 3 saknas delvis (faller tillbaka på svenska).
 
 ## Kända buggar / begränsningar
 - **Prestanda:** LOD-ringen laddar många chunkar (≈350 på Hög); 80–250 draw calls. Ska batchas/instansieras i fas 6. Headless-testet (SwiftShader) kör ~5 fps och säger inget om riktig prestanda.
 - Kollision är bara axelparallella lådor – roterade objekt får en omslutande låda (lite osynlig kant runt snedställda flottar).
 - Världen fryses (tid, fiender) när Vågen, loot, dialog, sömn, bänkar, handel, hackning eller dyrkning är öppna – medvetet val (se DECISIONS D25).
+- Grafiken är blockig (lådor och cylindrar); modeller och material får mer omsorg i fas 6.
+- Platsnamn på världskartan kan överlappa zonnamn (t.ex. Riggen/Djupet).
 - iOS Safari saknar Fullscreen API för element och orienteringslås – spelet fungerar i fönsterläge där.

@@ -9,7 +9,8 @@ import { t, tr, tList } from '../i18n';
 import type { GameStateData, ItemStack } from '../state/GameState';
 import type { BenchId, Component, ModDef, RecipeDef, WeaponModStats } from '../data/types';
 import { ITEM, TERMINAL } from '../data';
-import { componentsAvailable, count } from '../game/inventory';
+import { count } from '../game/inventory';
+import { sharedComponents } from '../game/boatLogic';
 import { recipesFor, recipeStatus, modSlots, modsFor, modStatus, type CraftStatus } from '../game/crafting';
 import { buyPrice, sellPrice, canSell, type PriceContext } from '../game/trade';
 import type { HackGame } from '../game/hacking';
@@ -17,7 +18,7 @@ import type { LockPick } from '../game/lockpick';
 import { itemName } from './Pip';
 
 function costLine(state: GameStateData, cost: Partial<Record<Component, number>>, items: { id: string; count: number }[] = []): HTMLElement {
-  const have = componentsAvailable(state.inventory);
+  const have = sharedComponents(state);
   const el = h('div', { class: 'costs' });
   for (const [c, n] of Object.entries(cost) as [Component, number][]) {
     const hv = have[c] ?? 0;

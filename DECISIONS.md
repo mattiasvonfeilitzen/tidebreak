@@ -63,3 +63,22 @@ Löpande logg över designval som fattats självständigt. Nyast sist inom varje
 | D44 | **Terminaler som styr ett lås** (`terminal`-fält på containern) låser upp alla containrar kopplade till terminalen via flaggan `remote:<id>`. Lästa loggar sparas som flaggor `log:<terminal>.<post>`. | Containrar har genererade id:n; flaggor är sparbara och kan användas av uppdrag. |
 | D45 | **Sparformat v3:** `player.buffs`, `world.unlocked`, `world.vendors`, `equipped.armor`, `eq`-taggar. Migrering v2→v3 taggar utrustat vapen. | Allt nytt RPG-tillstånd måste överleva sparning. |
 | D46 | **Ett pekarlås som beviljas efter att en ny panel öppnats släpps direkt**, och musrörelser de första 150 ms efter låsning ignoreras. | Chromium kan leverera låset sent och skicka ett falskt stort mushopp (orsakade CI-felet i fas 1). |
+
+
+## Fas 3 – Värld
+
+| # | Beslut | Motivering |
+|---|--------|-----------|
+| D47 | **Stora prefabs genereras klippta per chunk** (varje chunk bygger bara den del av en plats som ligger inom chunken). | Platser kan vara större än en chunk utan dubbel geometri eller beroende av laddningsordning. |
+| D48 | **Interiörer byggs som rumskedjor (tema + frö) långt utanför staden**; utsidan döljs medan man är inne. Platsernas prefabs placerar ytterdörren. | Ingen handritad nivådesign behövs per interiör, men varje interiör är deterministisk och sparbar. |
+| D49 | **Interiörvatten följer tidvattnet** med en offset per interiör; upphöjda rum blir luftfickor. | Knyter kärnmekaniken (tidvattnet) till utforskning: samma tunnel är torr vid ebb och dykzon vid flod. |
+| D50 | **Sparformat v4:** `boat {x,z,yaw,hp,upgrades,cargo}`, `world.weather`, `world.salvaged`, anteckningar. Migrering v3→v4. | Båt, väder och bärgade vrak måste överleva sparning. |
+| D51 | **Skärvan är ett eget fordon med enkel fysik** (gas, roder, drift, motstånd) och flytkraft från fyra vågprover; kollision mot världens lådor och mot havsbotten (djupgående 0,75 m). Däckets kollisionslådor finns bara när båten ligger still. | Stabilt i 60 Hz-loopen och billigt; man kan gå omkring på en parkerad båt utan att fysiken slåss med föraren. |
+| D52 | **Varv på tre fasta kajer** (Takbyn, Kransjöns marknad, Riggen) i stället för vid varje bosättning. | Ger båten ett mål att resa till och en anledning att lämna startområdet. |
+| D53 | **Lastrummet är en delad komponentkälla**: bänkar, båtuppgraderingar och byggläget tar komponenter från lastrummet först, sedan från ryggsäcken. Lastrummet räknas vid alla bänkar oavsett var båten ligger. Flytt mellan ryggsäck och lastrum sker via verkstadsmenyn på båten och vid bosättningarnas bänkar. | Uppdragets "delad lagring med bosättningar" utan ett separat logistiksystem; fas 5:s försörjningslinjer kan bygga på samma API. |
+| D54 | **Bärgningsplatser ligger på chunk-rutnätet** (30 % av chunkar med ≥5 m djup, deterministiskt från koordinaten) och bärgas en gång (`world.salvaged`). | Oändligt hav utan handplacering; inget att spara förrän spelaren bärgar. |
+| D55 | **Vädret är en tillståndsmaskin över speltid** (lugn 4–8 h, ibland storm 1,5–3,5 h, därefter 8–16 h lugn) med mjuk upp- och nedrampning. Stormranden har en stående storm (zonstil × 0,75). | Förutsägbart nog att planera båtresor kring, men inte ett schema. |
+| D56 | **Stormdrönare:** spridning × (1 + storm·3) och vid storm > 0,5 en chans att skjuta närmaste andra fiende inom 30 m. | Uppdragets "drönare störs eller skjuter vänligt"; ger spelaren en anledning att slåss i storm. |
+| D57 | **Slumpmöten släpper aldrig gående fiender på slumpade tak**: bara simmare, flygare och båtar; räder kommer med båt. Ett fientligt möte i taget, försvinner bortom 220 m, aldrig i fristäder. Dödade mötesfiender sparas inte. | Gående fiender på slumpade positioner fastnade eller hamnade i vattnet; möten ska inte fylla sparfilen. |
+| D58 | **Snabbresa kostar speltid** (0,8 m/s till fots, 3,5 m/s med båt) och spärras i strid, inomhus och vid övervikt till fots (inte ombord – lastrummet bär). Ombord följer båten med och förtöjer i fritt vatten med fri himmel minst 22 m från platsen. | Tidvattnet gör tid till en resurs; båten ska alltid finnas där spelaren är. |
+| D59 | **Säkert dykdjup 18 m (+ Djupdykare)**; under det skadar trycket. Djupet mörknar dimman; pannlampan lyser upp en ljuskägla och tonar dimman. | Djupet blir ett tydligt progressionshinder som perks och utrustning låser upp. |
