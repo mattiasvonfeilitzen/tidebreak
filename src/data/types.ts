@@ -1,0 +1,346 @@
+/**
+ * Typed content definitions. All game content (items, weapons, enemies,
+ * quests, dialogue, buildables, locations…) is plain data conforming to
+ * these interfaces, so new content needs no engine changes.
+ *
+ * Player-facing text is NOT stored here. Each def's text lives in
+ * src/i18n/<locale>/… under a key derived from its id, e.g.
+ *   items.<id>.name / items.<id>.desc
+ *   quests.<id>.title / quests.<id>.stages.<n> / quests.<id>.obj.<objId>
+ *   dlg.<dialogueId>.<nodeId>.text / dlg.<dialogueId>.<nodeId>.<optId>
+ */
+import type { AttributeId } from '../state/GameState';
+
+export type DamageType = 'ballistic' | 'energy' | 'toxin' | 'electric';
+export type Component =
+  | 'steel'
+  | 'copper'
+  | 'aluminium'
+  | 'plastic'
+  | 'rubber'
+  | 'glass'
+  | 'cloth'
+  | 'glue'
+  | 'circuitry'
+  | 'fiberoptics'
+  | 'battery'
+  | 'chemicals'
+  | 'alloy'
+  | 'corecell'
+  | 'wood';
+export const COMPONENTS: readonly Component[] = [
+  'steel',
+  'copper',
+  'aluminium',
+  'plastic',
+  'rubber',
+  'glass',
+  'cloth',
+  'glue',
+  'circuitry',
+  'fiberoptics',
+  'battery',
+  'chemicals',
+  'alloy',
+  'corecell',
+  'wood',
+];
+
+export type ItemCategory = 'weapon' | 'apparel' | 'aid' | 'junk' | 'ammo' | 'misc' | 'quest' | 'component';
+
+export interface ItemDef {
+  id: string;
+  category: ItemCategory;
+  weight: number;
+  value: number;
+  /** For junk: what it breaks down into. */
+  components?: Partial<Record<Component, number>>;
+  /** For component items: which component this raw item IS (1 unit). */
+  componentOf?: Component;
+  /** Aid effects. */
+  use?: {
+    heal?: number;
+    healOverTime?: number;
+    toxin?: number;
+    oxygen?: number;
+    focus?: number;
+    hunger?: number;
+    thirst?: number;
+    fatigue?: number;
+    /** Temporary buff id from data/effects. */
+    buff?: string;
+    sound?: 'drink' | 'eat' | 'inject' | 'pill';
+  };
+  /** Weapon/apparel def id if this item is equipment. */
+  weapon?: string;
+  /** Low-poly icon glyph used in lists. */
+  icon?: string;
+  /** Quest items can't be dropped/sold. */
+  questItem?: boolean;
+}
+
+export type WeaponClass = 'pistol' | 'rifle' | 'shotgun' | 'smg' | 'heavy' | 'harpoon' | 'energy' | 'melee' | 'thrown';
+export type FireMode = 'semi' | 'auto' | 'projectile' | 'melee' | 'beam';
+
+export interface WeaponDef {
+  id: string;
+  /** Item id that represents this weapon in the inventory. */
+  item: string;
+  class: WeaponClass;
+  mode: FireMode;
+  damage: number;
+  damageType: DamageType;
+  /** Shots per second. */
+  rate: number;
+  magazine: number;
+  ammo: string | null;
+  reloadTime: number;
+  /** Spread in radians (hip / aimed). */
+  spread: [number, number];
+  range: number;
+  /** Projectiles per shot (shotguns). */
+  pellets?: number;
+  /** Projectile speed (m/s) for projectile weapons. */
+  projectileSpeed?: number;
+  projectileGravity?: number;
+  /** Works underwater (harpoons, melee). */
+  underwater?: boolean;
+  recoil: number;
+  /** Noise radius in metres (stealth / AI hearing). */
+  noise: number;
+  /** Focus (V.A.T.S.) AP cost. */
+  focusCost: number;
+  /** Visual model id from render/models/weapons. */
+  model: string;
+  sound: 'pistol' | 'rifle' | 'shotgun' | 'harpoon' | 'melee' | 'energy' | 'rivet' | 'heavy' | 'smg' | 'arc';
+  /** Melee reach (m). */
+  reach?: number;
+  /** Mod slots (phase 2). */
+  slots?: string[];
+  /** Skill attribute that scales damage. */
+  scale: AttributeId;
+}
+
+export type EnemyKind = 'human' | 'creature' | 'machine';
+export type AiArchetype = 'melee' | 'ranged' | 'drone' | 'turret' | 'swarm' | 'bomber' | 'ambusher' | 'boss';
+
+export interface EnemyDef {
+  id: string;
+  kind: EnemyKind;
+  ai: AiArchetype;
+  /** Visual model id (render/models/enemies). */
+  model: string;
+  health: number;
+  armor: Partial<Record<DamageType, number>>;
+  /** Damage multiplier taken per type (e.g. electric 2× vs drones). */
+  weakness?: Partial<Record<DamageType, number>>;
+  speed: number;
+  /** Attack definition. */
+  attack: { damage: number; type: DamageType; range: number; rate: number; spread?: number; projectile?: boolean; toxin?: number };
+  sight: number;
+  fov: number;
+  hearing: number;
+  xp: number;
+  loot: string;
+  /** Can swim / fly. */
+  swims?: boolean;
+  flies?: boolean;
+  /** Size scale and capsule radius/height. */
+  radius: number;
+  height: number;
+  faction: string;
+  /** Level variants: name suffix key + multipliers. */
+  variants?: { minLevel: number; suffix: string; healthMul: number; damageMul: number; tint?: string }[];
+  /** Calls reinforcements / raises alarm on detection. */
+  alarm?: boolean;
+  /** Flees below this health fraction. */
+  fleeAt?: number;
+}
+
+export interface LootEntry {
+  item: string;
+  /** Relative weight. */
+  w: number;
+  min?: number;
+  max?: number;
+}
+export interface LootTable {
+  id: string;
+  /** Number of rolls [min,max]. */
+  rolls: [number, number];
+  entries: LootEntry[];
+  /** Always-included items. */
+  guaranteed?: { item: string; min: number; max: number }[];
+  caps?: [number, number];
+}
+
+// ---------------------------------------------------------------- quests
+export type Condition =
+  | { flag: string; eq?: number | boolean | string; gte?: number }
+  | { quest: string; stage?: number; status?: 'active' | 'completed' | 'failed'; stageGte?: number }
+  | { item: string; count?: number }
+  | { attr: AttributeId; gte: number }
+  | { perk: string; rank?: number }
+  | { tide: 'low' | 'high' | 'rising' | 'falling' }
+  | { level: number }
+  | { faction: string; gte?: number; lte?: number }
+  | { affinity: string; gte: number }
+  | { caps: number }
+  | { not: Condition }
+  | { any: Condition[] };
+
+export type Effect =
+  | { setFlag: string; value?: number | boolean | string }
+  | { addFlag: string; value: number }
+  | { give: string; count?: number }
+  | { take: string; count?: number }
+  | { caps: number }
+  | { xp: number }
+  | { startQuest: string }
+  | { setStage: { quest: string; stage: number } }
+  | { completeObjective: { quest: string; objective: string } }
+  | { completeQuest: string }
+  | { failQuest: string }
+  | { faction: { id: string; delta: number } }
+  | { affinity: { id: string; delta: number } }
+  | { recruit: string }
+  | { spawn: string }
+  | { event: string }
+  | { toxin: number }
+  | { heal: number }
+  | { openTrade: string }
+  | { teleport: string };
+
+export type ObjectiveKind = 'goto' | 'talk' | 'kill' | 'collect' | 'interact' | 'build' | 'flag' | 'dive' | 'wait';
+export interface ObjectiveDef {
+  id: string;
+  kind: ObjectiveKind;
+  /** Location/marker id, NPC id, enemy tag, item id, buildable id or flag name. */
+  target: string;
+  count?: number;
+  optional?: boolean;
+  /** Radius for goto. */
+  radius?: number;
+  /** Hidden until revealed (by flag). */
+  hidden?: boolean;
+  requiresTide?: 'low' | 'high';
+  /** Location id used for the compass/map marker when the target itself has no position. */
+  at?: string;
+}
+export interface QuestStageDef {
+  /** Stage number. Stages need not be contiguous (Fallout style: 10, 20, 30). */
+  n: number;
+  objectives: ObjectiveDef[];
+  /** When all non-optional objectives are done, go to this stage (or complete if 'done'). */
+  next: number | 'done';
+  onEnter?: Effect[];
+  onComplete?: Effect[];
+  /** Alternative branches: first matching condition picks next stage. */
+  branches?: { when: Condition; next: number | 'done' }[];
+}
+export interface QuestDef {
+  id: string;
+  type: 'main' | 'side' | 'faction' | 'companion' | 'radiant' | 'misc';
+  giver?: string;
+  stages: QuestStageDef[];
+  rewards?: Effect[];
+  /** Recommended level. */
+  level?: number;
+}
+
+// ---------------------------------------------------------------- dialogue
+export interface DialogueOption {
+  id: string;
+  /** Next node id; omit to end dialogue. */
+  next?: string;
+  /** Option only shown if condition holds. */
+  if?: Condition;
+  /** Skill check: on fail go to `fail` node. */
+  check?: { attr: AttributeId; difficulty: number; fail: string };
+  /** Perk requirement shown as [Perk]. */
+  perk?: string;
+  effects?: Effect[];
+  /** Fallout-style tone tag shown in the option label. */
+  tone?: 'yes' | 'no' | 'sarcastic' | 'question' | 'neutral';
+}
+export interface DialogueNode {
+  id: string;
+  /** Speaker NPC id (or 'player' for narration). */
+  speaker?: string;
+  options: DialogueOption[];
+  effects?: Effect[];
+  /** Redirect immediately to first node whose condition holds. */
+  redirect?: { if: Condition; to: string }[];
+}
+export interface DialogueDef {
+  id: string;
+  start: string;
+  nodes: DialogueNode[];
+}
+
+// ---------------------------------------------------------------- NPCs
+export interface NpcDef {
+  id: string;
+  faction: string;
+  model: { body: string; skin: number; hair: number; hairColor: number; outfit: string; height?: number };
+  dialogue: string;
+  /** Vendor inventory id. */
+  vendor?: string;
+  essential?: boolean;
+  health?: number;
+  schedule?: { from: number; to: number; activity: 'sleep' | 'work' | 'eat' | 'wander' | 'guard'; at: string }[];
+}
+
+// ---------------------------------------------------------------- world
+export interface ZoneDef {
+  id: string;
+  /** Centre and radius in world metres (zones are discs on the city map). */
+  center: [number, number];
+  radius: number;
+  levelRange: [number, number];
+  /** City generator style parameters. */
+  style: { minFloors: number; maxFloors: number; density: number; streetLevel: number; palette: number; toxic: number; storm: number };
+  enemies: { id: string; w: number }[];
+  music: string;
+}
+export type LocationKind = 'landmark' | 'settlement' | 'dungeon' | 'interior' | 'poi' | 'wreck' | 'stash';
+export interface LocationDef {
+  id: string;
+  zone: string;
+  kind: LocationKind;
+  pos: [number, number, number];
+  /** Discovery radius. */
+  radius: number;
+  /** Prefab id built at this location by the world generator. */
+  prefab?: string;
+  /** Spawn groups placed here. */
+  spawns?: { enemy: string; count: number; radius?: number; tag?: string; level?: number }[];
+  containers?: { loot: string; offset: [number, number, number]; locked?: number; requiresTide?: 'low' | 'high'; kind?: 'crate' | 'locker' | 'chest' | 'safe' }[];
+  fastTravel?: boolean;
+  /** Only accessible at a certain tide (e.g. subway entrance). */
+  requiresTide?: 'low' | 'high';
+}
+
+// ---------------------------------------------------------------- building
+export type BuildCategory = 'structure' | 'furniture' | 'resources' | 'power' | 'defense' | 'decor' | 'light' | 'water';
+export interface BuildableDef {
+  id: string;
+  category: BuildCategory;
+  /** Footprint size (x,y,z) in metres. */
+  size: [number, number, number];
+  cost: Partial<Record<Component, number>>;
+  /** Model id (render/models/buildables). */
+  model: string;
+  /** Snaps to grid of this size (0 = free). */
+  snap: number;
+  /** Settlement resources provided. */
+  provides?: Partial<Record<'food' | 'water' | 'power' | 'defense' | 'beds' | 'happiness', number>>;
+  /** Power required to operate. */
+  power?: number;
+  /** Can be placed on water (floats). */
+  floats?: boolean;
+  solid?: boolean;
+  /** Interactable behaviour id. */
+  interact?: 'bed' | 'workbench' | 'purifier' | 'shop' | 'crop' | 'light' | 'door' | 'detox';
+  requiresPerk?: { id: string; rank: number };
+}

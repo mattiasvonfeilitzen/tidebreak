@@ -1,0 +1,149 @@
+/**
+ * The serialisable game state. Everything that must survive a save/load lives
+ * here as plain JSON-compatible data; runtime-only objects (meshes, AI state)
+ * are rebuilt from it. Systems read and mutate this object directly.
+ */
+import type { Difficulty } from '../core/Settings';
+
+export type AttributeId = 'str' | 'end' | 'pre' | 'tec' | 'cha' | 'ins';
+export const ATTRIBUTES: readonly AttributeId[] = ['str', 'end', 'pre', 'tec', 'cha', 'ins'];
+
+export interface Appearance {
+  skin: number;
+  hair: number;
+  hairColor: number;
+  scar: boolean;
+}
+
+export interface ItemStack {
+  /** Item definition id from src/data. */
+  id: string;
+  count: number;
+  /** Per-instance data: installed mods, condition, legendary effect… */
+  mods?: Record<string, string>;
+  condition?: number;
+  legendary?: string;
+}
+
+export interface QuestState {
+  stage: number;
+  /** Completed objective ids at the current stage. */
+  done: string[];
+  status: 'active' | 'completed' | 'failed';
+  startedAt: number;
+}
+
+export interface PlayerState {
+  name: string;
+  appearance: Appearance;
+  attributes: Record<AttributeId, number>;
+  level: number;
+  xp: number;
+  perkPoints: number;
+  perks: Record<string, number>;
+  hp: number;
+  toxin: number;
+  focus: number;
+  oxygen: number;
+  pos: [number, number, number];
+  yaw: number;
+  pitch: number;
+  zone: string;
+  /** Limb condition 0..1 */
+  limbs: Record<'head' | 'torso' | 'armL' | 'armR' | 'legL' | 'legR', number>;
+  hunger: number;
+  thirst: number;
+  fatigue: number;
+}
+
+/** A player-built object in a settlement (positions are world space). */
+export interface PlacedObject {
+  uid: number;
+  b: string;
+  x: number;
+  y: number;
+  z: number;
+  rot: number;
+}
+
+export interface SettlementState {
+  objects: PlacedObject[];
+  nextUid: number;
+}
+
+export interface GameStateData {
+  player: PlayerState;
+  inventory: ItemStack[];
+  equipped: {
+    weapon: string | null;
+    slots: (string | null)[];
+    armor: Record<string, string | null>;
+    /** Rounds currently loaded per weapon id. */
+    mags: Record<string, number>;
+  };
+  caps: number;
+  world: {
+    /** In-game seconds since the start (day 1 06:00 = 6*3600). */
+    time: number;
+    seed: number;
+    flags: Record<string, number | boolean | string>;
+    discovered: string[];
+    looted: string[];
+    killed: string[];
+    /** Remaining contents of opened containers (rolled on first open). */
+    containers: Record<string, { items: ItemStack[]; caps: number }>;
+  };
+  quests: Record<string, QuestState>;
+  trackedQuest: string | null;
+  factions: Record<string, number>;
+  companions: Record<string, { affinity: number; recruited: boolean; active: boolean }>;
+  settlements: Record<string, SettlementState>;
+  difficulty: Difficulty;
+  stats: { playtime: number; kills: number; shots: number; itemsLooted: number };
+}
+
+export const START_TIME = 6 * 3600;
+
+export function createNewGame(opts: {
+  name: string;
+  appearance?: Partial<Appearance>;
+  attributes?: Partial<Record<AttributeId, number>>;
+  difficulty?: Difficulty;
+  seed?: number;
+}): GameStateData {
+  const attributes: Record<AttributeId, number> = { str: 1, end: 1, pre: 1, tec: 1, cha: 1, ins: 1, ...opts.attributes };
+  return {
+    player: {
+      name: opts.name,
+      appearance: { skin: 2, hair: 1, hairColor: 0, scar: false, ...opts.appearance },
+      attributes,
+      level: 1,
+      xp: 0,
+      perkPoints: 0,
+      perks: {},
+      hp: 100,
+      toxin: 0,
+      focus: 70,
+      oxygen: 1,
+      pos: [0, 2, 0],
+      yaw: 0,
+      pitch: 0,
+      zone: 'kransjon',
+      limbs: { head: 1, torso: 1, armL: 1, armR: 1, legL: 1, legR: 1 },
+      hunger: 0,
+      thirst: 0,
+      fatigue: 0,
+    },
+    inventory: [],
+    equipped: { weapon: null, slots: [null, null, null, null], armor: {}, mags: {} },
+    caps: 25,
+    world: { time: START_TIME, seed: opts.seed ?? 2189, flags: {}, discovered: [], looted: [], killed: [], containers: {} },
+    quests: {},
+    trackedQuest: null,
+    factions: { flottan: 0, tidvakt: 0, konsortiet: -20, barn: 0, rostkrok: -50 },
+    companions: {},
+    settlements: {},
+    difficulty: opts.difficulty ?? 'normal',
+    stats: { playtime: 0, kills: 0, shots: 0, itemsLooted: 0 },
+  };
+}
