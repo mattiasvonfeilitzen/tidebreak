@@ -19,7 +19,8 @@ import { ChunkCtx, type MatKey } from '../world/ChunkCtx';
 import { drawBuildable } from '../render/models/buildables';
 import type { CollisionWorld, Collider } from './physics';
 import type { GameStateData, PlacedObject, SettlementState } from '../state/GameState';
-import { canAfford, payComponents, add } from './inventory';
+import { add } from './inventory';
+import { canAffordShared, payShared } from './boatLogic';
 import { facadeMaterials, concreteMaterial, woodMaterial, metalMaterial, propMaterial, clothMaterial, glowMaterial } from '../render/materials';
 import { rayGround } from './Weapons';
 
@@ -145,9 +146,9 @@ export class Settlements {
     if (ik) this.hooks.addInteract(`placed:${sid}:${o.uid}`, ik, new THREE.Vector3(o.x, o.y + (ik === 'bed' ? 0.5 : 1), o.z), def.bench);
   }
 
-  /** Place an object, paying components from the inventory. */
+  /** Place an object, paying components from Skärvan's hold and the inventory. */
   place(sid: string, def: BuildableDef, x: number, y: number, z: number, rot: number): boolean {
-    if (!payComponents(this.state.inventory, def.cost)) return false;
+    if (!payShared(this.state, def.cost)) return false;
     const st = this.data(sid);
     const o: PlacedObject = { uid: st.nextUid++, b: def.id, x, y, z, rot };
     st.objects.push(o);
@@ -343,7 +344,7 @@ export class BuildMode {
     this.reason = 'ok';
     if (!this.settlements.inArea(this.sid, p.x, p.y, p.z)) this.reason = 'outside';
     else if (this.overlaps(p)) this.reason = 'blocked';
-    else if (!canAfford(this.state.inventory, def.cost)) this.reason = 'cost';
+    else if (!canAffordShared(this.state, def.cost)) this.reason = 'cost';
     this.valid = this.reason === 'ok';
     this.ghostMat.color.set(this.valid ? '#40ff80' : '#ff5040');
   }

@@ -10,7 +10,7 @@ import { t } from '../i18n';
 export interface CompassMarker {
   /** Bearing in radians (0 = north = −Z, clockwise). */
   bearing: number;
-  kind: 'quest' | 'location' | 'enemy' | 'npc';
+  kind: 'quest' | 'location' | 'enemy' | 'npc' | 'sonar' | 'salvage' | 'boat';
   label?: string;
   dist?: number;
 }
@@ -44,6 +44,8 @@ export interface HudData {
   aiming: boolean;
   lowHp: boolean;
   xpFrac: number;
+  /** Skärvan while driving: hull fraction, speed in knots. */
+  boat: { hp: number; knots: number } | null;
 }
 
 function bar(cls: string): { el: HTMLElement; fill: HTMLElement; extra: HTMLElement } {
@@ -63,6 +65,9 @@ export class Hud {
   private fpBar = bar('fp');
   private o2Bar = bar('o2');
   private xpBar = bar('xp');
+  private boatBar = bar('hull');
+  private boatWrap: HTMLElement;
+  private boatSpeed: HTMLElement;
   private o2Wrap: HTMLElement;
   private depthEl: HTMLElement;
   private ammoEl: HTMLElement;
@@ -88,12 +93,15 @@ export class Hud {
     this.promptEl = h('div', { class: 'prompt' });
     this.o2Wrap = h('div', { class: 'vital o2w' }, h('span', { class: 'lbl' }, t('hud.oxygen')), this.o2Bar.el);
     this.depthEl = h('div', { class: 'depth' });
+    this.boatSpeed = h('span', { class: 'knots' });
+    this.boatWrap = h('div', { class: 'vital boatw hidden' }, h('span', { class: 'lbl' }, t('hud.hull')), this.boatBar.el, this.boatSpeed);
     const vitals = h(
       'div',
       { class: 'vitals' },
       h('div', { class: 'vital' }, h('span', { class: 'lbl' }, t('hud.hp')), this.hpBar.el),
       this.o2Wrap,
       this.depthEl,
+      this.boatWrap,
       h('div', { class: 'vital xpw' }, this.xpBar.el),
     );
     this.ammoEl = h('div', { class: 'ammo' });
@@ -201,6 +209,12 @@ export class Hud {
     this.cls(this.o2Bar.el, 'o2', 'warn', d.oxygen < 0.25);
     this.set(this.depthEl, 'depth', d.depth !== null ? t('hud.depth', { d: d.depth.toFixed(1) }) : '');
     this.cls(this.vignette, 'vig', 'on', d.lowHp);
+    this.cls(this.boatWrap, 'boatw', 'hidden', !d.boat);
+    if (d.boat) {
+      this.width(this.boatBar.fill, 'hull', d.boat.hp);
+      this.cls(this.boatBar.el, 'hull', 'warn', d.boat.hp < 0.3);
+      this.set(this.boatSpeed, 'knots', t('hud.knots', { n: Math.round(d.boat.knots) }));
+    }
     // Weapon
     this.set(this.weaponEl, 'wname', d.weaponName);
     this.set(this.ammoEl, 'ammo', d.mag === null ? '' : d.reloading ? '…' : t('hud.ammo', { mag: d.mag, reserve: d.reserve ?? 0 }));

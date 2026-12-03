@@ -8,7 +8,6 @@ import type { DialogueView } from '../game/Dialogue';
 import type { ItemStack } from '../state/GameState';
 import { ITEM } from '../data';
 import type { BuildableDef } from '../data/types';
-import { componentsAvailable } from '../game/inventory';
 import type { SettlementStats } from '../game/Settlement';
 import { itemName } from './Pip';
 
@@ -165,8 +164,7 @@ export class BuildUi {
     root.appendChild(this.el);
   }
 
-  render(inv: ItemStack[], stats: SettlementStats, reason: string): void {
-    const have = componentsAvailable(inv);
+  render(have: Record<string, number>, stats: SettlementStats, reason: string): void {
     this.stats.textContent = t('buildUi.stats', { food: stats.food, water: stats.water, power: stats.power, defense: stats.defense, beds: stats.beds, happy: stats.happiness });
     clear(this.grid);
     const cats = [...new Set(this.host.list.map((b) => b.category))];
@@ -207,17 +205,43 @@ export class BuildUi {
 // ---------------------------------------------------------------- sleep / wait
 export class SleepUi {
   readonly el: HTMLElement;
-  constructor(root: HTMLElement, opts: { label: string; hours: number }[], onPick: (hours: number | null) => void) {
+  /** Also used for other short choice lists (elevator stops): pass a title and id prefix. */
+  constructor(root: HTMLElement, opts: { label: string; hours: number; disabled?: boolean }[], onPick: (hours: number | null) => void, title = t('sleep.title'), id = 'sleep') {
     this.el = h(
       'div',
-      { class: 'screen dim', id: 'sleep' },
+      { class: 'screen dim', id },
       h(
         'div',
         { class: 'panel dialog', style: 'width:min(420px,94vw)' },
-        h('h2', null, t('sleep.title')),
-        h('div', { class: 'slots' }, ...opts.map((o, i) => button(o.label, () => onPick(o.hours), { cls: i === 0 ? 'primary' : '', id: `sleep-${i}` }))),
+        h('h2', null, title),
+        h(
+          'div',
+          { class: 'slots' },
+          ...opts.map((o, i) => {
+            const b = button(o.label, () => onPick(o.hours), { cls: i === 0 ? 'primary' : '', id: `${id}-${i}` });
+            if (o.disabled) b.setAttribute('disabled', '');
+            return b;
+          }),
+        ),
         h('div', { class: 'dialog-foot' }, button(t('sleep.cancel'), () => onPick(null), { cls: 'small' })),
       ),
+    );
+    root.appendChild(this.el);
+  }
+  remove(): void {
+    this.el.remove();
+  }
+}
+
+// ---------------------------------------------------------------- notes
+/** A found note, letter or wall scribble (environmental storytelling). */
+export class NoteUi {
+  readonly el: HTMLElement;
+  constructor(root: HTMLElement, title: string, body: string, onClose: () => void) {
+    this.el = h(
+      'div',
+      { class: 'screen dim', id: 'note' },
+      h('div', { class: 'panel dialog note' }, h('h2', null, title), h('pre', { class: 'note-text' }, body), h('div', { class: 'dialog-foot' }, button(t('note.close'), onClose, { cls: 'primary', id: 'note-close' }))),
     );
     root.appendChild(this.el);
   }

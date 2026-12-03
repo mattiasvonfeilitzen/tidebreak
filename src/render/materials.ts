@@ -25,24 +25,27 @@ function facadeDataTexture(variant: number): THREE.Texture {
   const img = g.createImageData(W, H);
   const rng = new Rng(77 + variant);
   // 8 floors per texture (3 m each → 24 m per V repeat), 4 window bays per U repeat (16 m).
+  // 0/1 masonry, 2 glass curtain wall, 3 corrugated industrial (high clerestory strip only).
   const floors = 8,
-    bays = variant === 0 ? 4 : 6;
+    bays = variant === 0 ? 4 : variant === 1 ? 6 : variant === 2 ? 8 : 16;
   const fh = H / floors,
     bw = W / bays;
   const lit: boolean[] = [];
-  for (let i = 0; i < floors * bays; i++) lit.push(rng.chance(0.28));
+  for (let i = 0; i < floors * bays; i++) lit.push(rng.chance(variant === 2 ? 0.12 : variant === 3 ? 0.05 : 0.28));
   for (let y = 0; y < H; y++)
     for (let x = 0; x < W; x++) {
       const fy = (y % fh) / fh,
         fx = (x % bw) / bw;
       const fl = Math.floor(y / fh),
         bay = Math.floor(x / bw);
-      const winW = variant === 0 ? 0.62 : 0.74,
-        winTop = 0.2,
-        winBot = variant === 0 ? 0.72 : 0.78;
-      const inWin = fx > (1 - winW) / 2 && fx < 1 - (1 - winW) / 2 && fy > winTop && fy < winBot;
-      const band = fy < 0.07; // floor slab
+      const winW = variant === 0 ? 0.62 : variant === 1 ? 0.74 : variant === 2 ? 0.94 : 1,
+        winTop = variant === 2 ? 0.06 : 0.2,
+        winBot = variant === 0 ? 0.72 : variant === 1 ? 0.78 : variant === 2 ? 0.97 : 0.32;
+      // Industrial: windows only in a strip on every fourth floor.
+      const inWin = (variant !== 3 || fl % 4 === 3) && fx > (1 - winW) / 2 && fx < 1 - (1 - winW) / 2 && fy > winTop && fy < winBot;
+      const band = fy < (variant === 2 ? 0.04 : 0.07); // floor slab
       let r = 200 + (rng.next() - 0.5) * 30;
+      if (variant === 3) r *= 0.82 + 0.18 * Math.abs(Math.sin(x * 1.6)); // corrugation ribs
       if (band) r *= 0.78;
       // vertical grime streaks
       r *= 0.9 + 0.1 * Math.sin(x * 0.7 + Math.sin(x * 0.13) * 3);
@@ -84,7 +87,7 @@ const STAIN = /* glsl */ `
 let facadeMats: THREE.MeshStandardMaterial[] | null = null;
 export function facadeMaterials(): THREE.MeshStandardMaterial[] {
   if (facadeMats) return facadeMats;
-  facadeMats = [0, 1].map((v) => {
+  facadeMats = [0, 1, 2, 3].map((v) => {
     const m = new THREE.MeshStandardMaterial({ map: facadeDataTexture(v), vertexColors: true, roughness: 0.88, metalness: 0.02 });
     m.onBeforeCompile = (shader) => {
       addWorldY(shader);

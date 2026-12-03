@@ -60,6 +60,9 @@ export class Water {
       uNoise: { value: noiseTexture(256, 11) },
       uToxic: { value: 0 },
       uUnder: { value: 0 },
+      /** Light and foam multipliers (interiors are dark and still). */
+      uLight: { value: 1 },
+      uFoamAmt: { value: 1 },
       uFoamPoints: { value: Array.from({ length: MAX_FOAM_POINTS }, () => new THREE.Vector4(0, 0, 0, 0)) },
     };
     const mat = new THREE.ShaderMaterial({
@@ -95,7 +98,7 @@ export class Water {
           gl_Position = projectionMatrix * viewMatrix * wp;
         }`,
       fragmentShader: /* glsl */ `
-        uniform float uTime, uWaveScale, uFogDensity, uToxic, uUnder;
+        uniform float uTime, uWaveScale, uFogDensity, uToxic, uUnder, uLight, uFoamAmt;
         uniform vec3 uDeep, uShallow, uSkyZenith, uSkyHorizon, uSunDir, uSunColor, uFogColor;
         uniform sampler2D uNoise;
         uniform vec4 uFoamPoints[${MAX_FOAM_POINTS}];
@@ -130,11 +133,11 @@ export class Water {
             float ring = smoothstep(fp.w, fp.w * 0.35, d) * smoothstep(0.25, 0.6, n1 + n2 * 0.5);
             foam = max(foam, ring);
           }
-          col = mix(col, vec3(0.85, 0.92, 0.9), foam);
+          col = mix(col, vec3(0.85, 0.92, 0.9), foam * uFoamAmt) * uLight;
           float alpha = mix(0.86, 0.98, fres);
           float dist = length(cameraPosition - vWorld);
           if (below) {
-            col = mix(uShallow * 0.6, uDeep, 0.5) + uSunColor * pow(max(dot(-V, vec3(0.0,1.0,0.0)),0.0), 6.0) * 0.4;
+            col = (mix(uShallow * 0.6, uDeep, 0.5) + uSunColor * pow(max(dot(-V, vec3(0.0,1.0,0.0)),0.0), 6.0) * 0.4) * uLight;
             alpha = 0.95;
             float f = 1.0 - exp(-dist * 0.06);
             col = mix(col, uDeep * 0.7, f);

@@ -151,7 +151,7 @@ export interface WeaponDef {
 }
 
 export type EnemyKind = 'human' | 'creature' | 'machine';
-export type AiArchetype = 'melee' | 'ranged' | 'drone' | 'turret' | 'swarm' | 'bomber' | 'ambusher' | 'boss';
+export type AiArchetype = 'melee' | 'ranged' | 'drone' | 'turret' | 'swarm' | 'bomber' | 'ambusher' | 'boss' | 'boat' | 'serpent';
 
 export interface EnemyDef {
   id: string;
@@ -328,7 +328,18 @@ export interface ZoneDef {
   radius: number;
   levelRange: [number, number];
   /** City generator style parameters. */
-  style: { minFloors: number; maxFloors: number; density: number; streetLevel: number; palette: number; toxic: number; storm: number };
+  style: {
+    minFloors: number;
+    maxFloors: number;
+    density: number;
+    streetLevel: number;
+    palette: number;
+    toxic: number;
+    /** 0..1 baseline storm (Stormranden is permanently 1). */
+    storm: number;
+    /** Building generator: mixed city, glass towers with sky bridges, warehouses, small houses, a few towers in deep water, or broken ruins. */
+    kind?: 'mixed' | 'tower' | 'industrial' | 'suburb' | 'sparse' | 'ruins' | 'none';
+  };
   enemies: { id: string; w: number }[];
   music: string;
 }
@@ -350,6 +361,42 @@ export interface LocationDef {
   fastTravel?: boolean;
   /** Only accessible at a certain tide (e.g. subway entrance). */
   requiresTide?: 'low' | 'high';
+  /** pos[1] is ignored: the location sits on the sea/street floor (groundY). */
+  onGround?: boolean;
+  /** Half-size in metres of prefabs larger than a chunk (generated clipped per chunk). */
+  span?: number;
+  /** Does the prefab replace the procedural buildings of its block? Default: yes for non-wrecks. */
+  replacesBlock?: boolean;
+}
+
+// ---------------------------------------------------------------- interiors
+export type InteriorTheme = 'metro' | 'pump' | 'hull' | 'fortress' | 'lab' | 'sub' | 'office' | 'crypt' | 'cellar' | 'store' | 'konsortiet' | 'gondola';
+/**
+ * An interior is a separate scene (loaded behind a fade) generated from a
+ * compact spec: a seeded chain of rooms in the theme's style. The door is
+ * placed by the location's prefab. Text: i18n `interiors.<id>.name/enter/
+ * exit/desc` and `interiors.<id>.notes.<a|b|c>.title/body`.
+ */
+export interface InteriorDef {
+  id: string;
+  /** Location whose prefab holds the outside door. */
+  location: string;
+  theme: InteriorTheme;
+  rooms: number;
+  seed: number;
+  /**
+   * Water inside: `level` above the floor at mean tide; `tide` is how much of
+   * the outside tide change reaches inside (1 = all of it, 0 = sealed).
+   */
+  water?: { level: number; tide?: number };
+  /** Rooms with raised floors (upper decks / air pockets above the water). */
+  raised?: number;
+  /** Straight corridors vs. branching (0–1). */
+  straight?: number;
+  containers: { loot: string; locked?: number; kind?: 'crate' | 'locker' | 'chest' | 'safe' }[];
+  spawns?: { enemy: string; count: number }[];
+  /** Number of lore notes placed (a, b, c …). */
+  notes: number;
 }
 
 // ---------------------------------------------------------------- RPG systems

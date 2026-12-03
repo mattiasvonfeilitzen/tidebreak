@@ -11,10 +11,14 @@
  * couple of chunks are generated per frame to avoid hitches.
  */
 import * as THREE from 'three';
+import { salvageInChunk, type SalvageSite } from './salvage';
 import { ChunkCtx, type ContainerSpec, type FloaterSpec, type LightSpec, type NpcSpawn, type MatKey, type MarkerSpec } from './ChunkCtx';
-import { blockBuildings, blockExists, groundY, SEED } from './City';
-import { buildBuilding, streetProps } from './buildings';
-import { PREFABS } from './prefabs';
+import { blockBuildings, blockBridges, blockExists, groundY, locY, zoneAt, SEED } from './City';
+import { buildBuilding, buildBridge, streetProps, kelp } from './buildings';
+import { PREFABS as BASE_PREFABS } from './prefabs';
+import { ZONE_PREFABS } from './zonePrefabs';
+
+const PREFABS = { ...BASE_PREFABS, ...ZONE_PREFABS };
 import { LOCATIONS, BLOCK } from '../data/locations';
 import { SKYLINE } from '../data/zones';
 import type { CollisionWorld, Collider } from '../game/physics';
@@ -36,12 +40,16 @@ export interface WorldHooks {
 }
 
 function materialFor(key: MatKey): THREE.Material {
-  const [f0, f1] = facadeMaterials();
+  const [f0, f1, f2, f3] = facadeMaterials();
   switch (key) {
     case 'facade0':
       return f0!;
     case 'facade1':
       return f1!;
+    case 'facade2':
+      return f2!;
+    case 'facade3':
+      return f3!;
     case 'concrete':
     case 'ground':
       return concreteMaterial();
@@ -110,7 +118,10 @@ export class Floater {
 
 export class ChunkManager {
   readonly root = new THREE.Group();
+  /** Everything of the outside world (hidden while the player is in an interior). */
+  readonly outside = new THREE.Group();
   private chunks = new Map<string, Chunk>();
+  private interior: Chunk | null = null;
   readonly floaters = new Map<string, Floater>();
   private queue: { cx: number; cz: number; level: 'full' | 'lod' }[] = [];
   private activeLights: THREE.PointLight[] = [];
@@ -125,7 +136,8 @@ export class ChunkManager {
     private castShadows: boolean,
   ) {
     this.root.name = 'world';
-    this.root.add(this.buildSkyline());
+    this.root.add(this.outside);
+    this.outside.add(this.buildSkyline());
   }
 
   setRadii(full: number, drawDistance: number): void {
@@ -138,8 +150,36 @@ export class ChunkManager {
     this.update(x, z, Infinity);
   }
 
+  get indoors(): boolean {
+    return this.interior !== null;
+  }
+
+  /** Show an interior scene (built by world/interior.ts) and hide the outside. */
+  enterInterior(ctx: ChunkCtx): void {
+    this.exitInterior();
+    for (const c of ctx.containers) containerMesh(ctx, c);
+    const chunk: Chunk = { cx: 0, cz: 0, level: 'full', group: new THREE.Group(), colliders: [], containers: [], interactables: [], npcs: [], lights: [], lightSpecs: [] };
+    chunk.group.name = 'interior';
+    this.realize(ctx, chunk);
+    this.root.add(chunk.group);
+    this.interior = chunk;
+    this.outside.visible = false;
+  }
+
+  exitInterior(): void {
+    if (!this.interior) return;
+    this.root.remove(this.interior.group);
+    this.disposeChunk(this.interior);
+    this.interior = null;
+    this.outside.visible = true;
+  }
+
   /** Call every frame with the camera position. */
   update(x: number, z: number, budget = 2): void {
+    if (this.interior) {
+      this.updateLights(x, z);
+      return;
+    }
     const ccx = Math.floor(x / CHUNK),
       ccz = Math.floor(z / CHUNK);
     const want = new Map<string, 'full' | 'lod'>();
@@ -193,24 +233,52 @@ export class ChunkManager {
         if (bcx < x0 || bcx >= x0 + CHUNK || bcz < z0 || bcz >= z0 + CHUNK) continue;
         if (!blockExists(i, j)) continue;
         for (const b of blockBuildings(i, j)) buildBuilding(ctx, b);
-        streetProps(ctx, i, j, i * BLOCK, j * BLOCK, groundY(bcx, bcz));
+        for (const br of blockBridges(i, j)) buildBridge(ctx, br);
+        const zk = zoneAt(bcx, bcz)?.style.kind ?? 'mixed';
+        if (zk === 'mixed' || zk === 'ruins' || zk === 'industrial') streetProps(ctx, i, j, i * BLOCK, j * BLOCK, groundY(bcx, bcz));
+        else if (zk === 'suburb') {
+          const kr = new Rng(i * 7919 + j * 104729);
+          for (let k = 0; k < 6; k++) kelp(ctx, i * BLOCK + kr.range(0, BLOCK), j * BLOCK + kr.range(0, BLOCK), groundY(bcx, bcz), kr);
+        }
       }
     // Hand-placed locations
     for (const loc of LOCATIONS) {
       const [lx, , lz] = loc.pos;
-      if (lx < x0 || lx >= x0 + CHUNK || lz < z0 || lz >= z0 + CHUNK) continue;
-      if (loc.prefab) PREFABS[loc.prefab]?.(ctx, loc);
+      const inside = lx >= x0 && lx < x0 + CHUNK && lz >= z0 && lz < z0 + CHUNK;
+      const span = loc.span ?? 0;
+      if (!inside && !(span > 0 && lx + span >= x0 && lx - span < x0 + CHUNK && lz + span >= z0 && lz - span < z0 + CHUNK)) continue;
+      if (loc.prefab && span > 0) {
+        // Large prefab: generate clipped to this chunk; keep only the extras that fall inside.
+        const n0 = { i: ctx.interactables.length, m: ctx.markers.length, l: ctx.lights.length, f: ctx.floaters.length, n: ctx.npcs.length, c: ctx.containers.length };
+        ctx.clip = { x0, z0, x1: x0 + CHUNK, z1: z0 + CHUNK };
+        PREFABS[loc.prefab]?.(ctx, loc);
+        ctx.clip = null;
+        const keep = <T extends { x: number; z: number }>(arr: T[], from: number) => {
+          const extra = arr.splice(from).filter((e) => e.x >= x0 && e.x < x0 + CHUNK && e.z >= z0 && e.z < z0 + CHUNK);
+          arr.push(...extra);
+        };
+        keep(ctx.interactables, n0.i);
+        keep(ctx.markers, n0.m);
+        keep(ctx.lights, n0.l);
+        keep(ctx.floaters, n0.f);
+        keep(ctx.npcs, n0.n);
+        keep(ctx.containers, n0.c);
+      } else if (loc.prefab && inside) PREFABS[loc.prefab]?.(ctx, loc);
+      if (!inside) continue;
+      const ly = locY(loc);
       loc.containers?.forEach((c, n) =>
-        ctx.containers.push({ id: `${loc.id}:c${n}`, loot: c.loot, x: lx + c.offset[0], y: loc.pos[1] + c.offset[1], z: lz + c.offset[2], yaw: 0, kind: c.kind ?? 'crate', locked: c.locked, requiresTide: c.requiresTide, terminal: c.terminal }),
+        ctx.containers.push({ id: `${loc.id}:c${n}`, loot: c.loot, x: lx + c.offset[0], y: ly + c.offset[1], z: lz + c.offset[2], yaw: 0, kind: c.kind ?? 'crate', locked: c.locked, requiresTide: c.requiresTide, terminal: c.terminal }),
       );
       for (const tm of loc.terminals ?? []) {
         const tx = lx + tm.offset[0],
-          ty = loc.pos[1] + tm.offset[1],
+          ty = ly + tm.offset[1],
           tz = lz + tm.offset[2];
         terminalMesh(ctx, tx, ty, tz, tm.yaw ?? 0);
         ctx.interactables.push({ id: `term:${tm.id}`, kind: 'terminal', x: tx, y: ty + 1.2, z: tz, data: tm.id });
       }
     }
+    const wreck = salvageInChunk(cx, cz);
+    if (wreck) wreckMesh(ctx, wreck);
     // Containers get a simple mesh
     for (const c of ctx.containers) containerMesh(ctx, c);
     this.ground(ctx, cx, cz);
@@ -250,47 +318,55 @@ export class ChunkManager {
     group.name = `chunk ${key} ${level}`;
     const chunk: Chunk = { cx, cz, level, group, colliders: [], containers: [], interactables: [], npcs: [], lights: [], lightSpecs: [] };
     if (level === 'full') {
-      for (const [k, gb] of ctx.b) {
-        if (gb.empty) continue;
-        const mesh = new THREE.Mesh(gb.build(), materialFor(k));
-        mesh.castShadow = this.castShadows && !k.startsWith('glow') && k !== 'ground';
-        mesh.receiveShadow = this.castShadows && !k.startsWith('glow');
-        mesh.matrixAutoUpdate = false;
-        mesh.updateMatrix();
-        group.add(mesh);
-      }
-      for (const c of ctx.colliders) chunk.colliders.push(this.world.add(c.box, { material: c.material }));
-      for (const c of ctx.containers) {
-        this.hooks.addContainer(c, null);
-        chunk.containers.push(c.id);
-      }
-      for (const it of ctx.interactables) {
-        this.hooks.addInteractable(it, null);
-        chunk.interactables.push(it.id);
-      }
-      for (const n of ctx.npcs) {
-        this.hooks.addNpc(n, null);
-        chunk.npcs.push(n.id);
-      }
-      for (const m of ctx.markers) this.hooks.marker(m, null);
-      chunk.lightSpecs = ctx.lights;
-      for (const f of ctx.floaters) this.ensureFloater(f);
+      this.realize(ctx, chunk);
     } else {
       // LOD: merge facades into one mesh, roofs + concrete into another, plus coarse ground.
       const facade = new GeoBuilder();
+      const glass = new GeoBuilder();
       const rest = new GeoBuilder();
       for (const [k, gb] of ctx.b) {
-        const target = k === 'facade0' || k === 'facade1' ? facade : k === 'concrete' || k === 'ground' ? rest : null;
+        const target = k === 'facade0' || k === 'facade1' || k === 'facade3' ? facade : k === 'facade2' ? glass : k === 'concrete' || k === 'ground' ? rest : null;
         if (!target || gb.empty) continue;
         appendBuilder(target, gb);
       }
       if (!facade.empty) group.add(staticMesh(facade.build(), facadeMaterials()[0]!));
+      if (!glass.empty) group.add(staticMesh(glass.build(), facadeMaterials()[2]!));
       if (!rest.empty) group.add(staticMesh(rest.build(), lodMaterial()));
       for (const f of ctx.floaters) this.ensureFloater(f);
       for (const m of ctx.markers) this.hooks.marker(m, null);
     }
-    this.root.add(group);
+    this.outside.add(group);
     this.chunks.set(key, chunk);
+  }
+
+  /** Turn a generated context into meshes, colliders, containers, interactables and NPCs. */
+  private realize(ctx: ChunkCtx, chunk: Chunk): void {
+    const group = chunk.group;
+    for (const [k, gb] of ctx.b) {
+      if (gb.empty) continue;
+      const mesh = new THREE.Mesh(gb.build(), materialFor(k));
+      mesh.castShadow = this.castShadows && !k.startsWith('glow') && k !== 'ground';
+      mesh.receiveShadow = this.castShadows && !k.startsWith('glow');
+      mesh.matrixAutoUpdate = false;
+      mesh.updateMatrix();
+      group.add(mesh);
+    }
+    for (const c of ctx.colliders) chunk.colliders.push(this.world.add(c.box, { material: c.material }));
+    for (const c of ctx.containers) {
+      this.hooks.addContainer(c, null);
+      chunk.containers.push(c.id);
+    }
+    for (const it of ctx.interactables) {
+      this.hooks.addInteractable(it, null);
+      chunk.interactables.push(it.id);
+    }
+    for (const n of ctx.npcs) {
+      this.hooks.addNpc(n, null);
+      chunk.npcs.push(n.id);
+    }
+    for (const m of ctx.markers) this.hooks.marker(m, null);
+    chunk.lightSpecs = ctx.lights;
+    for (const f of ctx.floaters) this.ensureFloater(f);
   }
 
   private ensureFloater(spec: FloaterSpec): void {
@@ -350,19 +426,23 @@ export class ChunkManager {
       f.colliders.push({ local, c: this.world.add(world, { material: c.material }) });
     }
     this.floaters.set(spec.id, f);
-    this.root.add(f.group);
+    this.outside.add(f.group);
   }
 
   private unload(key: string): void {
     const ch = this.chunks.get(key);
     if (!ch) return;
-    this.root.remove(ch.group);
+    this.outside.remove(ch.group);
+    this.disposeChunk(ch);
+    this.chunks.delete(key);
+  }
+
+  private disposeChunk(ch: Chunk): void {
     ch.group.traverse((o) => (o as THREE.Mesh).geometry?.dispose());
     for (const c of ch.colliders) this.world.remove(c);
     for (const id of ch.containers) this.hooks.removeContainer(id);
     for (const id of ch.interactables) this.hooks.removeInteractable(id);
     for (const id of ch.npcs) this.hooks.removeNpc(id);
-    this.chunks.delete(key);
   }
 
   updateFloaters(level: number, t: number): void {
@@ -372,9 +452,10 @@ export class ChunkManager {
   /** Only the nearest few point lights are real lights (mobile budget). */
   private updateLights(x: number, z: number): void {
     const specs: LightSpec[] = [];
-    for (const ch of this.chunks.values()) specs.push(...ch.lightSpecs);
+    if (this.interior) specs.push(...this.interior.lightSpecs);
+    else for (const ch of this.chunks.values()) specs.push(...ch.lightSpecs);
     specs.sort((a, b) => Math.hypot(a.x - x, a.z - z) - Math.hypot(b.x - x, b.z - z));
-    const max = 4;
+    const max = this.interior ? 6 : 4;
     while (this.activeLights.length < max) {
       const l = new THREE.PointLight('#fff', 0, 10, 2);
       l.castShadow = false;
@@ -402,7 +483,7 @@ export class ChunkManager {
       if (!s) continue;
       const fl = s.flicker ? 0.8 + Math.sin(t * 13 + s.x) * 0.1 + Math.sin(t * 31 + s.z) * 0.1 : 1;
       // Physically based point lights need a much larger raw intensity than the spec values.
-      l.intensity = s.intensity * 5 * fl * (0.3 + night * 0.9);
+      l.intensity = s.intensity * 5 * fl * (this.interior ? 1.1 : 0.3 + night * 0.9);
     }
   }
 
@@ -427,6 +508,7 @@ export class ChunkManager {
   }
 
   dispose(): void {
+    this.exitInterior();
     for (const k of [...this.chunks.keys()]) this.unload(k);
     for (const f of this.floaters.values()) for (const c of f.colliders) this.world.remove(c.c);
     this.floaters.clear();
@@ -468,6 +550,48 @@ function terminalMesh(ctx: ChunkCtx, x: number, y: number, z: number, yaw: numbe
   ctx.geo('glowCyan').box(sx, y + 0.93, sz, 0.52, 0.38, 0.02, { rotY: yaw });
   const [kx, kz] = at(0, 0.24);
   ctx.geo('prop').box(kx, y + 0.85, kz, 0.6, 0.04, 0.16, { color: '#2a2e30', rotY: yaw });
+}
+
+/** A sunken wreck on the sea floor (winch salvage target). Rotated pieces are visual only. */
+function wreckMesh(ctx: ChunkCtx, w: SalvageSite): void {
+  const y = w.floor,
+    r = w.yaw;
+  const c = Math.cos(r),
+    sn = Math.sin(r);
+  const at = (lx: number, lz: number): [number, number] => [w.x + lx * c + lz * sn, w.z - lx * sn + lz * c];
+  switch (w.kind) {
+    case 'boat': {
+      ctx.geo('wood').box(w.x, y + 0.5, w.z, 2.6, 1.2, 7, { color: '#3d4a3a', rotY: r, jitter: 0.2 });
+      const [bx, bz] = at(0, -4);
+      ctx.geo('wood').box(bx, y + 0.6, bz, 1.4, 1.0, 1.4, { color: '#36402f', rotY: r + 0.78 });
+      const [mx, mz] = at(0.2, 0.5);
+      ctx.geo('wood').box(mx, y + 2.2, mz, 0.18, 3.6, 0.18, { color: '#2e3328', rotY: r });
+      break;
+    }
+    case 'container': {
+      ctx.geo('metal').box(w.x, y + 1.2, w.z, 2.4, 2.5, 6, { color: '#7a3a2a', rotY: r, jitter: 0.15 });
+      const [dx, dz] = at(1.5, 3.4);
+      ctx.geo('metal').box(dx, y + 1.0, dz, 0.1, 2.2, 1.1, { color: '#6a3224', rotY: r + 0.9 });
+      break;
+    }
+    case 'car': {
+      ctx.geo('metal').box(w.x, y + 0.45, w.z, 1.8, 0.8, 4.2, { color: '#4a5a6a', rotY: r, jitter: 0.2 });
+      const [tx, tz] = at(0, 0.3);
+      ctx.geo('metal').box(tx, y + 1.1, tz, 1.6, 0.6, 2.2, { color: '#3e4c5a', rotY: r });
+      break;
+    }
+    default: {
+      ctx.geo('metal').box(w.x, y + 0.6, w.z, 3.2, 1.1, 4.8, { color: '#c8ccce', rotY: r, jitter: 0.15 });
+      const [fx, fz] = at(2.6, 0.5);
+      ctx.geo('metal').box(fx, y + 0.3, fz, 2.6, 0.12, 1.2, { color: '#b0b4b6', rotY: r + 0.4 });
+    }
+  }
+  // Kelp and the winch's lifting eye: a rusted ring on a buoy line.
+  ctx.geo('glowWarm').box(w.x, y + 1.6, w.z, 0.12, 0.12, 0.12, {});
+  for (let i = 0; i < 4; i++) {
+    const [kx, kz] = at(-2 + i * 1.3, 2 - i);
+    ctx.geo('prop').box(kx, y + 1.5, kz, 0.12, 3 + i * 0.4, 0.12, { color: '#2f5a2a' });
+  }
 }
 
 /** Visual for a loot container. */

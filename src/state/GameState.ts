@@ -83,6 +83,45 @@ export interface SettlementState {
   nextUid: number;
 }
 
+/** Boat upgrade tracks (level 0 = stock). */
+export type BoatUpgrade = 'hull' | 'engine' | 'cargo' | 'gun' | 'sonar' | 'winch' | 'workshop';
+export const BOAT_UPGRADES: readonly BoatUpgrade[] = ['hull', 'engine', 'cargo', 'gun', 'sonar', 'winch', 'workshop'];
+
+export interface BoatState {
+  x: number;
+  z: number;
+  yaw: number;
+  hp: number;
+  upgrades: Record<BoatUpgrade, number>;
+  /** Hold contents – shared with settlement storage. */
+  cargo: ItemStack[];
+}
+
+export interface WeatherState {
+  /** Current storm intensity 0–1 (eased towards target). */
+  storm: number;
+  target: number;
+  /** World time of the next weather change. */
+  nextChange: number;
+}
+
+export interface InteriorVisit {
+  id: string;
+  /** Where to put the player back outside. */
+  ret: [number, number, number];
+  retYaw: number;
+}
+
+export const START_BOAT: [number, number, number] = [-98, 0, 166];
+
+export function newBoat(): BoatState {
+  return { x: START_BOAT[0], z: START_BOAT[2], yaw: 0.6, hp: 1, upgrades: { hull: 0, engine: 0, cargo: 0, gun: 0, sonar: 0, winch: 0, workshop: 0 }, cargo: [] };
+}
+
+export function newWeather(time: number): WeatherState {
+  return { storm: 0, target: 0, nextChange: time + 10 * 3600 };
+}
+
 export interface GameStateData {
   player: PlayerState;
   inventory: ItemStack[];
@@ -109,7 +148,13 @@ export interface GameStateData {
     /** Unlocked locks/terminals (container or terminal ids). */
     unlocked: string[];
     vendors: Record<string, VendorState>;
+    /** The interior the player is inside (null = outdoors). */
+    interior: InteriorVisit | null;
+    weather: WeatherState;
+    /** Wrecks already salvaged with the winch. */
+    salvaged: string[];
   };
+  boat: BoatState;
   quests: Record<string, QuestState>;
   trackedQuest: string | null;
   factions: Record<string, number>;
@@ -155,7 +200,8 @@ export function createNewGame(opts: {
     inventory: [],
     equipped: { weapon: null, slots: [null, null, null, null], armor: {}, mags: {} },
     caps: 25,
-    world: { time: START_TIME, seed: opts.seed ?? 2189, flags: {}, discovered: [], looted: [], killed: [], containers: {}, unlocked: [], vendors: {} },
+    world: { time: START_TIME, seed: opts.seed ?? 2189, flags: {}, discovered: [], looted: [], killed: [], containers: {}, unlocked: [], vendors: {}, interior: null, weather: newWeather(START_TIME), salvaged: [] },
+    boat: newBoat(),
     quests: {},
     trackedQuest: null,
     factions: { flottan: 0, tidvakt: 0, konsortiet: -20, barn: 0, rostkrok: -50 },

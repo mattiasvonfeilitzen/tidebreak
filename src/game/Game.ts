@@ -21,11 +21,11 @@ import type { Input } from '../input/Input';
 import type { GameStateData } from '../state/GameState';
 import type { Settings } from '../core/Settings';
 import { DIFFICULTY } from '../core/Settings';
-import { tideLevel, tideRising, tidePhase, gameSecondsPerRealSecond, clockString, dayOf, timeUntilTide, hourOf, HOUR } from './time';
+import { TIDE_MEAN, tideLevel, tideRising, tidePhase, gameSecondsPerRealSecond, clockString, dayOf, timeUntilTide, hourOf, HOUR } from './time';
 import { Hud, type CompassMarker } from '../ui/Hud';
 import { EventBus } from '../core/EventBus';
 import { ChunkManager, type WorldHooks } from '../world/ChunkManager';
-import { groundY, zoneAt } from '../world/City';
+import { groundY, locY, zoneAt } from '../world/City';
 import { EnemyManager, type Enemy, type EnemyHost, type PlayerTarget } from './enemies';
 import { WeaponSystem, FISTS, type CombatHost } from './Weapons';
 import { NpcManager } from './Npcs';
@@ -35,7 +35,9 @@ import { addXp, type RulesEvents } from './rules';
 import { DialogueRunner } from './Dialogue';
 import { Settlements, BuildMode, SETTLEMENTS } from './Settlement';
 import { LOCATIONS } from '../data/locations';
-import { ITEM, LOCATION, NPC, ENEMY, item as itemDef, TERMINAL, BUFF, VENDOR, PERK } from '../data';
+import { ITEM, LOCATION, NPC, ENEMY, item as itemDef, TERMINAL, BUFF, VENDOR, PERK, ZONE, INTERIOR, INTERIORS } from '../data';
+import type { InteriorDef } from '../data/types';
+import { buildInterior, type InteriorLayout } from '../world/interior';
 import type { DamageType, WeaponDef, LocationDef, ThrownInfo, BenchId, RecipeDef } from '../data/types';
 import { add, count, remove, rollLoot, weight, carryCapacity, scrap } from './inventory';
 import { playerDamage, enemyDamage, maxHp, xpForLevel, focusHitChance, applyArmor, type BodyPart } from './combat';
@@ -51,12 +53,18 @@ import { clamp, damp } from '../core/math';
 import { t, tr, tList } from '../i18n';
 import { toast, h } from '../ui/dom';
 import { Pip, itemName, type PipTab } from '../ui/Pip';
-import { DialogueUi, LootUi, BuildUi, SleepUi, DeathUi } from '../ui/panels';
+import { DialogueUi, LootUi, BuildUi, SleepUi, DeathUi, NoteUi } from '../ui/panels';
 import { sfx } from '../audio/sfx';
 import { audio } from '../audio/AudioEngine';
 import { Ambience } from '../audio/Ambience';
 import { Music } from '../audio/Music';
 import { transportDrone, humanoid, type CharModel } from '../render/models/characters';
+import { BoatSystem } from './BoatSystem';
+import { buyUpgrade, repair, sharedComponents, storeJunk, transfer } from './boatLogic';
+import { StorageUi, ShipyardUi } from '../ui/boatPanels';
+import { EncounterSystem } from './encounters';
+import { stepWeather, stormAt, STORM_TOXIN } from './weather';
+import { travelTargets, travelBlock, travelSeconds } from './travel';
 
 export interface GameEvents {
   saveRequested: { slot: string; label: string };
@@ -74,9 +82,14 @@ interface ContainerRef {
   terminal?: string;
 }
 
-type Modal = 'none' | 'pip' | 'dialogue' | 'loot' | 'sleep' | 'death' | 'bench' | 'trade' | 'hack' | 'lock';
+interface ElevatorData {
+  stops: { x: number; y: number; z: number; kind: 'base' | 'bridge' | 'roof' }[];
+  index: number;
+}
+
+type Modal = 'none' | 'pip' | 'dialogue' | 'loot' | 'sleep' | 'death' | 'bench' | 'trade' | 'hack' | 'lock' | 'note' | 'storage' | 'yard';
 /** Modals that pause the world (everything except the death screen's slow fall). */
-const FROZEN: readonly Modal[] = ['pip', 'loot', 'sleep', 'dialogue', 'death', 'bench', 'trade', 'hack', 'lock'];
+const FROZEN: readonly Modal[] = ['pip', 'loot', 'sleep', 'dialogue', 'death', 'bench', 'trade', 'hack', 'lock', 'note', 'storage', 'yard'];
 
 /** Fokus-läge: Focus points per queued shot (before perks). */
 const FOCUS_COST = 22;
@@ -133,6 +146,19 @@ export class Game {
   private lootTarget: { id: string; name: string; items: GameStateData['inventory']; caps: number; onEmpty?: () => void } | null = null;
   private buildUi: BuildUi | null = null;
   private sleepUi: SleepUi | null = null;
+  private noteUi: NoteUi | null = null;
+  private storageUi: StorageUi | null = null;
+  private yardUi: ShipyardUi | null = null;
+  readonly boats: BoatSystem;
+  readonly encounters: EncounterSystem;
+  /** Diving headlamp (toggle with the light key). */
+  private headlamp = new THREE.SpotLight('#dff4ff', 0, 34, 0.42, 0.55, 1.2);
+  lampOn = false;
+  private shelterT = 0;
+  private sheltered = false;
+  private pressureT = 0;
+  private interiorDef: InteriorDef | null = null;
+  private interiorLayout: InteriorLayout | null = null;
   private deathUi: DeathUi | null = null;
   private focused: Interactable | null = null;
   private targetEnemy: { e: Enemy; t: number } | null = null;
@@ -202,14 +228,29 @@ export class Game {
     this.scene.add(this.build.ghost);
 
     this.waterLevel = tideLevel(state.world.time);
+    this.boats = new BoatSystem(this.boatHost());
+    this.chunks.outside.add(this.boats.boat.group);
+    this.encounters = new EncounterSystem(this.encounterHost());
+    this.headlamp.position.set(0.15, -0.1, 0);
+    this.headlamp.target.position.set(0, -0.6, -6);
+    this.headlamp.visible = false;
+    this.camera.add(this.headlamp, this.headlamp.target);
     if (!state.world.flags.intro_done && uiRoot) this.setupNewGame();
     const p = state.player;
     this.player.setPosition(p.pos[0], p.pos[1], p.pos[2]);
     this.player.yaw = p.yaw;
     this.player.pitch = p.pitch;
     this.chunks.updateFloaters(this.waterLevel, 0);
-    this.chunks.preload(p.pos[0], p.pos[2]);
+    const visit = state.world.interior;
+    const outside = visit ? visit.ret : p.pos;
+    this.chunks.preload(outside[0], outside[2]);
     this.chunks.updateFloaters(this.waterLevel, 0);
+    // A save made inside an interior: rebuild it and keep the saved position.
+    if (visit) {
+      const def = INTERIOR.get(visit.id);
+      if (def) this.showInterior(def, false);
+      else state.world.interior = null;
+    }
     this.weapons.syncFromState();
     this.wirePlayer();
     if (uiRoot) {
@@ -271,7 +312,7 @@ export class Game {
       },
       removeContainer: (id) => this.interactions.remove(id),
       addInteractable: (i, anchor) => {
-        const kind: InteractKind = i.kind === 'workshop' || i.kind === 'bed' || i.kind === 'terminal' || i.kind === 'bench' || i.kind === 'detox' ? i.kind : 'placed';
+        const kind: InteractKind = i.kind === 'workshop' || i.kind === 'bed' || i.kind === 'terminal' || i.kind === 'bench' || i.kind === 'detox' || i.kind === 'elevator' || i.kind === 'door' || i.kind === 'note' ? i.kind : 'placed';
         this.interactions.add({ id: i.id, kind, pos: new THREE.Vector3(i.x, i.y, i.z), anchor, data: i.data });
       },
       removeInteractable: (id) => this.interactions.remove(id),
@@ -294,12 +335,70 @@ export class Game {
     };
   }
 
+  private boatHost(): ConstructorParameters<typeof BoatSystem>[0] {
+    // eslint-disable-next-line @typescript-eslint/no-this-alias -- live getters over game state
+    const self = this;
+    return {
+      get state() {
+        return self.state;
+      },
+      input: this.input,
+      player: this.player,
+      interactions: this.interactions,
+      enemies: this.enemies,
+      effects: this.effects,
+      world: this.collision,
+      get waterLevel() {
+        return self.waterLevel;
+      },
+      get realTime() {
+        return self.realTime;
+      },
+      get storm() {
+        return self.env.storm;
+      },
+      perk: () => ({ speed: stat(this.d, 'boatSpeed'), armor: stat(this.d, 'boatArmor') / 100 }),
+      luck: () => this.d.attrs.ins + stat(this.d, 'loot') * 3,
+      hitEnemy: (e, w, part, point, from) => this.hitEnemy(e, w, part, point, from),
+      notify: (text, kind) => this.notify(text, kind),
+      shake: (a) => (this.shakeAmt = Math.min(0.6, this.shakeAmt + a)),
+      inventoryChanged: () => this.quests.onInventoryChanged(),
+    };
+  }
+
+  private encounterHost(): ConstructorParameters<typeof EncounterSystem>[0] {
+    // eslint-disable-next-line @typescript-eslint/no-this-alias -- live getters over game state
+    const self = this;
+    return {
+      enemies: this.enemies,
+      interactions: this.interactions,
+      group: this.chunks.outside,
+      get waterLevel() {
+        return self.waterLevel;
+      },
+      get storm() {
+        return self.env.storm;
+      },
+      get level() {
+        return self.state.player.level;
+      },
+      get time() {
+        return self.state.world.time;
+      },
+      player: () => ({ x: this.player.body.x, y: this.player.body.y, z: this.player.body.z }),
+      canSpawn: () => !this.interiorDef && this.modal === 'none' && this.state.player.hp > 0 && !this.build.active && !!this.state.world.flags.ilse_taken,
+      notify: (key) => this.notify(t(`notify.${key}`), key === 'encounterFlotsam' ? 'info' : 'bad'),
+      forget: (id) => delete this.state.world.containers[id],
+    };
+  }
+
   private playerTarget(): PlayerTarget {
     const p = this.player;
     const night = this.env.nightFactor;
     let vis = p.crouching ? 0.55 : p.sprinting ? 1.25 : 1;
     vis *= 1 - night * 0.45;
     if (p.mode === 'dive') vis *= 0.5;
+    if (this.boats?.driving) vis = Math.max(vis, 1.3);
     vis *= Math.max(0.3, 1 - stat(this.d, 'sneak'));
     return { x: p.body.x, y: p.body.y, z: p.body.z, eyeY: p.eyeY, visibility: vis, inWater: p.depth > 0.4, dead: this.state.player.hp <= 0 };
   }
@@ -320,6 +419,9 @@ export class Game {
       },
       hitPlayer: (dmg, type, from, toxin) => this.damagePlayer(dmg, type, from, 'enemy', toxin),
       tracer: (a, b) => this.effects.tracer(a, b),
+      get storm() {
+        return self.env.storm;
+      },
       fireBolt: (from, dir, speed, dmg, type) => this.weapons.spawnProjectile(from, dir.multiplyScalar(speed), 0, dmg, type, 'enemy', null),
       onKilled: (e) => this.onEnemyKilled(e),
       onCrippled: (e, part) => this.notify(t('notify.crippled', { name: tr(`enemies.${e.def.id}.name`), part: t(`focusMode.parts.${part}`) }), 'good'),
@@ -448,6 +550,7 @@ export class Game {
   private damagePlayer(amount: number, type: DamageType, from: THREE.Vector3 | null, source: 'enemy' | 'fall' | 'drown', toxin = 0): void {
     const s = this.state;
     if (s.player.hp <= 0 || this.attract) return;
+    if (source === 'enemy') amount = this.boats.absorb(amount);
     const dmg = source === 'enemy' ? enemyDamage(amount, type, this.d.dr[type], s.difficulty, this.player.depth > 0.4) : amount;
     s.player.hp -= dmg;
     if (toxin) this.addToxin(toxin * DIFFICULTY[s.difficulty].dmgTaken * toxinMul(this.d));
@@ -548,7 +651,7 @@ export class Game {
   private onEnemyKilled(e: Enemy): void {
     const s = this.state;
     s.stats.kills++;
-    if (!e.id.startsWith('event:')) s.world.killed.push(e.id);
+    if (!e.id.startsWith('event:') && !e.id.startsWith('enc:')) s.world.killed.push(e.id);
     addXp(s, e.def.xp * (e.variant === 'young' || e.variant === 'scum' ? 0.8 : 1), this.quests.rulesEvents);
     this.quests.onKill(e.tag);
     const loot = rollLoot(e.def.loot, new Rng(hashString(e.id) ^ s.world.seed), this.d.attrs.ins + stat(this.d, 'loot') * 3);
@@ -609,11 +712,15 @@ export class Game {
   private spawnLocation(loc: LocationDef): boolean {
     const s = this.state;
     const ground = groundY(loc.pos[0], loc.pos[2]);
-    const raised = loc.pos[1] > ground + 1;
+    const ly = locY(loc);
+    const raised = ly > ground + 1;
     if (raised) {
-      const probe = this.collision.raycast(loc.pos[0], loc.pos[1] + 4, loc.pos[2], 0, -1, 0, 8);
+      const probe = this.collision.raycast(loc.pos[0], ly + 4, loc.pos[2], 0, -1, 0, 8);
       if (!probe) return false;
     }
+    // Enemies scale with the player but stay inside the zone's level band.
+    const band = ZONE.get(loc.zone)?.levelRange ?? [1, 99];
+    const level = Math.min(band[1], Math.max(band[0], s.player.level));
     loc.spawns!.forEach((sp, gi) => {
       const def = ENEMY.get(sp.enemy)!;
       for (let n = 0; n < sp.count; n++) {
@@ -625,16 +732,16 @@ export class Game {
           z = loc.pos[2] + rng.range(-r, r);
         let y = Math.max(groundY(x, z), -40);
         if (raised) {
-          const hit = this.collision.raycast(x, loc.pos[1] + 4, z, 0, -1, 0, 10);
-          if (hit) y = loc.pos[1] + 4 - hit.dist;
+          const hit = this.collision.raycast(x, ly + 4, z, 0, -1, 0, 10);
+          if (hit) y = ly + 4 - hit.dist;
           else {
             x = loc.pos[0];
             z = loc.pos[2];
-            y = loc.pos[1] + 0.2;
+            y = ly + 0.2;
           }
         }
         if (def.flies) y = Math.max(y, this.waterLevel) + 4 + rng.range(0, 3);
-        this.enemies.spawn(sp.enemy, id, sp.tag ?? loc.id, new THREE.Vector3(x, y + 0.05, z), Math.max(sp.level ?? 1, s.player.level));
+        this.enemies.spawn(sp.enemy, id, sp.tag ?? loc.id, new THREE.Vector3(x, y + 0.05, z), Math.max(sp.level ?? 1, level));
       }
     });
     return true;
@@ -727,8 +834,9 @@ export class Game {
       s.world.time += wdt * gameSecondsPerRealSecond(this.settings.dayLengthMin);
       s.stats.playtime += dt;
     }
-    this.waterLevel = tideLevel(s.world.time);
-    this.chunks.updateFloaters(this.waterLevel, this.realTime);
+    this.waterLevel = this.computeWater();
+    this.chunks.updateFloaters(tideLevel(s.world.time), this.realTime);
+    if (!frozenWorld || this.attract) this.updateWeather(wdt);
     if (this.attract) return;
 
     this.handleModalInput();
@@ -738,8 +846,16 @@ export class Game {
     const b = this.player.body;
     // Ride floaters.
     for (const f of this.chunks.floaters.values()) if (f.owns(b.ground)) b.y += f.lastDy;
-    const surf = this.waterLevel + waveHeight(b.x, b.z, this.realTime, 1 + this.env.storm * 1.6);
-    this.player.seaFloor = groundY(b.x, b.z);
+    if (!this.interiorDef && !frozenWorld) this.encounters.update(wdt, this.realTime);
+    if (this.input.pressed('light') && this.modal === 'none' && !this.build.active) {
+      this.lampOn = !this.lampOn;
+      sfx.ui('click');
+      this.notify(t(this.lampOn ? 'notify.lampOn' : 'notify.lampOff'));
+    }
+    let boatPrompt = '';
+    if (!this.interiorDef && !frozenWorld) boatPrompt = this.boats.update(wdt, this.modal === 'none' && s.player.hp > 0 && !this.focus && !this.build.active);
+    const surf = this.interiorDef ? this.waterLevel : this.waterLevel + waveHeight(b.x, b.z, this.realTime, 1 + this.env.storm * 1.6);
+    this.player.seaFloor = this.interiorDef ? -0.3 : groundY(b.x, b.z);
     const dead = s.player.hp <= 0;
     this.player.frozen = this.modal !== 'none' || dead || !!this.focus;
     // Encumbrance and crippled legs
@@ -755,13 +871,14 @@ export class Game {
     const dir = this.viewDir();
     if (!frozenWorld) {
       const inBuild = this.build.active;
-      this.weapons.update(this.input, wdt, { frozen: this.player.frozen || inBuild || dead || this.player.mantling, sprinting: this.player.sprinting, speed: this.player.speed, eye, dir });
+      const mounted = this.boats.driving && !!this.boats.stats.gun;
+      this.weapons.update(this.input, wdt, { frozen: this.player.frozen || inBuild || dead || this.player.mantling || mounted, sprinting: this.player.sprinting, speed: this.player.speed, eye, dir });
       this.enemies.update(wdt);
       this.updateTransport(wdt);
       this.updateVitals(wdt);
       if (this.focus) this.updateFocus(dt, eye);
       else if (this.modal === 'none' && !inBuild && !dead) {
-        if (this.input.pressed('focus')) this.enterFocus(eye, dir);
+        if (this.input.pressed('focus') && !mounted) this.enterFocus(eye, dir);
         else if (this.input.pressed('grenade')) {
           if (!this.weapons.throwGrenade(eye, dir)) {
             if (!this.weapons.grenadeItem()) this.notify(t('notify.noGrenade'), 'bad');
@@ -769,18 +886,21 @@ export class Game {
         }
       }
       this.spawnTimer -= dt;
-      if (this.spawnTimer <= 0) {
+      if (this.spawnTimer <= 0 && !this.interiorDef) {
         this.spawnTimer = 0.5;
         this.updateSpawns();
       }
       this.questTimer -= dt;
-      if (this.questTimer <= 0) {
+      if (this.questTimer <= 0 && !this.interiorDef) {
         this.questTimer = 0.4;
         this.quests.onPosition(b.x, b.z, b.y, (id) => this.resolvePos(id));
         this.checkDiscovery();
       }
       if (inBuild) this.updateBuild(eye, dir);
-      else if (this.modal === 'none' && !dead && !this.focus) this.updateInteraction(eye, dir);
+      else if (this.boats.driving) {
+        this.focused = null;
+        if (this.modal === 'none') this.hud?.prompt(boatPrompt);
+      } else if (this.modal === 'none' && !dead && !this.focus) this.updateInteraction(eye, dir);
       if (this.input.pressed('pip') && this.modal === 'none' && !inBuild && !dead && !this.focus) this.openPip();
     }
     if (this.targetEnemy) {
@@ -792,6 +912,17 @@ export class Game {
     s.player.pos = [b.x, b.y, b.z];
     s.player.yaw = this.player.yaw;
     s.player.pitch = this.player.pitch;
+  }
+
+  /** Saltstorm state machine + the storm felt where the player is. */
+  private updateWeather(dt: number): void {
+    const s = this.state;
+    const w = s.world.weather;
+    const ev = stepWeather(w, s.world.time, dt * gameSecondsPerRealSecond(this.settings.dayLengthMin), Math.random);
+    if (ev && !this.attract) this.notify(t(ev === 'start' ? 'notify.stormStart' : 'notify.stormEnd'), ev === 'start' ? 'bad' : 'info');
+    const b = this.player.body;
+    const target = this.interiorDef ? 0 : stormAt(w, zoneAt(b.x, b.z));
+    this.env.storm = damp(this.env.storm, target, 0.8, dt);
   }
 
   private viewDir(): THREE.Vector3 {
@@ -852,6 +983,33 @@ export class Game {
     const zone = zoneAt(this.player.body.x, this.player.body.z);
     const toxic = 0.04 + (zone?.style.toxic ?? 0) * 0.6;
     if (this.player.depth > 1) this.addToxin(toxic * dt * toxinMul(d));
+    // Saltstorm: the air itself stings outdoors, unless something is overhead.
+    const storm = this.env.storm;
+    if (storm > 0.35 && !this.interiorDef && !this.player.headUnder) {
+      this.shelterT -= dt;
+      if (this.shelterT <= 0) {
+        this.shelterT = 0.5;
+        const b = this.player.body;
+        this.sheltered = !!this.collision.raycast(b.x, this.player.eyeY + 0.2, b.z, 0, 1, 0, 30, (c) => !this.boats.boat.owns(c));
+      }
+      if (!this.sheltered) this.addToxin(STORM_TOXIN * (storm - 0.3) * dt * toxinMul(d));
+    }
+    // Pressure: below the safe depth, the deep squeezes.
+    const depth = this.player.headUnder ? this.waterLevel - this.player.eyeY : 0;
+    const safe = this.safeDepth();
+    if (depth > safe) {
+      this.pressureT -= dt;
+      if (this.pressureT <= 0) {
+        this.pressureT = 1;
+        this.notify(t('notify.pressure', { d: Math.round(depth), safe: Math.round(safe) }), 'bad');
+        this.damagePlayer(2 + (depth - safe) * 0.8, 'ballistic', null, 'drown');
+      }
+    } else this.pressureT = 0;
+  }
+
+  /** Metres the player can dive before pressure damage (Djupdykare perk, gear). */
+  safeDepth(): number {
+    return 18 + stat(this.d, 'safeDepth');
   }
 
   // ================================================================ Fokus-läge
@@ -1024,7 +1182,7 @@ export class Game {
     const b = this.player.body;
     for (const loc of LOCATIONS) {
       if (s.world.discovered.includes(loc.id)) continue;
-      if (Math.hypot(loc.pos[0] - b.x, loc.pos[2] - b.z) < loc.radius * 0.7 && Math.abs(loc.pos[1] - b.y) < 25) {
+      if (Math.hypot(loc.pos[0] - b.x, loc.pos[2] - b.z) < loc.radius * 0.7 && Math.abs(locY(loc) - b.y) < 25) {
         s.world.discovered.push(loc.id);
         this.notify(t('notify.discovered', { loc: tr(`locations.${loc.id}.name`) }), 'quest');
         addXp(s, 10, this.quests.rulesEvents);
@@ -1112,6 +1270,16 @@ export class Game {
         return { text: t('interact.bench', { name: t(`bench.${i.data as BenchId}` as 'bench.weapon') }) };
       case 'detox':
         return { text: t('interact.detox') };
+      case 'elevator':
+        return { text: t('interact.elevator') };
+      case 'door': {
+        const d = i.data as { interior: string; exit?: boolean };
+        return { text: tr(`interiors.${d.interior}.${d.exit ? 'exit' : 'enter'}`) };
+      }
+      case 'note': {
+        const d = i.data as { interior: string; note: string };
+        return { text: t('interact.read', { name: tr(`interiors.${d.interior}.notes.${d.note}.title`) }) };
+      }
       case 'corpse': {
         const e = i.data as Enemy;
         const name = tr(`enemies.${e.def.id}.name`);
@@ -1123,6 +1291,16 @@ export class Game {
         return { text: t('interact.sleep') };
       case 'workshop':
         return { text: t('interact.workshop') };
+      case 'boat':
+        return this.state.boat.hp > 0 ? { text: t('interact.helm') } : { text: t('interact.helmSunk'), disabled: true };
+      case 'cargo':
+        return { text: t('interact.cargo') };
+      case 'boatbench':
+        return { text: t('interact.boatBench') };
+      case 'yard': {
+        const y = this.boats.yard();
+        return { text: t('interact.yard', { name: y ? tr(`locations.${y.id}.name`) : '' }) };
+      }
       default:
         return { text: '' };
     }
@@ -1155,13 +1333,32 @@ export class Game {
       case 'bed':
         return this.openSleep();
       case 'workshop':
-        return this.enterBuild(((i.data as { settlement?: string }) ?? {}).settlement ?? 'takbyn');
+        return this.openWorkshopMenu(((i.data as { settlement?: string }) ?? {}).settlement ?? 'takbyn');
+      case 'boat':
+        this.boats.board();
+        return;
+      case 'cargo':
+        return this.openStorage();
+      case 'boatbench':
+        return this.openBoatBench();
+      case 'yard':
+        return this.openYard();
       case 'terminal':
         return this.openTerminal(i.data as string);
       case 'bench':
         return this.openBench(i.data as BenchId);
       case 'detox':
         return this.detox();
+      case 'elevator':
+        return this.openElevator(i.data as ElevatorData);
+      case 'door': {
+        const d = i.data as { interior: string; exit?: boolean };
+        if (d.exit) void this.leaveInterior();
+        else void this.enterInterior(d.interior);
+        return;
+      }
+      case 'note':
+        return this.openNote(i.data as { interior: string; note: string });
     }
   }
 
@@ -1448,6 +1645,118 @@ export class Game {
     else this.closeModal();
   }
 
+  // ================================================================ Skärvan panels
+  /** Settlement workshops: build mode or the shared cargo hold. */
+  private openWorkshopMenu(sid: string): void {
+    if (!this.uiRoot) return;
+    this.modal = 'sleep';
+    this.input.exitPointerLock();
+    this.sleepUi = new SleepUi(
+      this.uiRoot,
+      [
+        { label: t('boat.workshop.build'), hours: 0 },
+        { label: t('boat.workshop.cargo'), hours: 1 },
+      ],
+      (n) => {
+        this.closeModal();
+        if (n === 0) this.enterBuild(sid);
+        else if (n === 1) this.openStorage();
+      },
+      t('boat.workshop.title'),
+      'wsmenu',
+    );
+  }
+
+  private openStorage(): void {
+    if (!this.uiRoot) return;
+    const s = this.state;
+    this.modal = 'storage';
+    this.input.exitPointerLock();
+    this.storageUi = new StorageUi(
+      this.uiRoot,
+      s,
+      (dir, i) => {
+        const st = (dir === 'store' ? s.inventory : s.boat.cargo)[i];
+        if (st?.eq) {
+          sfx.ui('deny');
+          return;
+        }
+        if (transfer(s, dir, i) > 0) sfx.pickup();
+        else {
+          sfx.ui('deny');
+          if (dir === 'store') this.notify(t('boat.storage.full'), 'bad');
+        }
+        this.weapons.syncFromState();
+        this.quests.onInventoryChanged();
+        this.storageUi?.render();
+      },
+      () => {
+        if (storeJunk(s) > 0) sfx.pickup();
+        else sfx.ui('deny');
+        this.quests.onInventoryChanged();
+        this.storageUi?.render();
+      },
+      () => this.closeModal(),
+    );
+  }
+
+  private openBoatBench(): void {
+    const benches = this.boats.stats.benches;
+    if (!benches.length || !this.uiRoot) {
+      this.notify(t('boat.noBench'), 'bad');
+      return;
+    }
+    if (benches.length === 1) return this.openBench(benches[0]!);
+    this.modal = 'sleep';
+    this.input.exitPointerLock();
+    this.sleepUi = new SleepUi(
+      this.uiRoot,
+      benches.map((b, n) => ({ label: t(`bench.${b}` as 'bench.weapon'), hours: n })),
+      (n) => {
+        this.closeModal();
+        if (n !== null) this.openBench(benches[n]!);
+      },
+      t('boat.benchPick'),
+      'bbench',
+    );
+  }
+
+  private openYard(): void {
+    const y = this.boats.yard();
+    if (!y || !this.uiRoot) return;
+    const s = this.state;
+    this.modal = 'yard';
+    this.input.exitPointerLock();
+    this.yardUi = new ShipyardUi(
+      this.uiRoot,
+      s,
+      tr(`locations.${y.id}.name`),
+      (track) => {
+        if (!buyUpgrade(s, track)) {
+          sfx.ui('deny');
+          return;
+        }
+        sfx.build();
+        const lvl = s.boat.upgrades[track];
+        this.notify(t('boat.yard.bought', { name: tr(`boat.up.${track}.name`), level: tr(`boat.up.${track}.l${lvl}`) }), 'good');
+        addXp(s, 10 + lvl * 10, this.quests.rulesEvents);
+        this.boats.rebuild();
+        this.quests.onInventoryChanged();
+        this.yardUi?.render();
+      },
+      () => {
+        if (!repair(s)) {
+          sfx.ui('deny');
+          return;
+        }
+        sfx.build();
+        this.notify(t('boat.yard.repaired'), 'good');
+        this.yardUi?.render();
+      },
+      () => this.closeModal(),
+    );
+  }
+
   private openSleep(): void {
     if (!this.uiRoot) return;
     const near = this.enemies.list.some((e) => e.alive && (e.state === 'combat' || e.state === 'search') && Math.hypot(e.body.x - this.player.body.x, e.body.z - this.player.body.z) < 60);
@@ -1474,6 +1783,160 @@ export class Game {
     });
   }
 
+  // ================================================================ interiors
+  /** Water level now: the tide outdoors, the interior's own (tide-linked) level inside. */
+  private computeWater(): number {
+    const tide = tideLevel(this.state.world.time);
+    const d = this.interiorDef;
+    if (!d || !this.interiorLayout) return tide;
+    if (!d.water) return -60;
+    return this.interiorLayout.origin[1] + d.water.level + (tide - TIDE_MEAN) * (d.water.tide ?? 0);
+  }
+
+  get indoors(): InteriorDef | null {
+    return this.interiorDef;
+  }
+
+  private showLoading(title: string, text: string): void {
+    if (!this.fadeEl) return;
+    this.fadeEl.replaceChildren(h('div', { class: 'fade-text' }, h('h2', null, title), h('p', null, text)));
+    this.fadeEl.classList.add('on');
+  }
+
+  private hideLoading(): void {
+    if (!this.fadeEl) return;
+    this.fadeEl.classList.remove('on');
+    const el = this.fadeEl;
+    setTimeout(() => {
+      if (!el.classList.contains('on')) el.replaceChildren();
+    }, 700);
+  }
+
+  private async enterInterior(id: string): Promise<void> {
+    const def = INTERIOR.get(id);
+    if (!def || this.interiorDef) return;
+    const s = this.state;
+    const b = this.player.body;
+    this.modal = 'sleep';
+    this.input.exitPointerLock();
+    this.showLoading(tr(`interiors.${id}.name`), tr(`interiors.${id}.desc`));
+    sfx.ui('unlock');
+    await wait(650);
+    s.world.interior = { id, ret: [b.x, b.y + 0.1, b.z], retYaw: this.player.yaw + Math.PI };
+    this.showInterior(def, true);
+    if (!s.world.flags[`visited:${id}`]) {
+      s.world.flags[`visited:${id}`] = true;
+      addXp(s, 20, this.quests.rulesEvents);
+      this.notify(t('notify.discovered', { loc: tr(`interiors.${id}.name`) }), 'quest');
+    }
+    await wait(900);
+    this.modal = 'none';
+    this.hideLoading();
+  }
+
+  /** Build and enter an interior. `placeAtDoor` = false keeps the (loaded) player position. */
+  private showInterior(def: InteriorDef, placeAtDoor: boolean): void {
+    const lay = buildInterior(def, INTERIORS.indexOf(def));
+    this.encounters.clear();
+    for (const e of [...this.enemies.list]) this.removeEnemy(e);
+    this.spawned.clear();
+    this.interiorDef = def;
+    this.interiorLayout = lay;
+    this.chunks.enterInterior(lay.ctx);
+    this.env.indoor = true;
+    this.waterLevel = this.computeWater();
+    if (placeAtDoor) {
+      this.player.setPosition(lay.spawn.x, lay.spawn.y, lay.spawn.z);
+      this.player.yaw = lay.spawn.yaw;
+      this.player.pitch = 0;
+    }
+    // Enemies: zone-banded levels, far rooms first.
+    const s = this.state;
+    const zone = ZONE.get(LOCATION.get(def.location)?.zone ?? '');
+    const band = zone?.levelRange ?? [1, 99];
+    const level = Math.min(band[1], Math.max(band[0], s.player.level));
+    let spot = 0;
+    (def.spawns ?? []).forEach((sp, gi) => {
+      const ed = ENEMY.get(sp.enemy)!;
+      for (let n = 0; n < sp.count; n++) {
+        const id = `int:${def.id}:${gi}:${n}`;
+        if (s.world.killed.includes(id) || !lay.spots.length) continue;
+        const p = lay.spots[spot++ % lay.spots.length]!;
+        const y = ed.flies ? Math.max(p.y, this.waterLevel) + 1.8 : p.y + 0.05;
+        this.enemies.spawn(sp.enemy, id, `int:${def.id}`, new THREE.Vector3(p.x + (n % 2) * 0.8, y, p.z), level);
+      }
+    });
+  }
+
+  private async leaveInterior(): Promise<void> {
+    const s = this.state;
+    const visit = s.world.interior;
+    if (!this.interiorDef || !visit) return;
+    this.modal = 'sleep';
+    this.input.exitPointerLock();
+    this.showLoading(tr(`locations.${this.interiorDef.location}.name`), '');
+    sfx.ui('unlock');
+    await wait(600);
+    for (const e of [...this.enemies.list]) this.removeEnemy(e);
+    this.chunks.exitInterior();
+    this.env.indoor = false;
+    this.interiorDef = null;
+    this.interiorLayout = null;
+    s.world.interior = null;
+    this.player.setPosition(visit.ret[0], visit.ret[1], visit.ret[2]);
+    this.player.yaw = visit.retYaw;
+    this.waterLevel = this.computeWater();
+    this.chunks.preload(visit.ret[0], visit.ret[2]);
+    this.chunks.updateFloaters(this.waterLevel, this.realTime);
+    await wait(300);
+    this.modal = 'none';
+    this.hideLoading();
+  }
+
+  private openNote(n: { interior: string; note: string }): void {
+    if (!this.uiRoot) return;
+    const s = this.state;
+    const key = `log:@${n.interior}.${n.note}`;
+    if (!s.world.flags[key]) {
+      s.world.flags[key] = true;
+      addXp(s, 5, this.quests.rulesEvents);
+    }
+    this.modal = 'note';
+    this.input.exitPointerLock();
+    sfx.ui('click');
+    this.noteUi = new NoteUi(this.uiRoot, tr(`interiors.${n.interior}.notes.${n.note}.title`), tr(`interiors.${n.interior}.notes.${n.note}.body`), () => this.closeModal());
+  }
+
+  private openElevator(e: ElevatorData): void {
+    if (!this.uiRoot) return;
+    const label = (st: ElevatorData['stops'][number]) => t(`elevator.${st.kind}`, { h: Math.round(st.y - this.waterLevel) });
+    const opts = e.stops.map((st, n) => ({ label: n === e.index ? t('elevator.here', { s: label(st) }) : label(st), hours: n, disabled: n === e.index }));
+    this.modal = 'sleep';
+    this.input.exitPointerLock();
+    this.sleepUi = new SleepUi(
+      this.uiRoot,
+      opts,
+      (n) => {
+        this.closeModal();
+        if (n !== null && n !== e.index) void this.rideElevator(e.stops[n]!);
+      },
+      t('elevator.title'),
+      'elev',
+    );
+  }
+
+  private async rideElevator(to: { x: number; y: number; z: number }): Promise<void> {
+    this.fadeEl?.classList.add('on');
+    this.modal = 'sleep';
+    sfx.ui('click');
+    await wait(500);
+    this.player.setPosition(to.x, to.y + 0.1, to.z);
+    this.state.world.time += 30;
+    await wait(300);
+    this.modal = 'none';
+    this.fadeEl?.classList.remove('on');
+  }
+
   private async sleep(hours: number): Promise<void> {
     this.fadeEl?.classList.add('on');
     this.modal = 'sleep';
@@ -1484,8 +1947,8 @@ export class Game {
     p.hp = Math.min(this.maxHp().effective, p.hp + this.maxHp().effective * Math.min(1, hours * 0.15));
     p.oxygen = 1;
     for (const k of Object.keys(p.limbs) as (keyof typeof p.limbs)[]) p.limbs[k] = 1;
-    this.waterLevel = tideLevel(s.world.time);
-    this.chunks.updateFloaters(this.waterLevel, this.realTime);
+    this.waterLevel = this.computeWater();
+    this.chunks.updateFloaters(tideLevel(s.world.time), this.realTime);
     await wait(350);
     this.modal = 'none';
     this.fadeEl?.classList.remove('on');
@@ -1522,7 +1985,7 @@ export class Game {
   }
 
   private refreshBuildUi(): void {
-    this.buildUi?.render(this.state.inventory, this.settlements.stats(this.build.sid), this.build.reason);
+    this.buildUi?.render(sharedComponents(this.state), this.settlements.stats(this.build.sid), this.build.reason);
   }
 
   private exitBuild(): void {
@@ -1570,6 +2033,98 @@ export class Game {
   }
 
   // ================================================================ modals
+  // ================================================================ fast travel
+  private travelContext() {
+    const b = this.player.body;
+    return {
+      inCombat: this.enemies.list.some((e) => e.alive && e.state === 'combat' && Math.hypot(e.body.x - b.x, e.body.z - b.z) < 90),
+      indoors: !!this.interiorDef,
+      overweight: weight(this.state.inventory) > carryCapacity(this.state),
+      x: b.x,
+      z: b.z,
+    };
+  }
+
+  /** Aboard Skärvan (at the helm or standing on the deck)? */
+  onBoat(): boolean {
+    const b = this.player.body;
+    return this.boats.driving || this.boats.boat.owns(b.ground) || this.boats.boat.onDeck(b.x, b.y, b.z);
+  }
+
+  /** Travel to a discovered fast-travel point; aboard Skärvan the boat comes too. */
+  async fastTravel(id: string): Promise<boolean> {
+    const s = this.state;
+    const loc = LOCATION.get(id);
+    const byBoat = this.onBoat();
+    const ctx = this.travelContext();
+    const block = travelBlock(s, id, ctx, byBoat);
+    if (!loc || block) {
+      if (block && block !== 'unknown') this.notify(t(`travel.block.${block}`), 'bad');
+      return false;
+    }
+    this.closeModal();
+    this.modal = 'sleep';
+    this.input.exitPointerLock();
+    this.showLoading(tr(`locations.${id}.name`), t(byBoat ? 'travel.byBoat' : 'travel.onFoot'));
+    await wait(500);
+    const dist = Math.hypot(loc.pos[0] - ctx.x, loc.pos[2] - ctx.z);
+    s.world.time += travelSeconds(dist, byBoat);
+    this.waterLevel = this.computeWater();
+    this.encounters.clear();
+    for (const e of [...this.enemies.list]) if (!e.alive || Math.hypot(e.body.x - loc.pos[0], e.body.z - loc.pos[2]) > DESPAWN_RADIUS) this.removeEnemy(e);
+    this.spawned.clear();
+    this.chunks.preload(loc.pos[0], loc.pos[2]);
+    this.chunks.updateFloaters(tideLevel(s.world.time), this.realTime);
+    if (byBoat) {
+      const spot = this.mooringNear(loc.pos[0], loc.pos[2]);
+      const yaw = Math.atan2(-(loc.pos[0] - spot[0]), -(loc.pos[2] - spot[1]));
+      const wasDriving = this.boats.driving;
+      if (!wasDriving) this.boats.board();
+      this.boats.moveTo(spot[0], spot[1], yaw);
+      this.player.yaw = yaw;
+    } else {
+      const p = this.landingNear(loc);
+      this.player.setPosition(p[0], p[1], p[2]);
+    }
+    await wait(700);
+    this.modal = 'none';
+    this.hideLoading();
+    this.notify(t('travel.arrived', { loc: tr(`locations.${id}.name`), t: clockString(s.world.time) }), 'info');
+    this.requestAutosave();
+    return true;
+  }
+
+  /** A walkable spot at a location: the highest surface near its centre, or the water. */
+  private landingNear(loc: LocationDef): [number, number, number] {
+    const top = locY(loc) + 40;
+    for (const [dx, dz] of [[0, 0], [3, 0], [-3, 0], [0, 3], [0, -3], [6, 6], [-6, -6], [6, -6], [-6, 6]] as const) {
+      const x = loc.pos[0] + dx,
+        z = loc.pos[2] + dz;
+      const hit = this.collision.raycast(x, top, z, 0, -1, 0, 80);
+      if (hit && hit.y > this.waterLevel - 0.5) {
+        // Head room: nothing solid right above the landing.
+        const up = this.collision.raycast(x, hit.y + 0.2, z, 0, 1, 0, 2);
+        if (!up) return [x, hit.y + 0.15, z];
+      }
+    }
+    return [loc.pos[0], Math.max(this.waterLevel, groundY(loc.pos[0], loc.pos[2])) + 0.2, loc.pos[2]];
+  }
+
+  /** Open water near (x, z) where Skärvan fits. */
+  private mooringNear(x: number, z: number): [number, number] {
+    for (let r = 22; r <= 90; r += 8)
+      for (let k = 0; k < 12; k++) {
+        const a = (k / 12) * Math.PI * 2;
+        const px = x + Math.cos(a) * r,
+          pz = z + Math.sin(a) * r;
+        if (this.boats.boat.blocked(px, pz, a, this.waterLevel)) continue;
+        // Open sky too: not tucked under a pier or the rig's deck.
+        if (this.collision.raycast(px, this.waterLevel + 1, pz, 0, 1, 0, 30)) continue;
+        return [px, pz];
+      }
+    return [x + 20, z + 20];
+  }
+
   private openPip(tab?: PipTab): void {
     if (!this.uiRoot) return;
     this.modal = 'pip';
@@ -1629,8 +2184,18 @@ export class Game {
         }
       },
       close: () => this.closeModal(),
-      player: () => ({ x: this.player.body.x, z: this.player.body.z, yaw: this.player.yaw }),
+      player: () => {
+        const v = this.state.world.interior;
+        return v ? { x: v.ret[0], z: v.ret[2], yaw: v.retYaw } : { x: this.player.body.x, z: this.player.body.z, yaw: this.player.yaw };
+      },
       questTarget: () => this.questTarget(),
+      boat: () => ({ x: this.state.boat.x, z: this.state.boat.z, yaw: this.state.boat.yaw }),
+      travel: () => {
+        const ctx = this.travelContext();
+        const byBoat = this.onBoat();
+        return travelTargets(this.state).map((l) => ({ id: l.id, dist: Math.hypot(l.pos[0] - ctx.x, l.pos[2] - ctx.z), block: travelBlock(this.state, l.id, ctx, byBoat), byBoat }));
+      },
+      fastTravel: (id) => void this.fastTravel(id),
     });
     if (tab) this.pip.setTab(tab);
     sfx.use('pip');
@@ -1726,6 +2291,12 @@ export class Game {
     this.lootTarget = null;
     this.sleepUi?.remove();
     this.sleepUi = null;
+    this.noteUi?.remove();
+    this.noteUi = null;
+    this.storageUi?.remove();
+    this.storageUi = null;
+    this.yardUi?.remove();
+    this.yardUi = null;
     this.benchUi?.remove();
     this.benchUi = null;
     this.tradeUi?.remove();
@@ -1777,12 +2348,13 @@ export class Game {
       const dead = this.state.player.hp <= 0;
       const deathDrop = dead ? Math.min(1.2, (this.deathT += frameDt) * 1.2) : (this.deathT = 0);
       cam.position.set(p.body.x + (Math.random() - 0.5) * sh, p.eyeY + bob - p.landDip - deathDrop + (Math.random() - 0.5) * sh, p.body.z);
-      cam.rotation.set(p.pitch + this.weapons.kick * 0.6, p.yaw, sway * 0.3 + deathDrop * 0.5, 'YXZ');
+      const bt = this.boats.driving ? this.boats.boat : null;
+      cam.rotation.set(p.pitch + this.weapons.kick * 0.6 + (bt ? bt.pitch * 0.35 : 0), p.yaw, sway * 0.3 + deathDrop * 0.5 + (bt ? bt.roll * 0.5 : 0), 'YXZ');
       const ads = this.weapons.ads;
       const targetFov = this.settings.fov * (p.sprinting ? 1.08 : 1) * (1 - ads * 0.22);
       cam.fov += (targetFov - cam.fov) * Math.min(1, frameDt * 12);
       cam.updateProjectionMatrix();
-      this.weapons.holder.visible = !this.build.active && !dead && this.modal !== 'pip';
+      this.weapons.holder.visible = !this.build.active && !dead && this.modal !== 'pip' && !(this.boats.driving && (this.boats.stats.gun || this.weapons.current === FISTS));
       this.weapons.animate(frameDt, { bobPhase: p.bobPhase, bobAmp: p.bobAmp, sprinting: p.sprinting, lookX: p.yaw - this.lastLook.x, lookY: p.pitch - this.lastLook.y, landDip: p.landDip, underwater: p.headUnder });
       this.lastLook.x = p.yaw;
       this.lastLook.y = p.pitch;
@@ -1798,13 +2370,21 @@ export class Game {
       this.ambience.update(frameDt, cam.position.y, this.env.storm, p.headUnder);
       audio.setUnderwater(p.headUnder ? 1 : 0);
     }
+    this.headlamp.visible = this.lampOn && !this.attract;
+    this.headlamp.intensity = this.lampOn ? (this.env.underwater ? 60 : 30) : 0;
+    this.env.headlamp = this.lampOn && !this.attract;
+    this.env.depth = Math.max(0, this.waterLevel - cam.position.y);
     const surfaceAtCam = this.waterLevel + waveHeight(cam.position.x, cam.position.z, this.realTime, 1);
     this.env.underwater = cam.position.y < surfaceAtCam - 0.02;
     this.env.update(this.state.world.time, cam, this.water, this.realTime);
     this.chunks.animateLights(this.realTime, this.env.nightFactor);
     this.water.follow(cam.position.x, cam.position.z, this.waterLevel);
     const b = this.player.body;
-    this.water.setFoamPoint(0, b.x, b.z, !this.attract && this.player.mode === 'swim' ? 1.6 : 0);
+    const bt = this.boats.boat;
+    if (!this.attract && Math.abs(bt.speed) > 1) {
+      const st = bt.toWorld(0, 0, 4.4);
+      this.water.setFoamPoint(0, st.x, st.z, Math.min(3, 1 + Math.abs(bt.speed) * 0.15));
+    } else this.water.setFoamPoint(0, b.x, b.z, !this.attract && this.player.mode === 'swim' ? 1.6 : 0);
     let fi = 1;
     for (const e of this.enemies.list) {
       if (fi >= 6) break;
@@ -1838,6 +2418,12 @@ export class Game {
       if (d < 260 && d > 15) markers.push({ bearing: bearing(l.pos[0], l.pos[2]), kind: 'location' });
     }
     for (const e of this.enemies.list) if (e.alive && (e.state === 'combat' || e.state === 'search') && Math.hypot(e.body.x - bx, e.body.z - bz) < 80) markers.push({ bearing: bearing(e.body.x, e.body.z), kind: 'enemy' });
+    if (!this.interiorDef) {
+      markers.push(...this.boats.markers(bearing));
+      const bs = s.boat;
+      const bd = Math.hypot(bs.x - bx, bs.z - bz);
+      if (bd > 15 && bd < 400) markers.push({ bearing: bearing(bs.x, bs.z), kind: 'boat' });
+    }
     const tracked = s.trackedQuest;
     const objectives = tracked
       ? this.quests.objectives(tracked).map((o) => ({
@@ -1873,8 +2459,8 @@ export class Game {
         markers,
         clock: clockString(time),
         day: t('time.day', { n: dayOf(time) }),
-        tideText: t(`hud.tide${cap(tidePhase(time))}` as 'hud.tideLow'),
-        tideLevel: this.waterLevel,
+        tideText: t(`hud.tide${cap(tidePhase(time))}` as 'hud.tideLow') + (this.env.storm > 0.3 && !this.interiorDef ? ` · ${t('hud.storm')}` : ''),
+        tideLevel: tideLevel(time),
         tideRising: tideRising(time),
         questTitle: tracked ? tr(`quests.${tracked}.title`) : '',
         objectives,
@@ -1885,6 +2471,7 @@ export class Game {
         aiming: this.weapons.aiming,
         lowHp: p.hp > 0 && p.hp < hp.effective * 0.25,
         xpFrac: (p.xp - lvlXp) / Math.max(1, nextXp - lvlXp),
+        boat: this.boats.hud(),
       },
       dt,
     );
@@ -1908,7 +2495,8 @@ export class Game {
   /** Debug/test helper: player summary. */
   debugInfo(): Record<string, unknown> {
     const b = this.player.body;
-    return { pos: [b.x, b.y, b.z], mode: this.player.mode, hp: this.state.player.hp, water: this.waterLevel, chunks: this.chunks.loadedCount, enemies: this.enemies.list.length, modal: this.modal, quests: this.state.quests };
+    const bs = this.state.boat;
+    return { boat: { x: bs.x, z: bs.z, yaw: bs.yaw, hp: bs.hp, driving: this.boats.driving, speed: this.boats.boat.speed }, pos: [b.x, b.y, b.z], mode: this.player.mode, hp: this.state.player.hp, water: this.waterLevel, chunks: this.chunks.loadedCount, enemies: this.enemies.list.length, modal: this.modal, quests: this.state.quests };
   }
 
   dispose(): void {
@@ -1920,6 +2508,7 @@ export class Game {
     this.hud?.remove();
     this.events.clear();
     this.music.enabled = false;
+    this.boats.dispose();
     this.chunks.dispose();
     this.settlements.dispose();
     this.enemies.clear();
