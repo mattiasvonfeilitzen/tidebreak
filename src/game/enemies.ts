@@ -36,6 +36,8 @@ export interface EnemyHost {
   world: CollisionWorld;
   player: PlayerTarget;
   waterLevel: number;
+  /** Saltstorm intensity 0–1 where the player is: drone sensors drift. */
+  storm?: number;
   /** Damage the player. */
   hitPlayer(dmg: number, type: EnemyDef['attack']['type'], from: THREE.Vector3, toxin?: number): void;
   tracer(from: THREE.Vector3, to: THREE.Vector3): void;
@@ -548,10 +550,24 @@ export class EnemyManager {
         dz = p.z - b.z;
       if (e.sees) e.yaw = dampAngle(e.yaw, Math.atan2(dx, dz), 6, dt);
       if (e.state === 'combat' && e.sees && e.attackCd <= 0) {
+        const storm = this.host.storm ?? 0;
+        // Saltstorm: salt on the optics – sometimes they lock onto the wrong heat signature.
+        if (storm > 0.5 && Math.random() < (storm - 0.4) * 0.45) {
+          const other = this.list.find((o) => o !== e && o.alive && Math.hypot(o.body.x - b.x, o.body.z - b.z) < 30);
+          if (other) {
+            const from = e.center.clone();
+            const to = other.center.clone();
+            this.host.tracer(from, to);
+            sfx.shot('energy', from, 0.6);
+            this.damage(other, e.def.attack.damage * e.attackMul, from, to, 'torso');
+            e.attackCd = 1 / e.def.attack.rate + Math.random() * 0.5;
+            return;
+          }
+        }
         const from = e.center.clone();
         const to = new THREE.Vector3(p.x, p.eyeY - 0.4, p.z);
         const dir = to.sub(from).normalize();
-        const sp = e.def.attack.spread ?? 0.03;
+        const sp = (e.def.attack.spread ?? 0.03) * (1 + storm * 3);
         dir.x += (Math.random() - 0.5) * sp * 2;
         dir.y += (Math.random() - 0.5) * sp * 2;
         dir.z += (Math.random() - 0.5) * sp * 2;

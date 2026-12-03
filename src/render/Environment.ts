@@ -40,6 +40,8 @@ function lerpColor(a: string, b: string, t: number, out: THREE.Color): THREE.Col
   return out.copy(tmpA).lerp(tmpB, t);
 }
 
+const LAMP_FOG = new THREE.Color('#2f5a58');
+
 export class Environment {
   readonly sky = new Sky();
   readonly sun: THREE.DirectionalLight;
@@ -49,6 +51,10 @@ export class Environment {
   storm = 0;
   /** Underwater view override. */
   underwater = false;
+  /** Player headlamp on: underwater murk scatters it, so the near water brightens. */
+  headlamp = false;
+  /** Camera depth below the surface (m), darkens the water column. */
+  depth = 0;
   /** Inside an interior: no sun, no sky, dark close fog. */
   indoor = false;
   fogBase = 0.0042;
@@ -111,8 +117,13 @@ export class Environment {
     }
     this.fog.density = this.fogBase * (1 + st * 3.5);
     if (this.underwater) {
-      this.fogColor.set('#0b2b2a').multiplyScalar(0.4 + sunI * 0.2);
+      const dim = Math.max(0.25, 1 - this.depth / 40);
+      this.fogColor.set('#0b2b2a').multiplyScalar((0.4 + sunI * 0.2) * dim);
       this.fog.density = 0.045;
+      if (this.headlamp) {
+        this.fogColor.lerp(LAMP_FOG, 0.35);
+        this.fog.density = 0.032;
+      }
     }
     if (this.indoor) {
       sunI = 0;

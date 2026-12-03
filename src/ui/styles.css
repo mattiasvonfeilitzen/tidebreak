@@ -406,3 +406,8 @@ body[data-device='touch'] .tracker { right: auto; left: max(16px, env(safe-area-
 .yard-next { color: var(--accent-2); }
 .yard-cost .bad { color: var(--bad); }
 .yard-repair { display: flex; justify-content: flex-end; }
+
+/* Fast travel list (Karta tab) */
+.travel-list { display: flex; flex-direction: column; gap: 4px; margin-bottom: 12px; max-height: 34vh; overflow-y: auto; }
+.travel-list button { text-align: left; }
+canvas.map { cursor: crosshair; }

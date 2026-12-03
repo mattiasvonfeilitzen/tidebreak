@@ -16,6 +16,8 @@ import { xpForLevel } from '../game/combat';
 import { tideTable, tideLevel, tidePhase, clockString, dayOf } from '../game/time';
 import type { QuestEngine } from '../game/quests';
 import { blockExists, lagoonAt } from '../world/City';
+import { ZONES } from '../data/zones';
+import type { TravelBlock } from '../game/travel';
 
 import { reputation } from '../game/rules';
 
@@ -39,6 +41,10 @@ export interface PipHost {
   close(): void;
   player(): { x: number; z: number; yaw: number };
   questTarget(): [number, number, number] | null;
+  boat(): { x: number; z: number; yaw: number };
+  /** Fast-travel destinations with distance and why (if) they're blocked. */
+  travel(): { id: string; dist: number; block: TravelBlock | null; byBoat: boolean }[];
+  fastTravel(id: string): void;
 }
 
 const CATS: (ItemCategory | 'all')[] = ['all', 'weapon', 'apparel', 'aid', 'thrown', 'ammo', 'junk', 'component', 'misc', 'quest'];
@@ -357,10 +363,40 @@ export class Pip {
     const s = this.host.state;
     const time = s.world.time;
     const canvas = h('canvas', { class: 'map', width: '640', height: '640' });
-    const wrap = h('div', { class: 'map-wrap' }, canvas, h('div', { class: 'map-zoom' }, button('+', () => ((this.zoom = Math.min(4, this.zoom * 1.4)), this.render()), { cls: 'small' }), button('−', () => ((this.zoom = Math.max(0.6, this.zoom / 1.4)), this.render()), { cls: 'small' })));
+    const wrap = h('div', { class: 'map-wrap' }, canvas, h('div', { class: 'map-zoom' }, button('+', () => ((this.zoom = Math.min(4, this.zoom * 1.4)), this.render()), { cls: 'small' }), button('−', () => ((this.zoom = Math.max(0.3, this.zoom / 1.4)), this.render()), { cls: 'small' })));
     // Tide table
     const level = tideLevel(time);
-    const table = h('div', { class: 'tide-table' }, h('h4', null, t('pip.tideTable')), h('div', { class: 'kv' }, t('pip.waterNow', { m: level.toFixed(1), phase: t(`hud.tide${cap(tidePhase(time))}` as 'hud.tideLow') })));
+    // Fast travel list
+    const dests = this.host.travel().sort((a, b) => a.dist - b.dist);
+    const travel = h('div', { class: 'travel-list' }, h('h4', null, t('travel.title')), h('p', { class: 'dim small' }, t('travel.hint')));
+    if (!dests.length) travel.appendChild(h('p', { class: 'dim' }, t('travel.none')));
+    for (const d of dests) {
+      const label = `${tr(`locations.${d.id}.name`)} · ${t('travel.dist', { d: Math.round(d.dist) })}`;
+      const b = button(`${d.byBoat ? '⛵ ' : ''}${label}`, () => this.host.fastTravel(d.id), { cls: 'small', id: `ft-${d.id}`, disabled: !!d.block });
+      if (d.block) b.title = t(`travel.block.${d.block}` as 'travel.block.here');
+      travel.appendChild(b);
+    }
+    const worldBtn = button(this.zoom < 0.6 ? t('map.near') : t('map.world'), () => ((this.zoom = this.zoom < 0.6 ? 1.6 : 0.36), this.render()), { cls: 'small', id: 'map-world' });
+    wrap.querySelector('.map-zoom')?.appendChild(worldBtn);
+    canvas.addEventListener('click', (ev) => {
+      const r = canvas.getBoundingClientRect();
+      const px = ((ev.clientX - r.left) / r.width) * canvas.width,
+        py = ((ev.clientY - r.top) / r.height) * canvas.height;
+      const me = this.host.player();
+      const scale = this.zoom * 0.75;
+      let best: string | null = null,
+        bd = 18;
+      for (const d of dests) {
+        const l = LOCATIONS.find((x) => x.id === d.id)!;
+        const dd = Math.hypot(canvas.width / 2 + (l.pos[0] - me.x) * scale - px, canvas.height / 2 + (l.pos[2] - me.z) * scale - py);
+        if (dd < bd && !d.block) {
+          bd = dd;
+          best = d.id;
+        }
+      }
+      if (best) this.host.fastTravel(best);
+    });
+    const table = h('div', { class: 'tide-table' }, travel, h('h4', null, t('pip.tideTable')), h('div', { class: 'kv' }, t('pip.waterNow', { m: level.toFixed(1), phase: t(`hud.tide${cap(tidePhase(time))}` as 'hud.tideLow') })));
     for (const e of tideTable(time, 6)) table.appendChild(h('div', { class: `kv ${e.kind}` }, h('span', null, `${t(`pip.${e.kind}`)} · ${t('time.day', { n: dayOf(e.time) })} ${clockString(e.time)}`), h('b', null, t('pip.level_m', { m: e.level.toFixed(1) }))));
     // Tide curve
     const curve = h('canvas', { class: 'tide-curve', width: '300', height: '80' });
@@ -399,6 +435,45 @@ export class Pip {
         ctx.strokeStyle = '#3f6a66';
         ctx.strokeRect(X(x0) + 0.5, Y(z0) + 0.5, 32 * scale - 1, 32 * scale - 1);
       }
+    // Zones: outlines with name and level band
+    ctx.font = '600 13px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    for (const zn of ZONES) {
+      const x = X(zn.center[0]),
+        y = Y(zn.center[1]),
+        r = zn.radius * scale;
+      if (x + r < 0 || y + r < 0 || x - r > W || y - r > H) continue;
+      ctx.strokeStyle = zn.style.storm > 0 ? 'rgba(200,120,90,0.55)' : zn.style.toxic > 0.3 ? 'rgba(150,200,90,0.45)' : 'rgba(127,214,200,0.35)';
+      ctx.setLineDash([6, 6]);
+      ctx.beginPath();
+      ctx.arc(x, y, r, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      if (scale < 0.5) {
+        ctx.fillStyle = 'rgba(228,239,233,0.8)';
+        ctx.fillText(tr(`zones.${zn.id}.name`), x, y - 4);
+        ctx.fillStyle = 'rgba(143,176,170,0.9)';
+        ctx.fillText(t('map.zoneLevels', { a: zn.levelRange[0], b: zn.levelRange[1] }), x, y + 12);
+      }
+    }
+    // Skärvan
+    const bt = this.host.boat();
+    {
+      const x = Math.max(8, Math.min(W - 8, X(bt.x))),
+        y = Math.max(8, Math.min(H - 8, Y(bt.z)));
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(-bt.yaw);
+      ctx.fillStyle = '#e8e8e0';
+      ctx.beginPath();
+      ctx.moveTo(0, -8);
+      ctx.lineTo(4, 2);
+      ctx.lineTo(3, 6);
+      ctx.lineTo(-3, 6);
+      ctx.lineTo(-4, 2);
+      ctx.fill();
+      ctx.restore();
+    }
     // Locations
     ctx.font = '600 12px system-ui, sans-serif';
     ctx.textAlign = 'center';
@@ -414,9 +489,15 @@ export class Pip {
       ctx.lineTo(x, y + 6);
       ctx.lineTo(x - 6, y);
       ctx.fill();
-      if (known) {
+      if (known && loc.fastTravel) {
+        ctx.strokeStyle = '#f0d080';
+        ctx.beginPath();
+        ctx.arc(x, y, 9, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      if (known && (scale >= 0.5 || loc.fastTravel)) {
         ctx.fillStyle = '#e4efe9';
-        ctx.fillText(tr(`locations.${loc.id}.name`), x, y - 10);
+        ctx.fillText(tr(`locations.${loc.id}.name`), x, y - 12);
       }
     }
     // Quest target

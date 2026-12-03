@@ -129,6 +129,12 @@ export const LOOT: LootTable[] = [
   },
   { id: 'raider_skiff', rolls: [2, 4], entries: [{ item: 'ammo_pipe', w: 4, min: 8, max: 20 }, { item: 'gear_set', w: 2 }, { item: 'rope_coil', w: 2 }, { item: 'pipe_section', w: 2 }, { item: 'car_battery', w: 1 }, { item: 'saltrush', w: 1 }, { item: 'grenade_pipe', w: 1 }], caps: [10, 40] },
   { id: 'kelp_serpent', rolls: [1, 3], entries: [{ item: 'raw_fish', w: 3, min: 1, max: 3 }, { item: 'chitin_paste', w: 1 }, { item: 'kelp_raw', w: 3, min: 2, max: 4 }] },
+  {
+    id: 'flotsam',
+    rolls: [2, 4],
+    entries: [{ item: 'driftwood', w: 4, min: 1, max: 3 }, { item: 'plastic_bottle', w: 3 }, { item: 'rope_coil', w: 2 }, { item: 'canned_fish', w: 2 }, { item: 'clean_water', w: 1 }, { item: 'torn_sail', w: 2 }, { item: 'ammo_harpoon', w: 1, min: 2, max: 4 }, { item: 'toy_boat', w: 0.4 }, { item: 'air_canister', w: 1 }],
+    caps: [0, 15],
+  },
   { id: 'mudcrab', rolls: [1, 2], entries: [{ item: 'crab_meat_raw', w: 5 }, { item: 'crab_shell', w: 4 }] },
   {
     id: 'raider',
