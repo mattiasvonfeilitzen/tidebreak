@@ -59,6 +59,8 @@ export class PlayerController {
   onSplash: ((strength: number) => void) | null = null;
   /** Can't move (dialogue, menus). */
   frozen = false;
+  /** Seated (boat helm): look only; the owner positions the body. */
+  seated = false;
   seaFloor = -40;
   private coyote = 0;
   private jumpBuf = 0;
@@ -96,6 +98,17 @@ export class PlayerController {
     }
     const mx = this.frozen ? 0 : input.move.x;
     const my = this.frozen ? 0 : input.move.y;
+    if (this.seated) {
+      Object.assign(b, { vx: 0, vy: 0, vz: 0, grounded: true });
+      this.mode = 'ground';
+      this.mantle = null;
+      this.crouching = this.sprinting = false;
+      this.aiming = !this.frozen && input.down('aim');
+      this.bobAmp = 0;
+      this.headUnder = false;
+      this.wasInWater = false;
+      return;
+    }
 
     if (this.mantle) {
       this.updateMantle(dt);

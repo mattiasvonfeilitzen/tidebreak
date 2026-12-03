@@ -11,6 +11,7 @@
  * couple of chunks are generated per frame to avoid hitches.
  */
 import * as THREE from 'three';
+import { salvageInChunk, type SalvageSite } from './salvage';
 import { ChunkCtx, type ContainerSpec, type FloaterSpec, type LightSpec, type NpcSpawn, type MatKey, type MarkerSpec } from './ChunkCtx';
 import { blockBuildings, blockBridges, blockExists, groundY, locY, zoneAt, SEED } from './City';
 import { buildBuilding, buildBridge, streetProps, kelp } from './buildings';
@@ -276,6 +277,8 @@ export class ChunkManager {
         ctx.interactables.push({ id: `term:${tm.id}`, kind: 'terminal', x: tx, y: ty + 1.2, z: tz, data: tm.id });
       }
     }
+    const wreck = salvageInChunk(cx, cz);
+    if (wreck) wreckMesh(ctx, wreck);
     // Containers get a simple mesh
     for (const c of ctx.containers) containerMesh(ctx, c);
     this.ground(ctx, cx, cz);
@@ -547,6 +550,48 @@ function terminalMesh(ctx: ChunkCtx, x: number, y: number, z: number, yaw: numbe
   ctx.geo('glowCyan').box(sx, y + 0.93, sz, 0.52, 0.38, 0.02, { rotY: yaw });
   const [kx, kz] = at(0, 0.24);
   ctx.geo('prop').box(kx, y + 0.85, kz, 0.6, 0.04, 0.16, { color: '#2a2e30', rotY: yaw });
+}
+
+/** A sunken wreck on the sea floor (winch salvage target). Rotated pieces are visual only. */
+function wreckMesh(ctx: ChunkCtx, w: SalvageSite): void {
+  const y = w.floor,
+    r = w.yaw;
+  const c = Math.cos(r),
+    sn = Math.sin(r);
+  const at = (lx: number, lz: number): [number, number] => [w.x + lx * c + lz * sn, w.z - lx * sn + lz * c];
+  switch (w.kind) {
+    case 'boat': {
+      ctx.geo('wood').box(w.x, y + 0.5, w.z, 2.6, 1.2, 7, { color: '#3d4a3a', rotY: r, jitter: 0.2 });
+      const [bx, bz] = at(0, -4);
+      ctx.geo('wood').box(bx, y + 0.6, bz, 1.4, 1.0, 1.4, { color: '#36402f', rotY: r + 0.78 });
+      const [mx, mz] = at(0.2, 0.5);
+      ctx.geo('wood').box(mx, y + 2.2, mz, 0.18, 3.6, 0.18, { color: '#2e3328', rotY: r });
+      break;
+    }
+    case 'container': {
+      ctx.geo('metal').box(w.x, y + 1.2, w.z, 2.4, 2.5, 6, { color: '#7a3a2a', rotY: r, jitter: 0.15 });
+      const [dx, dz] = at(1.5, 3.4);
+      ctx.geo('metal').box(dx, y + 1.0, dz, 0.1, 2.2, 1.1, { color: '#6a3224', rotY: r + 0.9 });
+      break;
+    }
+    case 'car': {
+      ctx.geo('metal').box(w.x, y + 0.45, w.z, 1.8, 0.8, 4.2, { color: '#4a5a6a', rotY: r, jitter: 0.2 });
+      const [tx, tz] = at(0, 0.3);
+      ctx.geo('metal').box(tx, y + 1.1, tz, 1.6, 0.6, 2.2, { color: '#3e4c5a', rotY: r });
+      break;
+    }
+    default: {
+      ctx.geo('metal').box(w.x, y + 0.6, w.z, 3.2, 1.1, 4.8, { color: '#c8ccce', rotY: r, jitter: 0.15 });
+      const [fx, fz] = at(2.6, 0.5);
+      ctx.geo('metal').box(fx, y + 0.3, fz, 2.6, 0.12, 1.2, { color: '#b0b4b6', rotY: r + 0.4 });
+    }
+  }
+  // Kelp and the winch's lifting eye: a rusted ring on a buoy line.
+  ctx.geo('glowWarm').box(w.x, y + 1.6, w.z, 0.12, 0.12, 0.12, {});
+  for (let i = 0; i < 4; i++) {
+    const [kx, kz] = at(-2 + i * 1.3, 2 - i);
+    ctx.geo('prop').box(kx, y + 1.5, kz, 0.12, 3 + i * 0.4, 0.12, { color: '#2f5a2a' });
+  }
 }
 
 /** Visual for a loot container. */

@@ -102,6 +102,33 @@ export const LOOT: LootTable[] = [
     entries: [{ item: 'alloy_fragment', w: 3 }, { item: 'fiber_cable', w: 3 }, { item: 'car_battery', w: 2 }, { item: 'grenade_emp', w: 2 }, { item: 'grenade_pipe', w: 2 }, { item: 'ammo_harpoon', w: 3, min: 4, max: 8 }, { item: 'ammo_pipe', w: 3, min: 10, max: 20 }, { item: 'saltrush', w: 2 }, { item: 'focus_tab', w: 1 }, { item: 'armor_scrap_chest', w: 1 }],
     caps: [40, 120],
   },
+  // Winch salvage (world/salvage.ts) – heavy, component-rich hauls.
+  {
+    id: 'salvage_boat',
+    rolls: [3, 5],
+    entries: [{ item: 'rope_coil', w: 3 }, { item: 'driftwood', w: 3, min: 2, max: 4 }, { item: 'torn_sail', w: 2 }, { item: 'pipe_section', w: 3 }, { item: 'gear_set', w: 2 }, { item: 'ammo_harpoon', w: 2, min: 3, max: 8 }, { item: 'canned_fish', w: 2 }, { item: 'air_canister', w: 1 }, { item: 'toy_boat', w: 0.5 }],
+    caps: [5, 40],
+  },
+  {
+    id: 'salvage_container',
+    rolls: [3, 6],
+    entries: [{ item: 'aluminium_tray', w: 3 }, { item: 'plastic_bottle', w: 3, min: 2, max: 4 }, { item: 'glue_tube', w: 2 }, { item: 'duct_tape', w: 2 }, { item: 'cleaning_fluid', w: 2 }, { item: 'old_phone', w: 2 }, { item: 'ceramic_mug', w: 2 }, { item: 'canned_fish', w: 2, min: 1, max: 3 }, { item: 'alloy_fragment', w: 0.5 }],
+    caps: [0, 30],
+  },
+  {
+    id: 'salvage_car',
+    rolls: [2, 4],
+    entries: [{ item: 'car_battery', w: 4 }, { item: 'rubber_boot', w: 2 }, { item: 'copper_wire', w: 3 }, { item: 'gear_set', w: 3 }, { item: 'pipe_section', w: 2 }, { item: 'glass_jar', w: 1 }, { item: 'rusty_wrench', w: 1 }],
+    caps: [2, 25],
+  },
+  {
+    id: 'salvage_drone',
+    rolls: [2, 4],
+    entries: [{ item: 'drone_scrap', w: 5, min: 1, max: 3 }, { item: 'circuit_board', w: 3 }, { item: 'fiber_cable', w: 2 }, { item: 'copper_wire', w: 3 }, { item: 'dead_corecell', w: 0.6 }, { item: 'alloy_fragment', w: 0.8 }],
+    caps: [0, 15],
+  },
+  { id: 'raider_skiff', rolls: [2, 4], entries: [{ item: 'ammo_pipe', w: 4, min: 8, max: 20 }, { item: 'gear_set', w: 2 }, { item: 'rope_coil', w: 2 }, { item: 'pipe_section', w: 2 }, { item: 'car_battery', w: 1 }, { item: 'saltrush', w: 1 }, { item: 'grenade_pipe', w: 1 }], caps: [10, 40] },
+  { id: 'kelp_serpent', rolls: [1, 3], entries: [{ item: 'raw_fish', w: 3, min: 1, max: 3 }, { item: 'chitin_paste', w: 1 }, { item: 'kelp_raw', w: 3, min: 2, max: 4 }] },
   { id: 'mudcrab', rolls: [1, 2], entries: [{ item: 'crab_meat_raw', w: 5 }, { item: 'crab_shell', w: 4 }] },
   {
     id: 'raider',

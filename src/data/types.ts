@@ -151,7 +151,7 @@ export interface WeaponDef {
 }
 
 export type EnemyKind = 'human' | 'creature' | 'machine';
-export type AiArchetype = 'melee' | 'ranged' | 'drone' | 'turret' | 'swarm' | 'bomber' | 'ambusher' | 'boss';
+export type AiArchetype = 'melee' | 'ranged' | 'drone' | 'turret' | 'swarm' | 'bomber' | 'ambusher' | 'boss' | 'boat' | 'serpent';
 
 export interface EnemyDef {
   id: string;

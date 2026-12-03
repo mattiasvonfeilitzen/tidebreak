@@ -114,7 +114,9 @@ export const enemies = {
   mudcrab: { name: 'Muddkrabba' },
   raider: { name: 'Rostkrok' },
   scout_drone: { name: 'Spaningsdrönare' },
-  variant: { young: 'Ung', adult: '', hardshell: 'Hårdskalig', scum: 'Avskum', cutthroat: 'Strupskärare' },
+  raider_skiff: { name: 'Rostkrokseka' },
+  kelp_serpent: { name: 'Tångorm' },
+  variant: { young: 'Ung', adult: '', hardshell: 'Hårdskalig', scum: 'Avskum', cutthroat: 'Strupskärare', warboss: 'Krigshövding', ancient: 'Uråldrig' },
 };
 
 export const npcs = {

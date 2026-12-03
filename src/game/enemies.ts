@@ -12,6 +12,7 @@ import type { EnemyDef } from '../data/types';
 import { ENEMY } from '../data';
 import { moveCharacter, rayBox, type CollisionWorld, type Mover } from './physics';
 import { humanoid, mudcrab, raider, scoutDrone, type CharModel } from '../render/models/characters';
+import { kelpSerpent, raiderSkiff } from '../render/models/boat';
 import { groundY } from '../world/City';
 import { clamp, damp, wrapAngle } from '../core/math';
 import { Rng } from '../core/Rng';
@@ -111,7 +112,17 @@ export class Enemy {
     this.dmgMul = dmgMul;
     this.body = { x: home.x, y: home.y, z: home.z, vx: 0, vy: 0, vz: 0, radius: def.radius, height: def.height, grounded: false, ground: null };
     this.model =
-      def.model === 'mudcrab' ? mudcrab(tint) : def.model === 'scout_drone' ? scoutDrone() : def.model === 'raider' ? raider(Math.floor(Math.random() * 6)) : humanoid({ outfit: 'raider' });
+      def.model === 'mudcrab'
+        ? mudcrab(tint)
+        : def.model === 'scout_drone'
+          ? scoutDrone()
+          : def.model === 'raider'
+            ? raider(Math.floor(Math.random() * 6))
+            : def.model === 'raider_skiff'
+              ? raiderSkiff()
+              : def.model === 'kelp_serpent'
+                ? kelpSerpent(tint)
+                : humanoid({ outfit: 'raider' });
     this.model.root.position.set(home.x, home.y, home.z);
     this.yaw = Math.random() * Math.PI * 2;
     this.wanderTo.copy(home);
@@ -363,6 +374,12 @@ export class EnemyManager {
       case 'ranged':
         this.rangedBehaviour(e, dt);
         break;
+      case 'boat':
+        this.boatBehaviour(e, dt);
+        break;
+      case 'serpent':
+        this.serpentBehaviour(e, dt);
+        break;
       default:
         this.meleeBehaviour(e, dt);
     }
@@ -574,6 +591,147 @@ export class EnemyManager {
     b.z += b.vz * dt;
   }
 
+  /**
+   * Raider skiffs: circle the target at gun range on the surface, firing from
+   * the mounted gun. They steer away from shallows and walls.
+   */
+  private boatBehaviour(e: Enemy, dt: number): void {
+    const p = this.host.player;
+    const b = e.body;
+    const wl = this.host.waterLevel;
+    let tx = e.home.x,
+      tz = e.home.z,
+      sp = e.def.speed * 0.35;
+    const dx = p.x - b.x,
+      dz = p.z - b.z;
+    const dist = Math.hypot(dx, dz);
+    if (e.state === 'combat' || e.state === 'search' || e.state === 'alert') {
+      const r = e.state === 'combat' ? 20 : 10;
+      const ang = Math.atan2(b.z - e.lastKnown.z, b.x - e.lastKnown.x) + e.strafe * 0.6;
+      tx = e.lastKnown.x + Math.cos(ang) * r;
+      tz = e.lastKnown.z + Math.sin(ang) * r;
+      sp = e.def.speed * (e.state === 'combat' ? 1 : 0.6);
+      if (e.state === 'combat' && e.sees && e.attackCd <= 0 && dist < e.def.attack.range) {
+        if (e.burst <= 0) e.burst = 3 + Math.floor(Math.random() * 3);
+        this.rangedShot(e, dist);
+        e.burst--;
+        e.attackCd = e.burst > 0 ? 0.18 : 1 / e.def.attack.rate + Math.random() * 1.2;
+      }
+    } else if (e.state === 'flee') {
+      tx = b.x - dx;
+      tz = b.z - dz;
+      sp = e.def.speed;
+      if (e.stateT > 6) this.setState(e, 'combat');
+    } else {
+      const a = e.animT * 0.08 + e.id.length;
+      tx += Math.cos(a) * 25;
+      tz += Math.sin(a) * 25;
+    }
+    // Steer: turn toward the target, slower turning at speed.
+    const want = Math.atan2(tx - b.x, tz - b.z);
+    e.yaw = dampAngle(e.yaw, want, 1.6, dt);
+    const fx = Math.sin(e.yaw),
+      fz = Math.cos(e.yaw);
+    const speed = Math.hypot(b.vx, b.vz);
+    let target = Math.hypot(tx - b.x, tz - b.z) > 3 ? sp : 0;
+    // Look ahead for shallows and walls; reverse the orbit direction when blocked.
+    const ahead = 3 + speed * 0.6;
+    const ax = b.x + fx * ahead,
+      az = b.z + fz * ahead;
+    const shallow = groundY(ax, az) > wl - 1.2;
+    const wall = this.host.world.raycast(b.x, wl + 0.4, b.z, fx, 0, fz, ahead);
+    if (shallow || wall) {
+      target = Math.min(target, 1.5);
+      e.strafe = -e.strafe;
+      e.yaw += dt * 2.5 * e.strafe;
+    }
+    const v = damp(speed, target, 1.2, dt);
+    b.vx = fx * v;
+    b.vz = fz * v;
+    const nx = b.x + b.vx * dt,
+      nz = b.z + b.vz * dt;
+    if (groundY(nx, nz) < wl - 0.8) {
+      b.x = nx;
+      b.z = nz;
+    } else {
+      b.vx = b.vz = 0;
+    }
+    b.y = wl - 0.3;
+    // The gun tracks the target.
+    const gun = e.model.pivots.gun;
+    if (gun) gun.rotation.y = dampAngle(gun.rotation.y, wrapAngle(Math.atan2(dx, dz) - e.yaw), 6, dt);
+  }
+
+  /**
+   * Kelp serpents hunt below the surface, then lunge: they bite swimmers and
+   * ram boats (the host decides what a hit on a driving player means).
+   */
+  private serpentBehaviour(e: Enemy, dt: number): void {
+    const p = this.host.player;
+    const b = e.body;
+    const wl = this.host.waterLevel;
+    const floor = groundY(b.x, b.z);
+    let tx = e.home.x,
+      ty = Math.max(floor + 1, wl - 3),
+      tz = e.home.z,
+      sp = e.def.speed * 0.4;
+    const dx = p.x - b.x,
+      dz = p.z - b.z;
+    const dist = Math.hypot(dx, dz, p.y - b.y);
+    if (e.state === 'combat') {
+      if (e.windup > 0) {
+        e.windup -= dt;
+        sp = e.def.speed * 1.6;
+        tx = p.x;
+        tz = p.z;
+        ty = p.y + 0.3;
+        if (dist < e.def.attack.range + 0.8 && !p.dead) {
+          const a = e.def.attack;
+          this.host.hitPlayer(a.damage * e.attackMul, a.type, e.center.clone(), a.toxin);
+          e.windup = 0;
+          e.attackCd = 1 / a.rate;
+          e.strafe = -e.strafe;
+          this.host.effects.splash(new THREE.Vector3(b.x, wl, b.z), 1.2);
+        }
+      } else if (e.attackCd <= 0 && dist < 14) {
+        e.windup = 1.6;
+        sfx.crabClick(e.center);
+      } else {
+        // Circle at a distance, under water.
+        const ang = Math.atan2(b.z - p.z, b.x - p.x) + e.strafe * 0.9;
+        tx = p.x + Math.cos(ang) * 9;
+        tz = p.z + Math.sin(ang) * 9;
+        ty = Math.min(p.y - 1.5, wl - 1.5);
+        sp = e.def.speed;
+      }
+    } else if (e.state === 'alert' || e.state === 'search') {
+      tx = e.lastKnown.x;
+      tz = e.lastKnown.z;
+      sp = e.def.speed * 0.6;
+    } else {
+      const a = e.animT * 0.2 + e.id.length;
+      tx += Math.cos(a) * 10;
+      tz += Math.sin(a) * 10;
+    }
+    ty = clamp(ty, floor + 0.5, wl - 0.2);
+    const ddx = tx - b.x,
+      ddy = ty - b.y,
+      ddz = tz - b.z;
+    const d = Math.hypot(ddx, ddy, ddz) || 1;
+    const s = Math.min(sp, d * 2);
+    b.vx = damp(b.vx, (ddx / d) * s, 2.5, dt);
+    b.vy = damp(b.vy, (ddy / d) * s, 2.5, dt);
+    b.vz = damp(b.vz, (ddz / d) * s, 2.5, dt);
+    if (Math.hypot(b.vx, b.vz) > 0.3) e.yaw = dampAngle(e.yaw, Math.atan2(b.vx, b.vz), 4, dt);
+    const nx = b.x + b.vx * dt,
+      nz = b.z + b.vz * dt;
+    if (groundY(nx, nz) < wl - 0.6 && !this.host.world.raycast(b.x, b.y, b.z, b.vx, 0, b.vz, Math.hypot(b.vx, b.vz) * dt + 0.6)) {
+      b.x = nx;
+      b.z = nz;
+    } else e.strafe = -e.strafe;
+    b.y = clamp(b.y + b.vy * dt, groundY(b.x, b.z) + 0.3, wl - 0.1);
+  }
+
   private wander(e: Enemy, dt: number, speed: number): void {
     e.wanderT -= dt;
     if (e.wanderT <= 0) {
@@ -594,7 +752,16 @@ export class EnemyManager {
     if (!e.alive) {
       e.deadT += dt;
       const t = Math.min(1, e.deadT / 0.6);
-      if (e.def.flies) {
+      if (e.def.ai === 'boat') {
+        // Sink, listing to one side.
+        const floor = Math.max(groundY(b.x, b.z), -50);
+        if (b.y > floor) b.y -= dt * 0.6;
+        m.root.rotation.set(t * 0.15, e.yaw, t * 0.5);
+        if (Math.random() < dt * 4 && e.deadT < 6) this.host.effects.smoke(new THREE.Vector3(b.x, this.host.waterLevel + 1, b.z));
+      } else if (e.def.ai === 'serpent') {
+        b.y = Math.min(this.host.waterLevel - 0.2, b.y + dt * 0.8);
+        m.root.rotation.set(0, e.yaw, t * Math.PI);
+      } else if (e.def.flies) {
         // fall to the floor/water
         const floor = Math.max(groundY(b.x, b.z), -50);
         if (b.y > floor + 0.2) {
@@ -616,7 +783,17 @@ export class EnemyManager {
     }
     m.root.rotation.set(0, e.yaw, 0);
     const P = m.pivots;
-    if (e.def.ai === 'drone') {
+    if (e.def.ai === 'boat') {
+      const wl = this.host.waterLevel;
+      P.body!.rotation.x = -Math.min(0.12, speed * 0.012) + Math.sin(e.animT * 1.3) * 0.03;
+      P.body!.rotation.z = Math.sin(e.animT * 0.9 + e.id.length) * 0.05;
+      m.root.position.y = wl - 0.3 + Math.sin(e.animT * 1.7) * 0.08;
+    } else if (e.def.ai === 'serpent') {
+      const ph = e.animT * (3 + speed * 0.8);
+      for (let i = 0; i < 6; i++) P[`seg${i}`]!.rotation.y = Math.sin(ph - i * 0.9) * 0.35;
+      P.head!.rotation.x = clamp(-b.vy * 0.15, -0.5, 0.5);
+      P.jaw!.rotation.x = e.windup > 0 ? 0.6 : Math.sin(e.animT * 1.1) * 0.06 + 0.05;
+    } else if (e.def.ai === 'drone') {
       for (let i = 0; i < 4; i++) P[`rotor${i}`]!.rotation.z += dt * 40;
       P.body!.rotation.x = clamp(b.vz * Math.cos(e.yaw) * 0.04, -0.3, 0.3);
       P.body!.position.y = Math.sin(e.animT * 2) * 0.08;
