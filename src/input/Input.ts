@@ -31,6 +31,8 @@ export class Input {
   /** When false (menus open), keyboard actions still register but look is ignored. */
   gameplayActive = false;
   private listeners: (() => void)[] = [];
+  /** performance.now() until which mouse-look deltas are ignored (after lock). */
+  private lockGrace = 0;
   private onDeviceChange = new Set<(d: Device) => void>();
 
   constructor(private canvas: HTMLElement | null = null) {}
@@ -55,6 +57,10 @@ export class Input {
     on('blur', () => this.reset());
     on('mousemove', (e) => {
       if (!this.pointerLocked || !this.gameplayActive) return;
+      // Chromium can report one huge bogus delta right after pointer lock is
+      // acquired (the jump from the clicked button to the screen centre);
+      // ignore events during a short grace period and any absurd outliers.
+      if (e.timeStamp < this.lockGrace || Math.abs(e.movementX) > 400 || Math.abs(e.movementY) > 400) return;
       const k = 0.0022 * this.sensitivity;
       this.lookX += e.movementX * k;
       this.lookY += e.movementY * k * (this.invertY ? -1 : 1);
@@ -82,8 +88,10 @@ export class Input {
     on('contextmenu', (e) => {
       if (this.gameplayActive) e.preventDefault();
     });
-    const plc = () => {
+    const plc = (e: Event) => {
+      const was = this.pointerLocked;
       this.pointerLocked = document.pointerLockElement === this.canvas;
+      if (this.pointerLocked && !was) this.lockGrace = e.timeStamp + 150;
       if (!this.pointerLocked) {
         this.release('fire');
         this.release('aim');
