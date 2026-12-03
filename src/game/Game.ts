@@ -29,19 +29,26 @@ import { groundY, zoneAt } from '../world/City';
 import { EnemyManager, type Enemy, type EnemyHost, type PlayerTarget } from './enemies';
 import { WeaponSystem, FISTS, type CombatHost } from './Weapons';
 import { NpcManager } from './Npcs';
-import { Interactions, type Interactable } from './Interactions';
+import { Interactions, type Interactable, type InteractKind } from './Interactions';
 import { QuestEngine } from './quests';
 import { addXp, type RulesEvents } from './rules';
 import { DialogueRunner } from './Dialogue';
 import { Settlements, BuildMode, SETTLEMENTS } from './Settlement';
 import { LOCATIONS } from '../data/locations';
-import { ITEM, LOCATION, NPC, ENEMY, item as itemDef } from '../data';
-import type { DamageType, WeaponDef, LocationDef } from '../data/types';
+import { ITEM, LOCATION, NPC, ENEMY, item as itemDef, TERMINAL, BUFF, VENDOR, PERK } from '../data';
+import type { DamageType, WeaponDef, LocationDef, ThrownInfo, BenchId, RecipeDef } from '../data/types';
 import { add, count, remove, rollLoot, weight, carryCapacity, scrap } from './inventory';
-import { playerDamage, enemyDamage, maxHp, xpForLevel, type BodyPart } from './combat';
+import { playerDamage, enemyDamage, maxHp, xpForLevel, focusHitChance, applyArmor, type BodyPart } from './combat';
+import { derive, stat, toxinMul, critChance, damageBonus, speechCharisma, oxygenCapacity, focusMax, focusRegen, takePerk, raiseAttribute, skillRank, type Derived } from './stats';
+import { equipWeaponStack, wear, takeOff } from './equipment';
+import { craft, installMod } from './crafting';
+import { vendorState, priceContext, buy, sell } from './trade';
+import { HackGame, canAttempt, HACK_LOCKOUT } from './hacking';
+import { LockPick, canPick } from './lockpick';
+import { WorkbenchUi, TradeUi, HackUi, LockUi, FocusUi, type FocusTargetView } from '../ui/rpgPanels';
 import { Rng, hashString } from '../core/Rng';
 import { clamp, damp } from '../core/math';
-import { t, tr } from '../i18n';
+import { t, tr, tList } from '../i18n';
 import { toast, h } from '../ui/dom';
 import { Pip, itemName, type PipTab } from '../ui/Pip';
 import { DialogueUi, LootUi, BuildUi, SleepUi, DeathUi } from '../ui/panels';
@@ -62,9 +69,28 @@ interface ContainerRef {
   loot: string;
   kind: string;
   requiresTide?: 'low' | 'high';
+  /** Lock level 0–3 (undefined = unlocked). */
+  locked?: number;
+  terminal?: string;
 }
 
-type Modal = 'none' | 'pip' | 'dialogue' | 'loot' | 'sleep' | 'death';
+type Modal = 'none' | 'pip' | 'dialogue' | 'loot' | 'sleep' | 'death' | 'bench' | 'trade' | 'hack' | 'lock';
+/** Modals that pause the world (everything except the death screen's slow fall). */
+const FROZEN: readonly Modal[] = ['pip', 'loot', 'sleep', 'dialogue', 'death', 'bench', 'trade', 'hack', 'lock'];
+
+/** Fokus-läge: Focus points per queued shot (before perks). */
+const FOCUS_COST = 22;
+const FOCUS_RANGE = 60;
+
+interface FocusState {
+  targets: Enemy[];
+  index: number;
+  queue: { e: Enemy; part: BodyPart; chance: number }[];
+  /** Executing the queue: seconds until the next shot. */
+  exec: number | null;
+}
+
+const PERK_DEF = (id: string): number => PERK.get(id)?.ranks.length ?? 0;
 
 const START_RAFT: [number, number] = [-110, 150];
 const SPAWN_RADIUS = 115;
@@ -121,6 +147,19 @@ export class Game {
   private transport: { model: CharModel; t: number; carry: CharModel | null; from: THREE.Vector3 } | null = null;
   private autosaveCooldown = 0;
   private stepSurface = 'concrete';
+  /** Derived stats (perks + apparel + buffs), refreshed every tick. */
+  d: Derived;
+  /** World speed multiplier (Fokus-läge slows enemies/projectiles, not the UI). */
+  worldScale = 1;
+  private benchUi: WorkbenchUi | null = null;
+  private tradeUi: TradeUi | null = null;
+  private hackUi: HackUi | null = null;
+  private lockUi: LockUi | null = null;
+  private lock: { pick: LockPick; container: ContainerRef } | null = null;
+  private focusUi: FocusUi | null = null;
+  private focus: FocusState | null = null;
+  private pendingTrade: string | null = null;
+  private limbRegen = 0;
 
   constructor(
     private renderer: Renderer,
@@ -130,6 +169,7 @@ export class Game {
     uiRoot: HTMLElement | null,
   ) {
     this.uiRoot = uiRoot;
+    this.d = derive(state);
     this.camera = new THREE.PerspectiveCamera(settings.fov, renderer.aspect, 0.06, renderer.preset.drawDistance + 300);
     this.scene.add(this.camera);
     this.env = new Environment(this.scene);
@@ -152,8 +192,8 @@ export class Game {
       this.collision,
       state,
       {
-        addBed: (id, pos) => this.interactions.add({ id, kind: 'bed', pos, anchor: null }),
-        removeBed: (id) => this.interactions.remove(id),
+        addInteract: (id, kind, pos, data) => this.interactions.add({ id, kind, pos, anchor: null, data }),
+        removeInteract: (id) => this.interactions.remove(id),
       },
       renderer.preset.shadows,
     );
@@ -226,12 +266,12 @@ export class Game {
   private worldHooks(): WorldHooks {
     return {
       addContainer: (c, anchor) => {
-        const ref: ContainerRef = { id: c.id, loot: c.loot, kind: c.kind, requiresTide: c.requiresTide };
+        const ref: ContainerRef = { id: c.id, loot: c.loot, kind: c.kind, requiresTide: c.requiresTide, locked: c.locked, terminal: c.terminal };
         this.interactions.add({ id: c.id, kind: 'container', pos: new THREE.Vector3(c.x, c.y + 0.6, c.z), anchor, data: ref });
       },
       removeContainer: (id) => this.interactions.remove(id),
       addInteractable: (i, anchor) => {
-        const kind = i.kind === 'workshop' ? 'workshop' : i.kind === 'bed' ? 'bed' : 'placed';
+        const kind: InteractKind = i.kind === 'workshop' || i.kind === 'bed' || i.kind === 'terminal' || i.kind === 'bench' || i.kind === 'detox' ? i.kind : 'placed';
         this.interactions.add({ id: i.id, kind, pos: new THREE.Vector3(i.x, i.y, i.z), anchor, data: i.data });
       },
       removeInteractable: (id) => this.interactions.remove(id),
@@ -260,6 +300,7 @@ export class Game {
     let vis = p.crouching ? 0.55 : p.sprinting ? 1.25 : 1;
     vis *= 1 - night * 0.45;
     if (p.mode === 'dive') vis *= 0.5;
+    vis *= Math.max(0.3, 1 - stat(this.d, 'sneak'));
     return { x: p.body.x, y: p.body.y, z: p.body.z, eyeY: p.eyeY, visibility: vis, inWater: p.depth > 0.4, dead: this.state.player.hp <= 0 };
   }
 
@@ -281,6 +322,7 @@ export class Game {
       tracer: (a, b) => this.effects.tracer(a, b),
       fireBolt: (from, dir, speed, dmg, type) => this.weapons.spawnProjectile(from, dir.multiplyScalar(speed), 0, dmg, type, 'enemy', null),
       onKilled: (e) => this.onEnemyKilled(e),
+      onCrippled: (e, part) => this.notify(t('notify.crippled', { name: tr(`enemies.${e.def.id}.name`), part: t(`focusMode.parts.${part}`) }), 'good'),
       effects: {
         sparks: (p, n) => this.effects.sparks(p.clone(), n.clone()),
         ichor: (p, c) => this.effects.ichor(p.clone(), c),
@@ -320,6 +362,7 @@ export class Game {
         return self.player.headUnder;
       },
       shake: (a) => (this.shakeAmt = Math.min(0.6, this.shakeAmt + a)),
+      explode: (pos, info) => this.explode(pos, info),
     };
   }
 
@@ -338,7 +381,8 @@ export class Game {
       faction: (id, d) => this.notify(t(d >= 0 ? 'notify.factionUp' : 'notify.factionDown', { f: tr(`factions.${id}`) }), d >= 0 ? 'good' : 'bad'),
       event: (name) => this.scriptEvent(name),
       spawn: () => {},
-      openTrade: () => {},
+      // Opened once the dialogue closes (one modal at a time).
+      openTrade: (v) => (this.pendingTrade = v),
       teleport: (loc) => {
         const l = LOCATION.get(loc);
         if (l) this.player.setPosition(l.pos[0], l.pos[1] + 1, l.pos[2]);
@@ -390,7 +434,7 @@ export class Game {
   // ================================================================ combat
   maxHp(): { base: number; effective: number } {
     const p = this.state.player;
-    return maxHp(p.attributes.end, p.level, p.toxin);
+    return maxHp(this.d.attrs.end, p.level, p.toxin, stat(this.d, 'hpMax'));
   }
 
   private addToxin(n: number): void {
@@ -404,9 +448,15 @@ export class Game {
   private damagePlayer(amount: number, type: DamageType, from: THREE.Vector3 | null, source: 'enemy' | 'fall' | 'drown', toxin = 0): void {
     const s = this.state;
     if (s.player.hp <= 0 || this.attract) return;
-    const dmg = source === 'enemy' ? enemyDamage(amount, type, 0, s.difficulty, this.player.depth > 0.4) : amount;
+    const dmg = source === 'enemy' ? enemyDamage(amount, type, this.d.dr[type], s.difficulty, this.player.depth > 0.4) : amount;
     s.player.hp -= dmg;
-    if (toxin) this.addToxin(toxin * DIFFICULTY[s.difficulty].dmgTaken);
+    if (toxin) this.addToxin(toxin * DIFFICULTY[s.difficulty].dmgTaken * toxinMul(this.d));
+    if (source === 'enemy' && type === 'toxin') this.addToxin(dmg * 0.3 * toxinMul(this.d));
+    if (source === 'fall') this.hurtLimb(Math.random() < 0.5 ? 'legL' : 'legR', dmg * 1.5);
+    else if (source === 'enemy') {
+      const r = Math.random();
+      this.hurtLimb(r < 0.12 ? 'head' : r < 0.5 ? 'torso' : r < 0.62 ? 'armL' : r < 0.74 ? 'armR' : r < 0.87 ? 'legL' : 'legR', dmg);
+    }
     this.hurtFlash = Math.min(1, this.hurtFlash + dmg / 30);
     this.shakeAmt = Math.min(0.5, this.shakeAmt + dmg / 60);
     sfx.hurt();
@@ -419,15 +469,80 @@ export class Game {
     if (s.player.hp <= 0) this.die(source === 'drown');
   }
 
-  private hitEnemy(e: Enemy, w: WeaponDef, part: BodyPart, point: THREE.Vector3, from: THREE.Vector3): void {
+  private hurtLimb(limb: keyof GameStateData['player']['limbs'], dmg: number): void {
+    const p = this.state.player;
+    const before = p.limbs[limb];
+    p.limbs[limb] = clamp(before - dmg / (this.maxHp().base * 0.35), 0, 1);
+    if (before > 0 && p.limbs[limb] <= 0) this.notify(t('notify.youCrippled', { part: t(`perksUi.limb.${limb}`).toLowerCase() }), 'bad');
+  }
+
+  private hitEnemy(e: Enemy, w: WeaponDef, part: BodyPart, point: THREE.Vector3, from: THREE.Vector3, extraMul = 1): void {
     const s = this.state;
-    const crit = Math.random() < 0.02 + s.player.attributes.ins * 0.01;
-    let dmg = playerDamage(w, { attributes: s.player.attributes }, e.def, part, s.difficulty, crit);
-    if (w === FISTS || w.class === 'melee') dmg *= 1 + (s.player.attributes.str - 1) * 0.05;
-    const killed = this.enemies.damage(e, dmg, from, point);
+    const d = this.d;
+    const crit = Math.random() < critChance(d, (w as WeaponDef & { critAdd?: number }).critAdd ?? 0);
+    const pen = Math.min(0.9, stat(d, 'armorPen'));
+    const target = pen ? { ...e.def, armor: Object.fromEntries(Object.entries(e.def.armor).map(([k, v]) => [k, (v ?? 0) * (1 - pen)])) } : e.def;
+    let dmg = playerDamage(w, { attributes: d.attrs, perkBonus: damageBonus(d, w.class, w.damageType) }, target, part, s.difficulty, crit);
+    if (crit) dmg *= 1 + stat(d, 'critDmg');
+    if (w === FISTS || w.class === 'melee') dmg *= 1 + (d.attrs.str - 1) * 0.05;
+    // Smygattack: unaware targets take extra damage.
+    if (e.alive && e.state !== 'combat' && e.awareness < 0.9) {
+      const mul = 2 + stat(d, 'sneakDmg');
+      dmg *= mul;
+      toast(t('notify.sneak', { n: mul.toFixed(1) }), 'good', 900);
+    } else if (crit) toast(t('notify.critical'), 'good', 800);
+    dmg *= extraMul;
+    const killed = this.enemies.damage(e, dmg, from, point, part, w.class === 'melee' || w.class === 'shotgun' ? 1.3 : 1);
     this.hud?.hitMarker(killed);
     this.targetEnemy = { e, t: 3 };
     if (part === 'head' && !killed) sfx.impact('flesh', point);
+  }
+
+  /** Grenade / explosive detonation: radial damage with falloff and cover. */
+  private explode(pos: THREE.Vector3, info: ThrownInfo): void {
+    const s = this.state;
+    const emp = info.effect === 'emp';
+    const under = pos.y < this.waterLevel;
+    if (emp) for (let i = 0; i < 6; i++) this.effects.sparks(pos.clone(), new THREE.Vector3(Math.random() - 0.5, 1, Math.random() - 0.5));
+    else this.effects.explosion(pos.clone());
+    if (under) this.effects.bubbles(pos.clone(), 24);
+    if (Math.abs(pos.y - this.waterLevel) < 1.5) this.effects.splash(new THREE.Vector3(pos.x, this.waterLevel, pos.z), 2.2);
+    sfx.explosion(pos, emp);
+    this.enemies.noise(pos, 45);
+    const bonus = 1 + damageBonus(this.d, 'thrown', info.type);
+    const mul = DIFFICULTY[s.difficulty].dmgDealt * bonus;
+    for (const e of [...this.enemies.list]) {
+      if (!e.alive) continue;
+      const c = e.center.clone();
+      const dist = c.distanceTo(pos);
+      if (dist > info.radius) continue;
+      const dir = c.clone().sub(pos);
+      const len = dir.length() || 1;
+      dir.divideScalar(len);
+      const blocked = this.collision.raycast(pos.x, pos.y + 0.2, pos.z, dir.x, dir.y, dir.z, Math.max(0, len - 0.6));
+      const fall = (1 - (dist / info.radius) * 0.7) * (blocked ? 0.3 : 1);
+      let dmg = info.damage * fall * mul * (e.def.weakness?.[info.type] ?? 1);
+      if (emp) {
+        if (e.def.kind === 'machine') {
+          dmg *= 2;
+          this.enemies.stun(e, 4 * fall + 1.5);
+        } else dmg *= 0.25;
+      }
+      dmg = applyArmor(dmg, (e.def.armor[info.type] ?? 0) * (1 - Math.min(0.9, stat(this.d, 'armorPen'))));
+      const killed = this.enemies.damage(e, dmg, pos, c, 'leg', 0.6);
+      this.hud?.hitMarker(killed);
+      this.targetEnemy = { e, t: 3 };
+    }
+    // The player is not immune to their own grenades.
+    const b = this.player.body;
+    const pc = new THREE.Vector3(b.x, b.y + 0.9, b.z);
+    const pd = pc.distanceTo(pos);
+    this.shakeAmt = Math.min(0.8, this.shakeAmt + Math.max(0, 1 - pd / 30) * 0.7);
+    if (pd < info.radius && !emp) {
+      const fall = 1 - (pd / info.radius) * 0.7;
+      this.damagePlayer(info.damage * fall * 0.6, info.type, pos, 'enemy');
+    }
+    if (info.effect === 'toxin' && pd < info.radius) this.addToxin(10 * toxinMul(this.d));
   }
 
   private onEnemyKilled(e: Enemy): void {
@@ -436,7 +551,7 @@ export class Game {
     if (!e.id.startsWith('event:')) s.world.killed.push(e.id);
     addXp(s, e.def.xp * (e.variant === 'young' || e.variant === 'scum' ? 0.8 : 1), this.quests.rulesEvents);
     this.quests.onKill(e.tag);
-    const loot = rollLoot(e.def.loot, new Rng(hashString(e.id) ^ s.world.seed), s.player.attributes.ins);
+    const loot = rollLoot(e.def.loot, new Rng(hashString(e.id) ^ s.world.seed), this.d.attrs.ins + stat(this.d, 'loot') * 3);
     e.loot = loot.items;
     e.caps = loot.caps;
     const id = `corpse:${e.id}`;
@@ -602,10 +717,14 @@ export class Game {
   /** Fixed-step simulation. */
   update(dt: number): void {
     const s = this.state;
-    const frozenWorld = this.modal === 'pip' || this.modal === 'loot' || this.modal === 'sleep' || this.modal === 'dialogue' || this.modal === 'death';
+    const frozenWorld = FROZEN.includes(this.modal);
     this.bootTime += dt;
+    if (!this.attract) this.d = derive(s);
+    // Fokus-läge: the world crawls while targets are picked, slows while shots resolve.
+    this.worldScale = this.focus ? (this.focus.exec === null ? 0.06 : 0.3) : 1;
+    const wdt = dt * this.worldScale;
     if (!frozenWorld || this.attract) {
-      s.world.time += dt * gameSecondsPerRealSecond(this.settings.dayLengthMin);
+      s.world.time += wdt * gameSecondsPerRealSecond(this.settings.dayLengthMin);
       s.stats.playtime += dt;
     }
     this.waterLevel = tideLevel(s.world.time);
@@ -613,27 +732,42 @@ export class Game {
     if (this.attract) return;
 
     this.handleModalInput();
+    // A pointer lock requested when the previous panel closed can arrive after
+    // the next one opened; never keep the cursor captured under a panel.
+    if (this.wantsCursor && this.input.pointerLocked) this.input.exitPointerLock();
     const b = this.player.body;
     // Ride floaters.
     for (const f of this.chunks.floaters.values()) if (f.owns(b.ground)) b.y += f.lastDy;
     const surf = this.waterLevel + waveHeight(b.x, b.z, this.realTime, 1 + this.env.storm * 1.6);
     this.player.seaFloor = groundY(b.x, b.z);
     const dead = s.player.hp <= 0;
-    this.player.frozen = this.modal !== 'none' || dead;
-    // Encumbrance
+    this.player.frozen = this.modal !== 'none' || dead || !!this.focus;
+    // Encumbrance and crippled legs
     const over = weight(s.inventory) > carryCapacity(s);
-    this.player.speedMul = over ? 0.5 : 1;
-    this.player.update(this.input, dt, surf);
+    const legs = s.player.limbs.legL <= 0 || s.player.limbs.legR <= 0;
+    this.player.speedMul = (over ? 0.5 : 1) * (legs ? 0.7 : 1);
+    this.player.swimMul = 1 + stat(this.d, 'swimSpeed');
+    this.weapons.spreadMul = (s.player.limbs.armL <= 0 ? 1.5 : 1) * (s.player.limbs.armR <= 0 ? 1.5 : 1);
+    this.player.update(this.input, wdt, surf);
     this.stepSurface = this.player.depth > 0.25 ? 'water' : b.ground?.material === 'wood' ? 'wood' : b.ground?.material === 'metal' ? 'metal' : 'concrete';
 
     const eye = new THREE.Vector3(b.x, this.player.eyeY, b.z);
     const dir = this.viewDir();
     if (!frozenWorld) {
       const inBuild = this.build.active;
-      this.weapons.update(this.input, dt, { frozen: this.player.frozen || inBuild || dead || this.player.mantling, sprinting: this.player.sprinting, speed: this.player.speed, eye, dir });
-      this.enemies.update(dt);
-      this.updateTransport(dt);
-      this.updateVitals(dt);
+      this.weapons.update(this.input, wdt, { frozen: this.player.frozen || inBuild || dead || this.player.mantling, sprinting: this.player.sprinting, speed: this.player.speed, eye, dir });
+      this.enemies.update(wdt);
+      this.updateTransport(wdt);
+      this.updateVitals(wdt);
+      if (this.focus) this.updateFocus(dt, eye);
+      else if (this.modal === 'none' && !inBuild && !dead) {
+        if (this.input.pressed('focus')) this.enterFocus(eye, dir);
+        else if (this.input.pressed('grenade')) {
+          if (!this.weapons.throwGrenade(eye, dir)) {
+            if (!this.weapons.grenadeItem()) this.notify(t('notify.noGrenade'), 'bad');
+          } else this.quests.onInventoryChanged();
+        }
+      }
       this.spawnTimer -= dt;
       if (this.spawnTimer <= 0) {
         this.spawnTimer = 0.5;
@@ -646,8 +780,8 @@ export class Game {
         this.checkDiscovery();
       }
       if (inBuild) this.updateBuild(eye, dir);
-      else if (this.modal === 'none' && !dead) this.updateInteraction(eye, dir);
-      if (this.input.pressed('pip') && this.modal === 'none' && !inBuild && !dead) this.openPip();
+      else if (this.modal === 'none' && !dead && !this.focus) this.updateInteraction(eye, dir);
+      if (this.input.pressed('pip') && this.modal === 'none' && !inBuild && !dead && !this.focus) this.openPip();
     }
     if (this.targetEnemy) {
       this.targetEnemy.t -= dt;
@@ -669,6 +803,7 @@ export class Game {
   private updateVitals(dt: number): void {
     const s = this.state;
     const p = s.player;
+    const d = this.d;
     if (p.hp <= 0) return;
     const hpMax = this.maxHp().effective;
     if (this.healOverTime > 0) {
@@ -676,11 +811,28 @@ export class Game {
       this.healOverTime -= h_;
       p.hp = Math.min(hpMax, p.hp + h_);
     }
-    // Focus regenerates.
-    const fpMax = 60 + p.attributes.ins * 4;
-    p.focus = Math.min(fpMax, p.focus + dt * 5);
-    // Oxygen
-    const cap = 45 + p.attributes.end * 5;
+    p.hp = Math.min(p.hp, hpMax);
+    // Timed buffs (chems, food).
+    if (p.buffs.length) {
+      for (const b of p.buffs) b.t -= dt;
+      const gone = p.buffs.filter((b) => b.t <= 0);
+      if (gone.length) {
+        p.buffs = p.buffs.filter((b) => b.t > 0);
+        for (const b of gone) this.notify(t('notify.buffOff', { b: tr(`buffs.${b.id}`) }));
+      }
+    }
+    // Focus regenerates (slower with a concussion; paused in Fokus-läge).
+    const fpMax = focusMax(d);
+    if (!this.focus) p.focus = Math.min(fpMax, p.focus + dt * focusRegen(d) * (p.limbs.head <= 0 ? 0.5 : 1));
+    p.focus = Math.min(p.focus, fpMax);
+    // Light wounds mend on their own; crippled limbs need medicine or sleep.
+    this.limbRegen -= dt;
+    if (this.limbRegen <= 0) {
+      this.limbRegen = 1;
+      for (const k of Object.keys(p.limbs) as (keyof typeof p.limbs)[]) if (p.limbs[k] > 0 && p.limbs[k] < 1) p.limbs[k] = Math.min(1, p.limbs[k] + 0.01);
+    }
+    // Oxygen (a crippled torso can't hold its breath as long)
+    const cap = oxygenCapacity(d) * (p.limbs.torso <= 0 ? 0.7 : 1);
     if (this.player.headUnder) {
       p.oxygen = Math.max(0, p.oxygen - dt / cap);
       if (Math.random() < dt * 0.7) this.effects.bubbles(new THREE.Vector3(this.player.body.x, this.player.eyeY, this.player.body.z), 3);
@@ -699,7 +851,172 @@ export class Game {
     // Svartvatten: polluted water slowly adds toxin while submerged.
     const zone = zoneAt(this.player.body.x, this.player.body.z);
     const toxic = 0.04 + (zone?.style.toxic ?? 0) * 0.6;
-    if (this.player.depth > 1) this.addToxin(toxic * dt);
+    if (this.player.depth > 1) this.addToxin(toxic * dt * toxinMul(d));
+  }
+
+  // ================================================================ Fokus-läge
+  private focusCost(): number {
+    return Math.max(8, FOCUS_COST * (1 + stat(this.d, 'focusCost')));
+  }
+
+  private enterFocus(eye: THREE.Vector3, dir: THREE.Vector3): void {
+    const w = this.weapons.current;
+    const range = Math.min(FOCUS_RANGE, w.mode === 'melee' ? (w.reach ?? w.range) + 1.5 : w.range * 1.1);
+    const targets = this.enemies.list
+      .filter((e) => {
+        if (!e.alive) return false;
+        const c = e.center;
+        const to = c.clone().sub(eye);
+        const dist = to.length();
+        if (dist > range || dist < 0.3) return false;
+        to.divideScalar(dist);
+        if (to.dot(dir) < 0.35) return false;
+        return !this.collision.raycast(eye.x, eye.y, eye.z, to.x, to.y, to.z, dist - 0.5);
+      })
+      .sort((a, b) => a.center.clone().sub(eye).normalize().dot(dir) > b.center.clone().sub(eye).normalize().dot(dir) ? -1 : 1);
+    if (!targets.length) return this.notify(t('notify.noTargets'), 'bad');
+    if (w.ammo && this.weapons.mag <= 0) return this.notify(t(this.weapons.reserve > 0 ? 'notify.reloadFirst' : 'notify.noAmmo'), 'bad');
+    if (this.state.player.focus < this.focusCost()) return this.notify(t('notify.noFocus'), 'bad');
+    this.focus = { targets, index: 0, queue: [], exec: null };
+    sfx.use('pill');
+    if (this.uiRoot)
+      this.focusUi = new FocusUi(this.uiRoot, {
+        queue: (part) => this.focusQueue(part),
+        next: (dir_) => this.focusNext(dir_),
+        execute: () => this.focusExecute(),
+        cancel: () => this.exitFocus(true),
+      });
+    this.input.exitPointerLock();
+    this.refreshFocusUi();
+  }
+
+  private focusPartPoint(e: Enemy, part: BodyPart): THREE.Vector3 {
+    const h_ = e.def.height;
+    const c = e.center.clone();
+    if (part === 'head') c.y = e.body.y + h_ * 0.9;
+    else if (part === 'leg') c.y = e.body.y + h_ * 0.22;
+    else if (part === 'arm') {
+      c.y = e.body.y + h_ * 0.62;
+      c.x += Math.cos(e.yaw) * e.def.radius * 0.8;
+      c.z -= Math.sin(e.yaw) * e.def.radius * 0.8;
+    }
+    return c;
+  }
+
+  private focusView(): FocusTargetView | null {
+    const f = this.focus;
+    const e = f?.targets[f.index];
+    if (!f || !e) return null;
+    const eye = new THREE.Vector3(this.player.body.x, this.player.eyeY, this.player.body.z);
+    const dist = eye.distanceTo(e.center);
+    const w = this.weapons.current;
+    const bonus = stat(this.d, 'focusHit');
+    const parts = (['torso', 'head', 'arm', 'leg'] as const).map((part) => ({ part, chance: Math.min(0.95, focusHitChance(this.d.attrs.pre, dist, part, w.mode === 'melee' ? 8 : w.range) + bonus + (w.mode === 'melee' ? 0.35 : 0)) }));
+    return { name: tr(`enemies.${e.def.id}.name`), parts, queued: f.queue.filter((q) => q.e === e).length };
+  }
+
+  private refreshFocusUi(): void {
+    const v = this.focusView();
+    this.focusUi?.show(v, this.state.player.focus, focusMax(this.d), Math.round(this.focusCost()), this.focus?.queue.length ?? 0);
+  }
+
+  private focusQueue(part: BodyPart): void {
+    const f = this.focus;
+    if (!f || f.exec !== null) return;
+    const e = f.targets[f.index];
+    const v = this.focusView();
+    if (!e || !v) return;
+    const p = this.state.player;
+    const cost = this.focusCost();
+    const w = this.weapons.current;
+    if (p.focus < cost) return this.notify(t('notify.noFocus'), 'bad');
+    if (w.ammo && f.queue.length >= this.weapons.mag) return this.notify(t('notify.noAmmo'), 'bad');
+    p.focus -= cost;
+    f.queue.push({ e, part, chance: v.parts.find((x) => x.part === part)!.chance });
+    sfx.ui('click');
+    this.refreshFocusUi();
+  }
+
+  private focusNext(dir: number): void {
+    const f = this.focus;
+    if (!f || f.exec !== null) return;
+    f.targets = f.targets.filter((e) => e.alive);
+    if (!f.targets.length) return this.exitFocus(true);
+    f.index = (f.index + dir + f.targets.length) % f.targets.length;
+    this.refreshFocusUi();
+  }
+
+  private focusExecute(): void {
+    const f = this.focus;
+    if (!f || f.exec !== null) return;
+    if (!f.queue.length) return this.exitFocus(true);
+    f.exec = 0;
+    this.focusUi?.remove();
+    this.focusUi = null;
+  }
+
+  /** Leave Fokus-läge; refund queued points if cancelled. */
+  private exitFocus(refund: boolean): void {
+    const f = this.focus;
+    if (!f) return;
+    if (refund) this.state.player.focus = Math.min(focusMax(this.d), this.state.player.focus + f.queue.length * this.focusCost());
+    this.focus = null;
+    this.worldScale = 1;
+    this.focusUi?.remove();
+    this.focusUi = null;
+    this.input.reset();
+    if (this.input.lastDevice === 'keyboard') this.input.requestPointerLock();
+  }
+
+  private aimAt(eye: THREE.Vector3, p: THREE.Vector3, k = 1): void {
+    const d = p.clone().sub(eye);
+    const yaw = Math.atan2(-d.x, -d.z);
+    const pitch = Math.atan2(d.y, Math.hypot(d.x, d.z));
+    let dy = yaw - this.player.yaw;
+    dy = Math.atan2(Math.sin(dy), Math.cos(dy));
+    this.player.yaw += dy * k;
+    this.player.pitch += (pitch - this.player.pitch) * k;
+  }
+
+  private updateFocus(dt: number, eye: THREE.Vector3): void {
+    const f = this.focus!;
+    const inp = this.input;
+    if (f.exec === null) {
+      const e = f.targets[f.index];
+      if (!e || !e.alive) {
+        this.focusNext(1);
+        return;
+      }
+      this.aimAt(eye, e.center, Math.min(1, dt * 10));
+      const parts: BodyPart[] = ['torso', 'head', 'arm', 'leg'];
+      for (let i = 0; i < 4; i++) if (inp.pressed(`slot${i + 1}` as 'slot1')) this.focusQueue(parts[i]!);
+      if (inp.pressed('menuLeft') || inp.pressed('weaponPrev')) this.focusNext(-1);
+      if (inp.pressed('menuRight') || inp.pressed('weaponNext')) this.focusNext(1);
+      if (inp.pressed('interact') || inp.pressed('fire') || inp.pressed('menuAccept')) this.focusExecute();
+      else if (inp.pressed('focus')) this.exitFocus(true);
+      return;
+    }
+    // Executing: one queued shot at a time, the camera tracking each target.
+    const q = f.queue[0];
+    if (!q) return this.exitFocus(false);
+    if (!q.e.alive) {
+      // Target already down: refund the shot.
+      this.state.player.focus += this.focusCost();
+      f.queue.shift();
+      return;
+    }
+    const pt = this.focusPartPoint(q.e, q.part);
+    this.aimAt(eye, pt, Math.min(1, dt * 14));
+    f.exec -= dt;
+    if (f.exec > 0) return;
+    f.queue.shift();
+    const hit = Math.random() < q.chance;
+    if (!this.weapons.focusShot(eye, pt, q.e, q.part, hit)) {
+      sfx.dryFire();
+      return this.exitFocus(true);
+    }
+    f.exec = Math.max(0.28, 1 / this.weapons.current.rate);
+    if (!f.queue.length) f.exec = 0.6;
   }
 
   private checkDiscovery(): void {
@@ -779,9 +1096,22 @@ export class Game {
         const name = t(`containers.${c.kind}` as 'containers.crate');
         const st = this.state.world.containers[c.id];
         if (c.requiresTide === 'low' && this.interactions.worldPos(i).y < this.waterLevel - 0.3) return { text: `${name} – ${t('interact.underwater')}`, disabled: true };
+        if (this.isLocked(c)) {
+          const lv = tList('hack.level')[c.locked!] ?? '';
+          return { text: t('interact.pick', { name, lv }) };
+        }
         if (st && !st.items.length && st.caps <= 0) return { text: t('interact.empty', { name }) };
         return { text: t('interact.search', { name }) };
       }
+      case 'terminal': {
+        const def = TERMINAL.get(i.data as string);
+        if (!def || this.state.world.flags[`hacked:${def.id}`] || def.level === 0) return { text: t('interact.terminal') };
+        return { text: t('interact.hackTerminal', { lv: tList('hack.level')[def.level] ?? '' }) };
+      }
+      case 'bench':
+        return { text: t('interact.bench', { name: t(`bench.${i.data as BenchId}` as 'bench.weapon') }) };
+      case 'detox':
+        return { text: t('interact.detox') };
       case 'corpse': {
         const e = i.data as Enemy;
         const name = tr(`enemies.${e.def.id}.name`);
@@ -826,14 +1156,234 @@ export class Game {
         return this.openSleep();
       case 'workshop':
         return this.enterBuild(((i.data as { settlement?: string }) ?? {}).settlement ?? 'takbyn');
+      case 'terminal':
+        return this.openTerminal(i.data as string);
+      case 'bench':
+        return this.openBench(i.data as BenchId);
+      case 'detox':
+        return this.detox();
     }
+  }
+
+  // ================================================================ locks, terminals, benches, trade
+  private isLocked(c: ContainerRef): boolean {
+    if (c.locked === undefined) return false;
+    const w = this.state.world;
+    return !w.unlocked.includes(c.id) && !(c.terminal && w.flags[`remote:${c.terminal}`]);
+  }
+
+  private openLock(c: ContainerRef): void {
+    if (!this.uiRoot) return;
+    const s = this.state;
+    const rank = skillRank(s, 'lock');
+    if (!canPick(c.locked!, rank)) {
+      this.notify(t('notify.needSkill', { perk: tr('perks.locksmith.name'), r: c.locked! }), 'bad');
+      if (c.terminal) this.notify(t('notify.needTerminal'));
+      return;
+    }
+    if (count(s.inventory, 'bobby_pin') <= 0) return this.notify(t('notify.noPins'), 'bad');
+    const pick = new LockPick(c.locked!, rank, new Rng(hashString(c.id) ^ s.world.seed ^ Math.floor(s.world.time)));
+    this.lock = { pick, container: c };
+    this.modal = 'lock';
+    this.input.exitPointerLock();
+    this.lockUi = new LockUi(this.uiRoot, c.locked!, pick, () => this.closeModal());
+    this.lockUi.draw(count(s.inventory, 'bobby_pin'));
+  }
+
+  private updateLock(dt: number): void {
+    const l = this.lock;
+    if (!l || !this.lockUi) return;
+    const inp = this.input;
+    // Keyboard/gamepad: A/D or stick move the pick, E/Space/fire turns.
+    const mx = inp.move.x;
+    if (Math.abs(mx) > 0.1) l.pick.setAngle(l.pick.angle + mx * dt * 70);
+    const turning = this.lockUi.turning || inp.down('interact') || inp.down('jump') || inp.down('fire');
+    const r = l.pick.update(dt, turning);
+    if (turning && Math.random() < dt * 8) sfx.ui('click');
+    const s = this.state;
+    if (r === 'broke') {
+      remove(s.inventory, 'bobby_pin', 1);
+      sfx.ui('snap');
+      this.notify(t('notify.pickBroke'), 'bad');
+      if (count(s.inventory, 'bobby_pin') <= 0) {
+        this.notify(t('notify.noPins'), 'bad');
+        return this.closeModal();
+      }
+    } else if (r === 'open') {
+      const c = l.container;
+      s.world.unlocked.push(c.id);
+      sfx.ui('unlock');
+      this.notify(t('notify.unlocked'), 'good');
+      addXp(s, 10 + c.locked! * 15, this.quests.rulesEvents);
+      this.closeModal();
+      this.openContainer(c);
+      return;
+    }
+    this.lockUi.draw(count(s.inventory, 'bobby_pin'));
+  }
+
+  private openTerminal(id: string): void {
+    if (!this.uiRoot) return;
+    const s = this.state;
+    const def = TERMINAL.get(id);
+    if (!def) return;
+    const w = s.world;
+    const hacked = def.level === 0 ? true : !!w.flags[`hacked:${id}`];
+    let game: HackGame | null = null;
+    let breaker = false;
+    if (!hacked) {
+      const until = Number(w.flags[`lockout:${id}`] ?? 0);
+      if (w.time < until) return this.notify(t('notify.lockedOut', { t: clockString(until) }), 'bad');
+      const rank = skillRank(s, 'hack');
+      const ok = canAttempt(def.level, rank, count(s.inventory, 'code_breaker') > 0);
+      if (ok === 'no') return this.notify(t('notify.needSkill', { perk: tr('perks.hacker.name'), r: def.level }), 'bad');
+      breaker = ok === 'breaker';
+      const pool = tList(`hackWords.w${[5, 6, 7, 8][def.level]}` as 'hackWords.w5');
+      game = new HackGame(pool, def.level, rank, new Rng(hashString(id) ^ w.seed ^ Math.floor(w.time / 60)));
+    }
+    this.quests.onInteract(`term:${id}`);
+    this.modal = 'hack';
+    this.input.exitPointerLock();
+    const hintRng = new Rng(hashString(id) + 7);
+    const finishHack = () => {
+      w.flags[`hacked:${id}`] = true;
+      if (def.unlocks?.flag) w.flags[def.unlocks.flag] = true;
+      if (breaker) remove(s.inventory, 'code_breaker', 1);
+      sfx.ui('grant');
+      this.notify(t('notify.hacked'), 'good');
+      addXp(s, 15 + def.level * 20, this.quests.rulesEvents);
+      this.quests.onInventoryChanged();
+    };
+    const hasRemote = this.chunks && LOCATIONS.some((l) => l.containers?.some((c) => c.terminal === id));
+    this.hackUi = new HackUi(this.uiRoot, {
+      terminal: id,
+      game,
+      breaker,
+      guess: (word) => {
+        if (!game) return;
+        const r = game.guess(word);
+        if (!r) return;
+        if (r.result === 'won') finishHack();
+        else if (r.result === 'locked') {
+          w.flags[`lockout:${id}`] = w.time + HACK_LOCKOUT;
+          sfx.ui('deny');
+          this.notify(t('notify.lockedOut', { t: clockString(w.time + HACK_LOCKOUT) }), 'bad');
+        } else sfx.ui('key');
+        this.hackUi?.render();
+      },
+      hint: () => {
+        game?.hint(hintRng);
+        sfx.ui('key');
+        this.hackUi?.render();
+      },
+      readEntry: (entry) => {
+        if (!w.flags[`log:${id}.${entry}`]) {
+          w.flags[`log:${id}.${entry}`] = true;
+          this.quests.onInteract(`log:${id}.${entry}`);
+        }
+        sfx.ui('key');
+      },
+      unlockAction: hasRemote
+        ? () => {
+            w.flags[`remote:${id}`] = true;
+            sfx.ui('unlock');
+            this.notify(t('hack.unlockDone'), 'good');
+          }
+        : undefined,
+      unlocked: () => !!w.flags[`remote:${id}`],
+      close: () => this.closeModal(),
+    });
+    if (def.level === 0 && !w.flags[`hacked:${id}`]) w.flags[`hacked:${id}`] = true;
+  }
+
+  private openBench(bench: BenchId): void {
+    if (!this.uiRoot) return;
+    const s = this.state;
+    this.modal = 'bench';
+    this.input.exitPointerLock();
+    this.benchUi = new WorkbenchUi(this.uiRoot, {
+      state: s,
+      bench,
+      craft: (r: RecipeDef) => {
+        if (!craft(s, r)) return;
+        sfx.build();
+        this.notify(t('notify.crafted', { item: itemName(r.out) }), 'good');
+        addXp(s, r.xp ?? 5, this.quests.rulesEvents);
+        this.quests.onInventoryChanged();
+        this.benchUi?.render();
+      },
+      install: (st, slot, modId) => {
+        const out = installMod(s, st, slot, modId);
+        if (!out) return null;
+        sfx.build();
+        if (modId) {
+          this.notify(t('notify.modded', { mod: tr(`mods.${modId}.name`) }), 'good');
+          addXp(s, 8, this.quests.rulesEvents);
+        }
+        if (out.eq === 'weapon') this.weapons.syncFromState();
+        this.quests.onInventoryChanged();
+        return out;
+      },
+      close: () => this.closeModal(),
+    });
+  }
+
+  private openTrade(vendorId: string): void {
+    if (!this.uiRoot || !VENDOR.get(vendorId)) return;
+    const s = this.state;
+    const npc = vendorId;
+    const discount = s.world.flags[`${vendorId}_discount`] ? 0.05 : 0;
+    this.modal = 'trade';
+    this.input.exitPointerLock();
+    const result = (r: string, okKey: 'notify.bought' | 'notify.sold', item: string, n: number) => {
+      if (r === 'ok') {
+        sfx.pickup();
+        this.notify(t(okKey, { item: itemName(item), n }), 'good');
+        this.quests.onInventoryChanged();
+        if (ITEM.get(item)?.weapon && okKey === 'notify.bought') this.weapons.onWeaponAcquired(item);
+      } else this.notify(t(r === 'caps' ? 'notify.noCaps' : r === 'vendorCaps' ? 'notify.vendorNoCaps' : 'notify.refused'), 'bad');
+      this.tradeUi?.render();
+    };
+    this.tradeUi = new TradeUi(this.uiRoot, {
+      state: s,
+      vendorId,
+      vendorName: tr(`npcs.${npc}.name`),
+      stock: () => vendorState(s, vendorId),
+      prices: () => priceContext(s, discount),
+      buy: (idx, n) => {
+        const st = vendorState(s, vendorId).items[idx];
+        if (!st) return;
+        const before = s.caps;
+        const r = buy(s, vendorId, idx, n, priceContext(s, discount));
+        result(r, 'notify.bought', st.id, before - s.caps);
+      },
+      sell: (idx, n) => {
+        const st = s.inventory[idx];
+        if (!st) return;
+        const before = s.caps;
+        const r = sell(s, vendorId, idx, n, priceContext(s, discount));
+        result(r, 'notify.sold', st.id, s.caps - before);
+      },
+      close: () => this.closeModal(),
+    });
+  }
+
+  private detox(): void {
+    const s = this.state;
+    if (remove(s.inventory, 'clean_water', 1) !== 1) return this.notify(t('notify.detoxNeed'), 'bad');
+    const n = Math.min(s.player.toxin, 25 + skillRank(s, 'craft.chem') * 5);
+    s.player.toxin -= n;
+    sfx.use('drink');
+    this.notify(t('notify.detoxed', { n: Math.round(n) }), 'good');
+    this.quests.onInventoryChanged();
   }
 
   private openContainer(c: ContainerRef): void {
     const s = this.state;
+    if (this.isLocked(c)) return this.openLock(c);
     let st = s.world.containers[c.id];
     if (!st) {
-      const r = rollLoot(c.loot, new Rng(hashString(c.id) ^ s.world.seed), s.player.attributes.ins);
+      const r = rollLoot(c.loot, new Rng(hashString(c.id) ^ s.world.seed), this.d.attrs.ins + stat(this.d, 'loot') * 3);
       st = s.world.containers[c.id] = { items: r.items, caps: r.caps };
     }
     this.quests.onInteract(c.id);
@@ -881,7 +1431,7 @@ export class Game {
     if (!this.uiRoot) return;
     const def = NPC.get(npcId);
     if (!def) return;
-    this.dialogue = new DialogueRunner(def.dialogue, npcId, this.state, this.quests.rulesEvents);
+    this.dialogue = new DialogueRunner(def.dialogue, npcId, this.state, this.quests.rulesEvents, undefined, (a) => (a === 'cha' ? speechCharisma(this.d) : this.d.attrs[a]));
     this.modal = 'dialogue';
     this.input.exitPointerLock();
     const n = this.npcs.get(npcId);
@@ -933,6 +1483,7 @@ export class Game {
     const p = s.player;
     p.hp = Math.min(this.maxHp().effective, p.hp + this.maxHp().effective * Math.min(1, hours * 0.15));
     p.oxygen = 1;
+    for (const k of Object.keys(p.limbs) as (keyof typeof p.limbs)[]) p.limbs[k] = 1;
     this.waterLevel = tideLevel(s.world.time);
     this.chunks.updateFloaters(this.waterLevel, this.realTime);
     await wait(350);
@@ -1027,14 +1578,50 @@ export class Game {
       state: this.state,
       quests: this.quests,
       use: (id) => this.useItem(id),
-      equip: (id) => {
-        this.weapons.equipItem(this.state.equipped.weapon === id ? null : id);
-        if (this.state.equipped.weapon) this.notify(t('notify.equipped', { item: itemName(id) }));
+      equip: (st) => {
+        const s = this.state;
+        if (st.eq === 'weapon') equipWeaponStack(s, null);
+        else {
+          equipWeaponStack(s, st);
+          this.notify(t('notify.equipped', { item: itemName(st.id) }));
+        }
+        this.weapons.syncFromState();
       },
-      drop: (id) => {
-        const n = remove(this.state.inventory, id, 1);
-        if (n) this.onItemDelta(id, -n);
+      wear: (st) => {
+        const s = this.state;
+        if (st.eq) {
+          takeOff(s, st);
+          this.notify(t('notify.takenOff', { item: itemName(st.id) }));
+        } else if (wear(s, st)) {
+          sfx.use(undefined);
+          this.notify(t('notify.worn', { item: itemName(st.id) }));
+        }
+        this.d = derive(s);
       },
+      drop: (st) => {
+        if (st.eq) return;
+        const i = this.state.inventory.indexOf(st);
+        if (i < 0) return;
+        st.count--;
+        if (st.count <= 0) this.state.inventory.splice(i, 1);
+        this.onItemDelta(st.id, -1);
+      },
+      takePerk: (id) => {
+        const s = this.state;
+        if (!takePerk(s, id)) return;
+        sfx.levelUp();
+        this.d = derive(s);
+        const p = PERK_DEF(id);
+        this.notify(t('notify.perk', { p: tr(`perks.${id}.name`), r: `${s.player.perks[id]}/${p}` }), 'quest');
+      },
+      raise: (a) => {
+        const s = this.state;
+        if (!raiseAttribute(s, a)) return;
+        this.d = derive(s);
+        this.notify(t('notify.attrUp', { a: t(`attr.${a}`), n: s.player.attributes[a] }), 'good');
+      },
+      derived: () => this.d,
+      hpMax: () => this.maxHp(),
       scrap: (id) => {
         if (scrap(this.state.inventory, id)) {
           this.notify(t('notify.scrapped', { item: itemName(id) }));
@@ -1054,11 +1641,28 @@ export class Game {
     if (!d.use || remove(this.state.inventory, id, 1) !== 1) return;
     const u = d.use;
     const p = this.state.player;
-    if (u.toxin) this.addToxin(u.toxin);
-    if (u.heal) p.hp = Math.min(this.maxHp().effective, p.hp + u.heal);
-    if (u.healOverTime) this.healOverTime += u.healOverTime;
+    const dd = this.d;
+    // Toxin from food/water can be reduced (Blymage); cures (negative) are unaffected.
+    if (u.toxin) this.addToxin(u.toxin > 0 ? u.toxin * Math.max(0, 1 + stat(dd, 'foodToxin')) : u.toxin);
+    const healMul = 1 + stat(dd, 'heal');
+    if (u.heal) p.hp = Math.min(this.maxHp().effective, p.hp + u.heal * healMul);
+    if (u.healOverTime) this.healOverTime += u.healOverTime * healMul;
+    // Medicine mends limbs: strong healing fixes crippled limbs outright.
+    const strength = (u.heal ?? 0) + (u.healOverTime ?? 0) * 0.6;
+    if (strength > 0) {
+      const amount = (strength >= 30 ? 1 : strength / 40) * (1 + stat(dd, 'limbHeal'));
+      for (const k of Object.keys(p.limbs) as (keyof typeof p.limbs)[]) p.limbs[k] = Math.min(1, p.limbs[k] + amount);
+    }
     if (u.oxygen) p.oxygen = Math.min(1, p.oxygen + u.oxygen);
-    if (u.focus) p.focus += u.focus;
+    if (u.focus) p.focus = Math.min(focusMax(dd), p.focus + u.focus);
+    if (u.buff && BUFF.get(u.buff)) {
+      const dur = BUFF.get(u.buff)!.duration * (1 + stat(dd, 'buffTime'));
+      const cur = p.buffs.find((b) => b.id === u.buff);
+      if (cur) cur.t = Math.max(cur.t, dur);
+      else p.buffs.push({ id: u.buff, t: dur });
+      this.d = derive(this.state);
+      this.notify(t('notify.buffOn', { b: tr(`buffs.${u.buff}`) }), 'good');
+    }
     sfx.use(u.sound);
     this.notify(t('notify.used', { item: itemName(id) }));
     this.quests.onInventoryChanged();
@@ -1078,12 +1682,18 @@ export class Game {
       if (inp.pressed('menuAccept') || inp.pressed('interact')) this.dialogueUi?.accept();
     } else if (this.modal === 'loot') {
       if (inp.pressed('interact')) (document.getElementById('loot-all') as HTMLButtonElement | null)?.click();
+    } else if (this.modal === 'lock') {
+      this.updateLock(1 / 60);
     }
   }
 
   /** Esc / back: close the topmost layer. Returns true if something was closed. */
   handleBack(): boolean {
     if (this.modal === 'death') return true;
+    if (this.focus) {
+      this.exitFocus(true);
+      return true;
+    }
     if (this.modal !== 'none') {
       this.closeModal();
       return true;
@@ -1097,7 +1707,7 @@ export class Game {
 
   /** Is a cursor-driven overlay open (pointer lock should stay off)? */
   get wantsCursor(): boolean {
-    return this.modal !== 'none';
+    return this.modal !== 'none' || !!this.focus;
   }
 
   private closeModal(): void {
@@ -1116,7 +1726,24 @@ export class Game {
     this.lootTarget = null;
     this.sleepUi?.remove();
     this.sleepUi = null;
+    this.benchUi?.remove();
+    this.benchUi = null;
+    this.tradeUi?.remove();
+    this.tradeUi = null;
+    this.hackUi?.remove();
+    this.hackUi = null;
+    this.lockUi?.remove();
+    this.lockUi = null;
+    this.lock = null;
     if (was === 'death') return;
+    if (was === 'dialogue' && this.pendingTrade) {
+      const v = this.pendingTrade;
+      this.pendingTrade = null;
+      this.modal = 'none';
+      this.openTrade(v);
+      return;
+    }
+    this.pendingTrade = null;
     this.modal = 'none';
     this.input.reset();
     if (was !== 'none' && this.input.lastDevice === 'keyboard') this.input.requestPointerLock();
@@ -1234,7 +1861,7 @@ export class Game {
         hpMax: hp.effective,
         hpBase: hp.base,
         focus: p.focus,
-        focusMax: 60 + p.attributes.ins * 4,
+        focusMax: focusMax(this.d),
         oxygen: p.oxygen,
         showOxygen: pc.headUnder || p.oxygen < 0.999,
         depth: pc.headUnder ? Math.max(0, this.waterLevel - pc.eyeY) : null,
@@ -1285,6 +1912,7 @@ export class Game {
   }
 
   dispose(): void {
+    this.exitFocus(false);
     this.closeModal();
     this.deathUi?.remove();
     this.buildUi?.remove();

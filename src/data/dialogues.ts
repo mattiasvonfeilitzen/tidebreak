@@ -200,4 +200,36 @@ export const DIALOGUES: DialogueDef[] = [
       { id: 'after', speaker: 'nell', options: [{ id: 'bye', tone: 'neutral' }] },
     ],
   },
+  {
+    id: 'bosse',
+    start: 'start',
+    nodes: [
+      {
+        id: 'start',
+        speaker: 'bosse',
+        redirect: [{ if: { flag: 'met_bosse' }, to: 'again' }],
+        effects: [{ setFlag: 'met_bosse' }],
+        options: [
+          { id: 'trade', tone: 'yes', effects: [{ openTrade: 'bosse' }] },
+          { id: 'who', next: 'who', tone: 'question' },
+          { id: 'discount', tone: 'sarcastic', check: { attr: 'cha', difficulty: 5, fail: 'discount_fail' }, next: 'discount_ok', if: { not: { flag: 'bosse_discount' } } },
+          { id: 'bye', tone: 'neutral' },
+        ],
+      },
+      {
+        id: 'again',
+        speaker: 'bosse',
+        options: [
+          { id: 'trade', tone: 'yes', effects: [{ openTrade: 'bosse' }] },
+          { id: 'rumors', next: 'rumors', tone: 'question' },
+          { id: 'discount', tone: 'sarcastic', check: { attr: 'cha', difficulty: 5, fail: 'discount_fail' }, next: 'discount_ok', if: { not: { flag: 'bosse_discount' } } },
+          { id: 'bye', tone: 'neutral' },
+        ],
+      },
+      { id: 'who', speaker: 'bosse', options: [{ id: 'trade', tone: 'yes', effects: [{ openTrade: 'bosse' }] }, { id: 'bye', tone: 'neutral' }] },
+      { id: 'rumors', speaker: 'bosse', options: [{ id: 'trade', tone: 'yes', effects: [{ openTrade: 'bosse' }] }, { id: 'bye', tone: 'neutral' }] },
+      { id: 'discount_ok', speaker: 'bosse', effects: [{ setFlag: 'bosse_discount' }], options: [{ id: 'trade', tone: 'yes', effects: [{ openTrade: 'bosse' }] }, { id: 'bye', tone: 'neutral' }] },
+      { id: 'discount_fail', speaker: 'bosse', options: [{ id: 'trade', tone: 'yes', effects: [{ openTrade: 'bosse' }] }, { id: 'bye', tone: 'neutral' }] },
+    ],
+  },
 ];

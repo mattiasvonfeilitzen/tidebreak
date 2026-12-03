@@ -51,6 +51,8 @@ export class PlayerController {
   headUnder = false;
   /** Speed multiplier from encumbrance, leg damage, etc. */
   speedMul = 1;
+  /** Extra swim/dive speed multiplier (perks, wetsuit). */
+  swimMul = 1;
   /** Reported once per landing: fall speed (for fall damage + sounds). */
   onLand: ((speed: number) => void) | null = null;
   onStep: (() => void) | null = null;
@@ -137,9 +139,9 @@ export class PlayerController {
       this.sprinting = input.down('sprint') && my > 0.3;
       const wantDive = input.down('crouch') || (this.mode === 'dive' && this.pitch < -0.25 && my > 0.1);
       if (this.mode === 'swim' && wantDive) this.mode = 'dive';
-      let speed = (this.sprinting ? T.swimSprint : T.swimSpeed) * this.speedMul;
+      let speed = (this.sprinting ? T.swimSprint : T.swimSpeed) * this.speedMul * this.swimMul;
       if (this.mode === 'dive') {
-        speed = T.diveSpeed * this.speedMul * (this.sprinting ? 1.35 : 1);
+        speed = T.diveSpeed * this.speedMul * this.swimMul * (this.sprinting ? 1.35 : 1);
         // Swim where you look.
         const cp = Math.cos(this.pitch),
           sp = Math.sin(this.pitch);

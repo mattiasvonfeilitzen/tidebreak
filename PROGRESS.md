@@ -10,8 +10,8 @@ Läs också `DECISIONS.md` och `docs/GAME_DESIGN.md` (originaluppdraget).
 |-----|--------|
 | 0 – Grund | ✅ Klar |
 | 1 – Vertikal skiva | ✅ Spelbar |
-| 2 – RPG-system | ⏳ Nästa |
-| 3 – Värld | ☐ |
+| 2 – RPG-system | ✅ Klar |
+| 3 – Värld | ⏳ Nästa |
 | 4 – Innehåll | ☐ |
 | 5 – Bosättningar | ☐ |
 | 6 – Polish | ☐ |
@@ -47,13 +47,32 @@ Läs också `DECISIONS.md` och `docs/GAME_DESIGN.md` (originaluppdraget).
 - **Touch:** Vågen/paus-knappar, interagera/ladda/sikta/skjuta; spåraren flyttas till vänster på touch så tummarna inte täcker den.
 - Röktestet pratar med Ilse, öppnar Vågen (förråd + karta), går, skjuter och sparar; plus mobil 20:9/16:9.
 
+## Fas 2 – klart (RPG-system)
+- **Rollpersonsskapare:** namn, utseende (hy, frisyr, hårfärg, ärr med porträtt), 21 attributpoäng (1–10 per attribut, validerat), svårighetsgrad.
+- **Perk-tavla 6×6** (36 perks, 2–4 rangers, nivåkrav per rang) i Vågen → Status → Perks; perk-poäng kan också höja ett attribut. Alla perks har text per rang och mekanisk effekt via ett gemensamt stat-system (`game/stats.ts`: perks + kläder + rustningsmods + buffar summeras).
+- **XP och nivåer:** XP från strid, upptäckter, uppdrag, crafting, mods, hackning och dyrkning; nivå ger perk-poäng och full HP.
+- **Fokus-läge (Q / mittenklick / touch ◎ / gamepad RB):** världen saktar in, välj mål och kroppsdel med träffchans (Precision, avstånd, perks), köa skott för Fokus-poäng, utför i slow motion. Avbryt återbetalar poängen.
+- **Kroppsdelar:** fiender får skadat huvud (sämre syn), arm (svagare attacker) och ben (långsammare). Spelaren kan få skadade lemmar (ben: långsammare, armar: sämre precision, huvud: långsammare Fokus, bål: kortare andning); medicin och sömn lagar.
+- **Granater (G / touch ✹):** rörgranat (splitter) och EMP (bedövar maskiner, dubbel skada mot dem). Studsande fysik, täckning dämpar, spelaren kan skada sig själv.
+- **Rustning och kläder:** underlager, ytterplagg, hjälm, bröst, armar och ben per sida; skydd per skadetyp (ballistisk/energi/toxin/elektrisk). 3 rustningsserier × 4 delar + 6 klädesplagg.
+- **Crafting – alla fem bänkar:** vapen-, rustnings-, kemi-, elektronikbänk och kokplats i Takbyn; alla fem (plus avgiftningsstation) kan också byggas i bosättningar. Komponenter tas först från lösa delar, sedan skrotas skräp automatiskt.
+- **Vapen- och rustningsmods:** 30 mods (mekanism, pipa, grepp/kolv, magasin, sikte, mynning, huvud/skaft; material/foder) som ändrar statistik och syns på vapenmodellen. Mods följer den exakta vapeninstansen.
+- **Handel:** Bosse Kran i Takbyn – priser efter Karisma och Förhandlare, handlarens kapsyler begränsar, lager fylls på var 48:e speltimme, övertalningsrabatt i dialog.
+- **Hackning:** ordspel (5–8 bokstäver, 4 försök, spärr 10 min), spårningar från Hackare, Kodbrytare låter dig försöka en nivå över din rang. 4 terminaler med 11 loggar som sparas i Vågen → Data; terminaler kan låsa upp kassaskåp på distans.
+- **Dyrkning:** vinkla dyrken (dra/tangenter), vrid (håll knapp); sötpunktens storlek beror på låsnivå och Låssmed; dyrkar går av.
+- **Toxin:** sänker max-HP; kommer från förorenat vatten, mat, fiender och giftskada; motverkas av perks, skydd, Filterpiller/Antitox och avgiftningsstationen.
+- **Buffar:** Saltrus, Djupandning, Kitinskal, Mätt (mat/kemikalier) med varaktighet som visas i Vågen.
+- **Sparformat v3** (buffar, handlare, upplåsta lås, utrustade instanser) med migrering från v2 (test).
+- Tester: 64 enhetstester (stats, perks, rollpersonsskapare, utrustning, crafting/mods, handel, hackning, dyrkning, sparning v3, att all RPG-text finns). Röktestet går igenom rollpersonsskaparen och perk-tavlan.
+
 ## Återstår (nästa steg)
-- Fas 2: full rollpersonsskapare (attribut/bakgrund/utseende), färdigheter/perks, nivåer, Fokus-läget (slow-mo med kroppsdelssikte), crafting-bänkar, handel, fraktionsrykte i UI, kamrater.
-- Granater (G) och Fokus-läget (F) är bundna till tangenter men saknar effekt ännu; touchknapparna för dem är borttagna tills de finns (fas 2).
-- Vapenhjul: touch-knappen "Vapen" och mushjulet växlar till nästa vapen; ett riktigt hjul kommer i fas 2.
+- Fas 3: hela Meridian (fler zoner, båt, dykzoner med tryck, fler fiender och bosättningar), fast travel.
+- Perk-effekter som väntar på senare system (finns i data, visas i texten, men har ingen effekt ännu): `safeDepth` (Djupdykare – dykzoner i fas 3), `boatSpeed`/`boatArmor` (Sjöbjörn – båten i fas 3), `coreDrain` (Kärnfysiker – energikärnor/dräkt i fas 3–4), `companionDmg` (Föregångare – kamrater i fas 4), `settlementSupply` (Kvartermästare – försörjningslinjer i fas 5).
+- Vapenhjul: touch-knappen "Vapen" och mushjulet växlar till nästa vapen; ett riktigt hjul kommer senare.
+- Endast en handlare (Bosse) än så länge; fler i fas 3–4.
 
 ## Kända buggar / begränsningar
 - **Prestanda:** LOD-ringen laddar många chunkar (≈350 på Hög); 80–250 draw calls. Ska batchas/instansieras i fas 6. Headless-testet (SwiftShader) kör ~5 fps och säger inget om riktig prestanda.
 - Kollision är bara axelparallella lådor – roterade objekt får en omslutande låda (lite osynlig kant runt snedställda flottar).
-- Världen fryses (tid, fiender) när Vågen, loot, dialog eller sömn är öppna – medvetet val (se DECISIONS D25).
+- Världen fryses (tid, fiender) när Vågen, loot, dialog, sömn, bänkar, handel, hackning eller dyrkning är öppna – medvetet val (se DECISIONS D25).
 - iOS Safari saknar Fullscreen API för element och orienteringslås – spelet fungerar i fönsterläge där.

@@ -6,6 +6,7 @@ import type { GameStateData, ItemStack } from '../state/GameState';
 import { ITEM, item, lootTable } from '../data';
 import type { Component } from '../data/types';
 import type { Rng } from '../core/Rng';
+import { derive, carryCapacityOf } from './stats';
 
 export function count(inv: ItemStack[], id: string): number {
   let n = 0;
@@ -17,7 +18,7 @@ export function count(inv: ItemStack[], id: string): number {
 export function add(inv: ItemStack[], id: string, n = 1, extra?: Partial<ItemStack>): void {
   if (n <= 0) return;
   if (!extra) {
-    const s = inv.find((x) => x.id === id && !x.mods && !x.legendary && x.condition === undefined);
+    const s = inv.find((x) => x.id === id && !x.mods && !x.legendary && x.condition === undefined && !x.eq);
     if (s) {
       s.count += n;
       return;
@@ -26,17 +27,20 @@ export function add(inv: ItemStack[], id: string, n = 1, extra?: Partial<ItemSta
   inv.push({ id, count: n, ...extra });
 }
 
-/** Remove up to n items; returns how many were removed. */
+/** Remove up to n items (unequipped, unmodded stacks first); returns how many were removed. */
 export function remove(inv: ItemStack[], id: string, n = 1): number {
   let left = n;
-  for (let i = inv.length - 1; i >= 0 && left > 0; i--) {
-    const s = inv[i]!;
-    if (s.id !== id) continue;
+  const order = inv
+    .map((s, i) => ({ s, i, pri: (s.eq ? 2 : 0) + (s.mods ? 1 : 0) }))
+    .filter((x) => x.s.id === id)
+    .sort((a, b) => a.pri - b.pri || b.i - a.i);
+  for (const { s } of order) {
+    if (left <= 0) break;
     const take = Math.min(s.count, left);
     s.count -= take;
     left -= take;
-    if (s.count <= 0) inv.splice(i, 1);
   }
+  for (let i = inv.length - 1; i >= 0; i--) if (inv[i]!.count <= 0) inv.splice(i, 1);
   return n - left;
 }
 
@@ -52,9 +56,9 @@ export function value(inv: ItemStack[]): number {
   return v;
 }
 
-/** Carry capacity from Strength (Fallout-like: 200 + 10/STR). */
+/** Carry capacity (Styrka, perks, apparel, buffs). */
 export function carryCapacity(state: GameStateData): number {
-  return 150 + state.player.attributes.str * 10 + (state.player.perks.packmule ?? 0) * 25;
+  return carryCapacityOf(derive(state));
 }
 
 /** Total component units available from junk + loose components. */

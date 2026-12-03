@@ -3,6 +3,7 @@
  * dialogue data. Pure functions over GameStateData plus an API object for
  * the few effects that need the live world (scripted events, spawns).
  */
+import { perkStats } from './stats';
 import type { Condition, Effect } from '../data/types';
 import type { GameStateData } from '../state/GameState';
 import { count, add, remove } from './inventory';
@@ -66,7 +67,8 @@ export function evalCondition(s: GameStateData, c: Condition): boolean {
 }
 
 export function addXp(s: GameStateData, n: number, ev: Pick<RulesEvents, 'xp' | 'levelUp'>): void {
-  const amount = Math.round(n * DIFFICULTY[s.difficulty].xp);
+  // Föregångare adds a fraction of XP.
+  const amount = Math.round(n * DIFFICULTY[s.difficulty].xp * (1 + (perkStats(s).xp ?? 0)));
   if (amount <= 0) return;
   s.player.xp += amount;
   ev.xp(amount);

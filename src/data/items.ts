@@ -24,10 +24,36 @@ export const ITEMS: ItemDef[] = [
   { id: 'canned_fish', category: 'aid', weight: 0.5, value: 14, use: { heal: 18, hunger: -30, sound: 'eat' }, icon: '▤' },
   { id: 'air_canister', category: 'aid', weight: 1, value: 20, use: { oxygen: 1, sound: 'inject' }, icon: '◎' },
 
-  // ---------------------------------------------------------------- misc / quest
+  { id: 'raw_fish', category: 'aid', weight: 0.4, value: 4, use: { heal: 8, hunger: -20, toxin: 6, sound: 'eat' }, icon: '◗' },
+  { id: 'grilled_fish', category: 'aid', weight: 0.4, value: 14, use: { heal: 25, hunger: -35, sound: 'eat' }, icon: '◗' },
+  { id: 'crab_cooked', category: 'aid', weight: 0.5, value: 12, use: { heal: 22, hunger: -30, sound: 'eat' }, icon: '◗' },
+  { id: 'kelp_raw', category: 'aid', weight: 0.2, value: 2, use: { heal: 4, hunger: -10, toxin: 3, sound: 'eat' }, icon: '≋' },
+  { id: 'kelp_stew', category: 'aid', weight: 0.6, value: 24, use: { heal: 35, hunger: -50, buff: 'fed', sound: 'eat' }, icon: '◒' },
+  { id: 'potato', category: 'aid', weight: 0.3, value: 3, use: { heal: 6, hunger: -15, sound: 'eat' }, icon: '●' },
+  // chems
+  { id: 'saltrush', category: 'aid', weight: 0.1, value: 40, use: { toxin: 4, buff: 'rush', sound: 'inject' }, icon: '✱' },
+  { id: 'deepbreath', category: 'aid', weight: 0.1, value: 35, use: { buff: 'deepbreath', sound: 'pill' }, icon: '○' },
+  { id: 'focus_tab', category: 'aid', weight: 0.1, value: 30, use: { focus: 50, sound: 'pill' }, icon: '◉' },
+  { id: 'chitin_paste', category: 'aid', weight: 0.2, value: 30, use: { buff: 'chitin', sound: 'eat' }, icon: '◓' },
+  { id: 'antitox', category: 'aid', weight: 0.1, value: 70, use: { toxin: -100, sound: 'inject' }, icon: '✚' },
+
+  // ---------------------------------------------------------------- thrown
+  { id: 'grenade_pipe', category: 'thrown', weight: 0.5, value: 25, thrown: { damage: 70, type: 'ballistic', radius: 4.5, fuse: 2.2, effect: 'frag' }, icon: '◍' },
+  { id: 'grenade_emp', category: 'thrown', weight: 0.5, value: 45, thrown: { damage: 55, type: 'electric', radius: 6, fuse: 1.6, effect: 'emp' }, icon: '◈' },
+
+  // ---------------------------------------------------------------- apparel: under-layer & outfits
+  { id: 'wetsuit', category: 'apparel', weight: 1.5, value: 45, apparel: { slot: 'under', dr: { ballistic: 2, toxin: 8, electric: 4 }, stats: { swimSpeed: 0.05 } }, icon: '♙' },
+  { id: 'padded_underlayer', category: 'apparel', weight: 1, value: 25, apparel: { slot: 'under', dr: { ballistic: 4, energy: 4 } }, icon: '♙' },
+  { id: 'salvager_overalls', category: 'apparel', weight: 2, value: 30, apparel: { slot: 'outfit', dr: { ballistic: 4, toxin: 2 }, stats: { carry: 10 } }, icon: '♜' },
+  { id: 'flottan_coat', category: 'apparel', weight: 2, value: 60, apparel: { slot: 'outfit', dr: { ballistic: 3, energy: 3 }, stats: { 'attr.cha': 1 } }, icon: '♜' },
+  { id: 'raider_leathers', category: 'apparel', weight: 3, value: 40, apparel: { slot: 'outfit', dr: { ballistic: 7, energy: 2 } }, icon: '♜' },
+  { id: 'diver_hood', category: 'apparel', weight: 0.5, value: 20, apparel: { slot: 'head', dr: { ballistic: 1, toxin: 4 }, stats: { oxygen: 10 } }, icon: '◠' },
+
   { id: 'ilse_toolkit', category: 'quest', weight: 2, value: 0, questItem: true, icon: '⚒' },
   { id: 'drone_core', category: 'quest', weight: 0.5, value: 0, questItem: true, icon: '◈' },
   { id: 'family_photo', category: 'misc', weight: 0, value: 0, icon: '▣' },
+  { id: 'bobby_pin', category: 'misc', weight: 0, value: 2, icon: '⌇' },
+  { id: 'code_breaker', category: 'misc', weight: 0.3, value: 60, icon: '⌨' },
 
   // ---------------------------------------------------------------- junk
   { id: 'tin_can', category: 'junk', weight: 0.2, value: 1, components: { steel: 1 }, icon: '◘' },
@@ -64,3 +90,28 @@ const COMPONENT_VALUE: Record<Component, number> = {
   fiberoptics: 20, battery: 5, chemicals: 3, alloy: 35, corecell: 40, wood: 1,
 };
 for (const c of COMPONENTS) ITEMS.push({ id: `c_${c}`, category: 'component', weight: c === 'corecell' || c === 'alloy' ? 0.5 : 0.1, value: COMPONENT_VALUE[c], componentOf: c, icon: '◇' });
+
+/**
+ * Armor sets: four pieces each (head, chest, arm, leg). Arms and legs are
+ * worn in pairs (left/right) – one item per limb. Id: armor_<set>_<piece>.
+ */
+const ARMOR_SETS: { set: string; value: number; weight: number; dr: Partial<Record<'ballistic' | 'energy' | 'toxin' | 'electric', number>> }[] = [
+  { set: 'scrap', value: 12, weight: 1, dr: { ballistic: 3, energy: 2 } },
+  { set: 'rubber', value: 25, weight: 0.8, dr: { ballistic: 2, energy: 3, toxin: 4, electric: 7 } },
+  { set: 'plate', value: 45, weight: 1.6, dr: { ballistic: 6, energy: 3 } },
+];
+const PIECE_MUL = { head: 1, chest: 2, arm: 0.7, leg: 1 } as const;
+for (const a of ARMOR_SETS) {
+  for (const [piece, mul] of Object.entries(PIECE_MUL) as [keyof typeof PIECE_MUL, number][]) {
+    const dr: Partial<Record<'ballistic' | 'energy' | 'toxin' | 'electric', number>> = {};
+    for (const [k, v] of Object.entries(a.dr)) dr[k as keyof typeof dr] = Math.round(v * mul);
+    ITEMS.push({
+      id: `armor_${a.set}_${piece}`,
+      category: 'apparel',
+      weight: Math.round(a.weight * (piece === 'chest' ? 3 : piece === 'arm' ? 1 : 1.5) * 10) / 10,
+      value: Math.round(a.value * mul),
+      apparel: { slot: piece, dr, modSlots: ['material', 'lining'] },
+      icon: piece === 'head' ? '◠' : piece === 'chest' ? '▣' : piece === 'arm' ? '⌒' : '∥',
+    });
+  }
+}

@@ -10,6 +10,7 @@
  * grid for structural parts and 90° rotations. Placement is validated
  * against the settlement area, overlaps and available components.
  */
+import { perkStats } from './stats';
 import * as THREE from 'three';
 import type { BuildableDef } from '../data/types';
 import { BUILDABLES } from '../data/buildables';
@@ -77,8 +78,13 @@ export interface SettlementStats {
 }
 
 export interface SettlementHooks {
-  addBed(id: string, pos: THREE.Vector3): void;
-  removeBed(id: string): void;
+  /** A placed object you can use (bed, workbench, detox station). */
+  addInteract(id: string, kind: 'bed' | 'bench' | 'detox', pos: THREE.Vector3, data?: string): void;
+  removeInteract(id: string): void;
+}
+
+function interactKind(def: BuildableDef): 'bed' | 'bench' | 'detox' | null {
+  return def.interact === 'bed' ? 'bed' : def.interact === 'detox' ? 'detox' : def.interact === 'workbench' && def.bench ? 'bench' : null;
 }
 
 export class Settlements {
@@ -135,7 +141,8 @@ export class Settlements {
     });
     this.group.add(group);
     this.built.get(sid)!.set(o.uid, { obj: o, group, colliders, lights });
-    if (def.interact === 'bed') this.hooks.addBed(`placed:${sid}:${o.uid}`, new THREE.Vector3(o.x, o.y + 0.5, o.z));
+    const ik = interactKind(def);
+    if (ik) this.hooks.addInteract(`placed:${sid}:${o.uid}`, ik, new THREE.Vector3(o.x, o.y + (ik === 'bed' ? 0.5 : 1), o.z), def.bench);
   }
 
   /** Place an object, paying components from the inventory. */
@@ -161,7 +168,7 @@ export class Settlements {
     st.objects = st.objects.filter((o) => o.uid !== uid);
     const def = BUILDABLE.get(b.obj.b);
     for (const [comp, n] of Object.entries(def?.cost ?? {})) add(this.state.inventory, `c_${comp}`, n);
-    if (def?.interact === 'bed') this.hooks.removeBed(`placed:${sid}:${uid}`);
+    if (def && interactKind(def)) this.hooks.removeInteract(`placed:${sid}:${uid}`);
     return true;
   }
 
@@ -195,7 +202,7 @@ export class Settlements {
     // Three existing settlers live in Takbyn; happiness reacts to their needs being met.
     const settlers = 3;
     const need = (have: number) => Math.min(1, have / settlers);
-    s.happiness = Math.round(Math.min(100, 30 + need(s.food) * 20 + need(s.water) * 20 + need(s.beds) * 15 + Math.min(15, happy * 3) - (powerNeed > s.power ? 10 : 0)));
+    s.happiness = Math.round(Math.min(100, 30 + need(s.food) * 20 + need(s.water) * 20 + need(s.beds) * 15 + Math.min(15, happy * 3) - (powerNeed > s.power ? 10 : 0) + (perkStats(this.state).settlerHappiness ?? 0)));
     s.food = Math.round(s.food * 10) / 10;
     return s;
   }

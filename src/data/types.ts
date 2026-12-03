@@ -46,7 +46,23 @@ export const COMPONENTS: readonly Component[] = [
   'wood',
 ];
 
-export type ItemCategory = 'weapon' | 'apparel' | 'aid' | 'junk' | 'ammo' | 'misc' | 'quest' | 'component';
+export type ItemCategory = 'weapon' | 'apparel' | 'aid' | 'junk' | 'ammo' | 'misc' | 'quest' | 'component' | 'thrown';
+
+/**
+ * Numeric stat modifiers (perks, apparel, buffs, armor mods). Keys are
+ * documented in game/stats.ts (STAT_KEYS); values add up.
+ */
+export type StatMods = Partial<Record<string, number>>;
+
+export type ApparelSlot = 'under' | 'outfit' | 'head' | 'chest' | 'arm' | 'leg';
+export interface ApparelInfo {
+  slot: ApparelSlot;
+  /** Damage resistance per type. */
+  dr: Partial<Record<DamageType, number>>;
+  stats?: StatMods;
+  /** Armor mod slots (armor pieces only). */
+  modSlots?: string[];
+}
 
 export interface ItemDef {
   id: string;
@@ -71,12 +87,25 @@ export interface ItemDef {
     buff?: string;
     sound?: 'drink' | 'eat' | 'inject' | 'pill';
   };
-  /** Weapon/apparel def id if this item is equipment. */
+  /** Weapon def id if this item is a weapon. */
   weapon?: string;
+  /** Wearable: under-layer, outfit or armor piece. */
+  apparel?: ApparelInfo;
+  /** Throwable (grenade) definition. */
+  thrown?: ThrownInfo;
   /** Low-poly icon glyph used in lists. */
   icon?: string;
   /** Quest items can't be dropped/sold. */
   questItem?: boolean;
+}
+
+export interface ThrownInfo {
+  damage: number;
+  type: DamageType;
+  radius: number;
+  /** Seconds before detonation (impact grenades: 0 = on impact). */
+  fuse: number;
+  effect: 'frag' | 'emp' | 'toxin';
 }
 
 export type WeaponClass = 'pistol' | 'rifle' | 'shotgun' | 'smg' | 'heavy' | 'harpoon' | 'energy' | 'melee' | 'thrown';
@@ -315,10 +344,101 @@ export interface LocationDef {
   prefab?: string;
   /** Spawn groups placed here. */
   spawns?: { enemy: string; count: number; radius?: number; tag?: string; level?: number }[];
-  containers?: { loot: string; offset: [number, number, number]; locked?: number; requiresTide?: 'low' | 'high'; kind?: 'crate' | 'locker' | 'chest' | 'safe' }[];
+  containers?: { loot: string; offset: [number, number, number]; locked?: number; requiresTide?: 'low' | 'high'; kind?: 'crate' | 'locker' | 'chest' | 'safe'; terminal?: string }[];
+  /** Terminals placed here (offset from pos). */
+  terminals?: { id: string; offset: [number, number, number]; yaw?: number }[];
   fastTravel?: boolean;
   /** Only accessible at a certain tide (e.g. subway entrance). */
   requiresTide?: 'low' | 'high';
+}
+
+// ---------------------------------------------------------------- RPG systems
+export interface PerkRank {
+  /** Player level required for this rank. */
+  level: number;
+  /** Stat modifiers granted by this rank (cumulative with lower ranks). */
+  stats: StatMods;
+}
+/** Perk board: column = attribute, row 1–6 = attribute value required. Text: perks.<id>.name / perks.<id>.r<rank>. */
+export interface PerkDef {
+  id: string;
+  attr: AttributeId;
+  row: number;
+  ranks: PerkRank[];
+}
+
+/** Timed effect from chems/food. Text: buffs.<id>. */
+export interface BuffDef {
+  id: string;
+  /** Duration in real seconds. */
+  duration: number;
+  stats: StatMods;
+}
+
+/** Weapon stat changes from a mod: *Mul multiply, *Add add. */
+export interface WeaponModStats {
+  damageMul?: number;
+  rateMul?: number;
+  magazineAdd?: number;
+  spreadMul?: number;
+  rangeMul?: number;
+  recoilMul?: number;
+  noiseMul?: number;
+  reloadMul?: number;
+  reachAdd?: number;
+  speedMul?: number;
+  critAdd?: number;
+  damageType?: DamageType;
+  mode?: FireMode;
+}
+/** A weapon or armor modification. Text: mods.<id>.name / mods.<id>.desc. */
+export interface ModDef {
+  id: string;
+  kind: 'weapon' | 'armor';
+  slot: string;
+  /** Weapon ids (kind weapon) or apparel slots (kind armor) it fits. */
+  fits: string[];
+  weapon?: WeaponModStats;
+  armor?: { dr?: Partial<Record<DamageType, number>>; stats?: StatMods };
+  cost: Partial<Record<Component, number>>;
+  perk?: { id: string; rank: number };
+  /** Visual attachment id for the viewmodel. */
+  visual?: string;
+}
+
+export type BenchId = 'weapon' | 'armor' | 'chem' | 'kitchen' | 'electronics';
+export const BENCHES: readonly BenchId[] = ['weapon', 'armor', 'chem', 'kitchen', 'electronics'];
+/** Crafting recipe. Output text comes from the output item. */
+export interface RecipeDef {
+  id: string;
+  bench: BenchId;
+  out: string;
+  count?: number;
+  cost: Partial<Record<Component, number>>;
+  /** Extra (non-component) ingredients, e.g. raw meat. */
+  items?: { id: string; count: number }[];
+  perk?: { id: string; rank: number };
+  xp?: number;
+}
+
+/** Merchant. Stock is rolled on first visit and restocked every `restockHours`. */
+export interface VendorDef {
+  id: string;
+  caps: number;
+  restockHours: number;
+  stock: { item: string; min: number; max: number; chance?: number }[];
+  /** Item categories the vendor buys. */
+  buys: ItemCategory[];
+}
+
+/** A hackable terminal. Text: terminals.<id>.title and terminals.<id>.<entry>.title/body. */
+export interface TerminalDef {
+  id: string;
+  /** 0 = open/novice, 1 = advanced, 2 = expert, 3 = master. */
+  level: number;
+  entries: string[];
+  /** What a successful hack/unlock does. */
+  unlocks?: { flag?: string; container?: string };
 }
 
 // ---------------------------------------------------------------- building
@@ -342,5 +462,7 @@ export interface BuildableDef {
   solid?: boolean;
   /** Interactable behaviour id. */
   interact?: 'bed' | 'workbench' | 'purifier' | 'shop' | 'crop' | 'light' | 'door' | 'detox';
+  /** Crafting bench type (interact 'workbench'). */
+  bench?: BenchId;
   requiresPerk?: { id: string; rank: number };
 }

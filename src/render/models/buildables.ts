@@ -83,6 +83,29 @@ export function drawBuildable(ctx: ChunkCtx, def: BuildableDef, x: number, y: nu
       for (const [px, pz] of [[-0.6, -0.6], [0.6, 0.6]] as const) B('wood', px, 0, pz, 0.06, 1.6, 0.06, '#5b4330');
       ctx.collider(x - 0.5, y, z - 0.5, x + 0.5, y + 1.0, z + 0.5, 'metal');
       break;
+    case 'bench_weapon':
+    case 'bench_armor':
+    case 'bench_chem':
+    case 'bench_electronics': {
+      B('wood', 0, 0, 0, W, 0.95, D, '#6b4a2e', true);
+      const top: Record<string, string> = { bench_weapon: '#4a4a44', bench_armor: '#5a4a3a', bench_chem: '#3a5a5a', bench_electronics: '#33404a' };
+      B('metal', 0, 0.95, 0, W, 0.06, D, top[def.model]!);
+      if (def.model === 'bench_chem') for (let i = 0; i < 3; i++) Cyl(-0.5 + i * 0.35, 1.01, -0.1, 0.06, 0.22, '#9adada');
+      else if (def.model === 'bench_electronics') B('glowCyan', -0.3, 1.01, 0, 0.4, 0.25, 0.02, '#fff');
+      else B('metal', -0.5, 1.01, 0, 0.18, 0.18, 0.4, '#2a2a28');
+      break;
+    }
+    case 'cooking_station':
+      Cyl(0, 0, 0, 0.4, 0.7, '#5a3a2a');
+      B('metal', 0, 0.7, 0, 0.9, 0.04, 0.9, '#2a2a28');
+      ctx.collider(x - 0.45, y, z - 0.45, x + 0.45, y + 0.75, z + 0.45, 'metal');
+      break;
+    case 'detox_station':
+      B('metal', 0, 0, 0, W, 1.1, D, '#5a6a5a', true);
+      Cyl(-0.25, 1.1, 0, 0.22, 0.7, '#7a9a7a');
+      Cyl(0.3, 1.1, 0, 0.1, 0.5, '#8a8a80');
+      B('glowCyan', 0, 0.75, D / 2 + 0.01, 0.4, 0.12, 0.02, '#fff');
+      break;
     case 'purifier':
       B('metal', 0, 0, 0, W, 1.2, D, '#4a6a6a', true);
       Cyl(-0.4, 1.2, 0, 0.25, 0.6, '#6a8a8a');

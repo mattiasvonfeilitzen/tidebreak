@@ -105,6 +105,41 @@ export const sfx = {
     }
   },
 
+  explosion(pos: Pos, emp = false): void {
+    const d = out(pos, 1.2);
+    if (!d) return;
+    const t = audio.now;
+    if (emp) {
+      tone(d, t, 0.6, 0.4, 'sawtooth', 2400, 60);
+      noiseBurst(d, t, 0.5, 0.5, 'bandpass', 3000, 2, 300);
+      return;
+    }
+    noiseBurst(d, t, 0.08, 1, 'highpass', 1500);
+    noiseBurst(d, t, 1.2, 1, 'lowpass', 900, 0.6, 60);
+    tone(d, t, 0.6, 0.9, 'sine', 90, 28);
+    noiseBurst(d, t + 0.15, 1.6, 0.25, 'lowpass', 500, 0.5, 80);
+  },
+
+  /** Terminal key / lock click / pick snap. */
+  ui(kind: 'key' | 'deny' | 'grant' | 'click' | 'snap' | 'unlock'): void {
+    const d = out(null, 0.45);
+    if (!d) return;
+    const t = audio.now;
+    if (kind === 'key') tone(d, t, 0.03, 0.3, 'square', 1400 + Math.random() * 300);
+    else if (kind === 'deny') tone(d, t, 0.25, 0.3, 'square', 220, 160);
+    else if (kind === 'grant') {
+      tone(d, t, 0.12, 0.3, 'square', 880);
+      tone(d, t + 0.12, 0.2, 0.3, 'square', 1320);
+    } else if (kind === 'click') noiseBurst(d, t, 0.03, 0.5, 'bandpass', 3500, 5);
+    else if (kind === 'snap') {
+      noiseBurst(d, t, 0.06, 0.8, 'highpass', 5000);
+      tone(d, t, 0.08, 0.4, 'triangle', 2600, 900);
+    } else {
+      noiseBurst(d, t, 0.05, 0.6, 'bandpass', 2000, 4);
+      tone(d, t + 0.05, 0.15, 0.3, 'triangle', 600, 300);
+    }
+  },
+
   dryFire(): void {
     const d = out(null, 0.4);
     if (!d) return;

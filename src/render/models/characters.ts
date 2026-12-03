@@ -13,8 +13,8 @@ export interface CharModel {
   height: number;
 }
 
-const SKIN = ['#e8c4a8', '#c99a78', '#a0704e', '#6e4a32', '#4a3022'];
-const HAIR = ['#1a1410', '#4a3020', '#8a6a3a', '#c8b080', '#7a7a78', '#8a3a20'];
+export const SKIN = ['#e8c4a8', '#c99a78', '#a0704e', '#6e4a32', '#4a3022'];
+export const HAIR = ['#1a1410', '#4a3020', '#8a6a3a', '#c8b080', '#7a7a78', '#8a3a20'];
 const OUTFITS: Record<string, { top: string; bottom: string; acc: string }> = {
   diver: { top: '#24404a', bottom: '#1c2a30', acc: '#e0a030' },
   flottan: { top: '#2a4a7a', bottom: '#3a3a36', acc: '#d8d0c0' },

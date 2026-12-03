@@ -12,6 +12,14 @@ import { DIALOGUES } from './dialogues';
 import { NPCS } from './npcs';
 import { BUILDABLES } from './buildables';
 import { LOCATIONS } from './locations';
+import { PERKS } from './perks';
+import { BUFFS } from './buffs';
+import { MODS } from './mods';
+import { RECIPES } from './recipes';
+import { VENDORS } from './vendors';
+import { TERMINALS } from './terminals';
+import type { PerkDef, BuffDef, ModDef, RecipeDef, VendorDef, TerminalDef } from './types';
+import { COMPONENTS } from './types';
 
 function index<T extends { id: string }>(list: T[], kind: string): Map<string, T> {
   const m = new Map<string, T>();
@@ -31,6 +39,44 @@ export const DIALOGUE = index(DIALOGUES, 'dialogue');
 export const NPC = index(NPCS, 'npc');
 export const BUILDABLE = index(BUILDABLES, 'buildable');
 export const LOCATION = index(LOCATIONS, 'location');
+export { PERKS, MODS, RECIPES, BUFFS, VENDORS, TERMINALS };
+export const PERK = index(PERKS, 'perk');
+export const BUFF = index(BUFFS, 'buff');
+export const MOD = index(MODS, 'mod');
+export const RECIPE = index(RECIPES, 'recipe');
+export const VENDOR = index(VENDORS, 'vendor');
+export const TERMINAL = index(TERMINALS, 'terminal');
+
+export function perk(id: string): PerkDef {
+  const d = PERK.get(id);
+  if (!d) throw new Error(`Unknown perk ${id}`);
+  return d;
+}
+export function mod(id: string): ModDef {
+  const d = MOD.get(id);
+  if (!d) throw new Error(`Unknown mod ${id}`);
+  return d;
+}
+export function vendor(id: string): VendorDef {
+  const d = VENDOR.get(id);
+  if (!d) throw new Error(`Unknown vendor ${id}`);
+  return d;
+}
+export function terminal(id: string): TerminalDef {
+  const d = TERMINAL.get(id);
+  if (!d) throw new Error(`Unknown terminal ${id}`);
+  return d;
+}
+export function buff(id: string): BuffDef {
+  const d = BUFF.get(id);
+  if (!d) throw new Error(`Unknown buff ${id}`);
+  return d;
+}
+export function recipe(id: string): RecipeDef {
+  const d = RECIPE.get(id);
+  if (!d) throw new Error(`Unknown recipe ${id}`);
+  return d;
+}
 
 export function item(id: string): ItemDef {
   const d = ITEM.get(id);
@@ -101,6 +147,37 @@ export function validateContent(): string[] {
       }
       for (const r of n.redirect ?? []) if (!ids.has(r.to)) errs.push(`dialogue ${d.id}.${n.id}: missing redirect ${r.to}`);
     }
+  }
+  const comps = new Set<string>(COMPONENTS);
+  const checkCost = (where: string, cost: Record<string, number | undefined>) => {
+    for (const c of Object.keys(cost)) if (!comps.has(c)) errs.push(`${where}: unknown component ${c}`);
+  };
+  for (const p of PERKS) {
+    if (p.row < 1 || p.row > 6) errs.push(`perk ${p.id}: bad row ${p.row}`);
+    if (p.ranks.length < 2 || p.ranks.length > 4) errs.push(`perk ${p.id}: needs 2–4 ranks`);
+  }
+  for (const i of ITEMS) if (i.use?.buff && !BUFF.has(i.use.buff)) errs.push(`item ${i.id}: missing buff ${i.use.buff}`);
+  for (const m of MODS) {
+    checkCost(`mod ${m.id}`, m.cost);
+    if (m.perk && !PERK.has(m.perk.id)) errs.push(`mod ${m.id}: missing perk ${m.perk.id}`);
+    if (m.kind === 'weapon')
+      for (const w of m.fits) {
+        const wd = WEAPON.get(w);
+        if (!wd) errs.push(`mod ${m.id}: missing weapon ${w}`);
+        else if (!wd.slots?.includes(m.slot)) errs.push(`mod ${m.id}: weapon ${w} has no slot ${m.slot}`);
+      }
+  }
+  for (const r of RECIPES) {
+    checkCost(`recipe ${r.id}`, r.cost);
+    if (!ITEM.has(r.out)) errs.push(`recipe ${r.id}: missing output ${r.out}`);
+    for (const x of r.items ?? []) if (!ITEM.has(x.id)) errs.push(`recipe ${r.id}: missing ingredient ${x.id}`);
+    if (r.perk && !PERK.has(r.perk.id)) errs.push(`recipe ${r.id}: missing perk ${r.perk.id}`);
+  }
+  for (const v of VENDORS) for (const st of v.stock) if (!ITEM.has(st.item)) errs.push(`vendor ${v.id}: missing item ${st.item}`);
+  for (const n of NPCS) if (n.vendor && !VENDOR.has(n.vendor)) errs.push(`npc ${n.id}: missing vendor ${n.vendor}`);
+  for (const loc of LOCATIONS) {
+    for (const tm of loc.terminals ?? []) if (!TERMINAL.has(tm.id)) errs.push(`location ${loc.id}: missing terminal ${tm.id}`);
+    for (const c of loc.containers ?? []) if (c.terminal && !TERMINAL.has(c.terminal)) errs.push(`location ${loc.id}: missing terminal ${c.terminal}`);
   }
   for (const q of QUESTS) {
     const stages = new Set(q.stages.map((s) => s.n));

@@ -43,3 +43,23 @@ Löpande logg över designval som fattats självständigt. Nyast sist inom varje
 | D30 | **Ammunition ges före vapnet och laddas automatiskt** när ett vapen förvärvas första gången. | Spelaren ska kunna skjuta direkt efter att ha fått harpungeväret i prologen. |
 | D31 | **På touch flyttas uppdragsspåraren till vänster** (`body[data-device]`). Toasts ligger under kompassen. | Höger kant tillhör tumknapparna. |
 
+
+## Fas 2 – RPG-system
+
+| # | Beslut | Motivering |
+|---|--------|-----------|
+| D32 | **Alla modifierare är `StatMods`-tabeller** (perks, kläder, rustningsmods, buffar) som summeras i `derive()` varje tick. Nycklar dokumenteras i `game/stats.ts`. | En enda väg för alla siffror; nya perks kräver bara data, och allt är enhetstestbart. |
+| D33 | **Startpoäng = 21 totalt, 1–10 per attribut** (alltså minst 6 i "gratis"-ettor). Perk-poäng kan höja ett attribut (max 10 bas; kläder/buffar kan nå 15). | Uppdragets krav; liknar S.P.E.C.I.A.L. utan att kopiera det. |
+| D34 | **Perk-raden = attributkrav** (rad R kräver attribut ≥ R), högre rangers kräver nivå. | Läsbar tavla; uppmuntrar att höja attribut. |
+| D35 | **Utrustade föremål är taggade inventarieposter (`eq`)**, utbrutna ur högen vid behov. | Mods följer exakt den instans som används; sparformatet blir enkelt. |
+| D36 | **Ny mod ersätter den gamla delen (den försvinner); standarddelen är gratis att sätta tillbaka.** | Enkelt och utan dubbelräknade komponenter; som i förlagan kostar experiment. |
+| D37 | **Handelspris:** köp = värde × max(1,05; 1,6 − 0,04·Kar − bonus), sälj = värde × min(0,3 + 0,025·Kar + bonus; 0,85 × köpmultiplikatorn). | Aldrig en köp-sälj-loop; Karisma märks tydligt. |
+| D38 | **Hackning som ordspel med likhet (rätt bokstav på rätt plats)**, stora knappar. 4 försök, spärr i 10 spelminuter. | Fungerar med pekskärm; svårighet via ordlängd/antal ord. |
+| D39 | **Dyrkning med en enda dyrk och "vrid"-knapp** (dra för vinkel, håll för att vrida). | Två samtidiga styrningar är svårt på touch; en knapp + dra fungerar på alla enheter. |
+| D40 | **Fokus-läge saktar världen inne i Game (`worldScale` 0,06 vid val, 0,3 vid utförande)** – inte hela spelloopen. | UI och kamera förblir följsamma; fiender, projektiler och tid kryper. |
+| D41 | **Fokus-läget kräver laddat magasin och fritt skottfält** (siktlinje, inom 60 m och vapnets räckvidd); avbrott återbetalar poängen. | Tydlig regel, inga gratis skott. |
+| D42 | **Smygattack ×2 (+perk) mot fiender som inte är i strid och har låg uppmärksamhet.** | Belönar smygande; enkel att förstå. |
+| D43 | **Spelarens lemmar:** träffar slumpas på kroppsdelar; lem på 0 % = skadad. Lätta skador läker långsamt själv, skadade kräver medicin (≥30 HP-läkning lagar helt) eller sömn. | Konsekvens utan att bli tjatigt. |
+| D44 | **Terminaler som styr ett lås** (`terminal`-fält på containern) låser upp alla containrar kopplade till terminalen via flaggan `remote:<id>`. Lästa loggar sparas som flaggor `log:<terminal>.<post>`. | Containrar har genererade id:n; flaggor är sparbara och kan användas av uppdrag. |
+| D45 | **Sparformat v3:** `player.buffs`, `world.unlocked`, `world.vendors`, `equipped.armor`, `eq`-taggar. Migrering v2→v3 taggar utrustat vapen. | Allt nytt RPG-tillstånd måste överleva sparning. |
+| D46 | **Ett pekarlås som beviljas efter att en ny panel öppnats släpps direkt**, och musrörelser de första 150 ms efter låsning ignoreras. | Chromium kan leverera låset sent och skicka ett falskt stort mushopp (orsakade CI-felet i fas 1). |

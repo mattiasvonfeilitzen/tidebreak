@@ -114,3 +114,60 @@ export function muzzleFlash(): THREE.Group {
   g.visible = false;
   return g;
 }
+
+/**
+ * Visual attachments for installed mods (ids from ModDef.visual). Built
+ * around the viewmodel's muzzle so they work for every gun model; barrel
+ * extensions move the muzzle forward.
+ */
+export function attachMods(vm: ViewModel, visuals: string[]): void {
+  const m = vm.muzzle.position;
+  const z0 = m.z;
+  const add = (fn: Parameters<typeof part>[0], mat?: THREE.Material) => {
+    const p = part(fn, mat);
+    p.castShadow = false;
+    vm.group.add(p);
+    return p;
+  };
+  const set = new Set(visuals);
+  if (set.has('longBarrel')) {
+    add((b) => b.box(m.x, m.y - 0.018, z0 - 0.07, 0.034, 0.036, 0.14, { color: '#6a6a64' }));
+    m.z -= 0.14;
+  }
+  if (set.has('suppressor')) {
+    add((b) => b.box(m.x, m.y - 0.032, m.z - 0.09, 0.064, 0.064, 0.18, { color: '#2a2c2e' }));
+    m.z -= 0.18;
+  } else if (set.has('compensator')) {
+    add((b) => {
+      b.box(m.x, m.y - 0.026, m.z - 0.03, 0.052, 0.052, 0.06, { color: '#3a3a36' });
+      b.box(m.x, m.y + 0.02, m.z - 0.03, 0.01, 0.012, 0.04, { color: '#111' });
+    });
+    m.z -= 0.06;
+  }
+  if (set.has('scope')) {
+    add((b) => {
+      b.box(m.x, m.y + 0.06, z0 * 0.35, 0.05, 0.05, 0.2, { color: '#1e2224' });
+      b.box(m.x, m.y + 0.035, z0 * 0.35, 0.02, 0.03, 0.05, { color: '#333' });
+    });
+    add((b) => b.box(m.x, m.y + 0.06, z0 * 0.35 - 0.101, 0.036, 0.036, 0.004, {}), glow('#5fd0ff', 0.8));
+  } else if (set.has('reflex')) {
+    add((b) => {
+      b.box(m.x, m.y + 0.045, z0 * 0.3, 0.05, 0.006, 0.05, { color: '#222' });
+      b.box(m.x - 0.022, m.y + 0.07, z0 * 0.3, 0.006, 0.05, 0.006, { color: '#222' });
+      b.box(m.x + 0.022, m.y + 0.07, z0 * 0.3, 0.006, 0.05, 0.006, { color: '#222' });
+    });
+    add((b) => b.box(m.x, m.y + 0.07, z0 * 0.3, 0.004, 0.004, 0.004, {}), glow('#ff4040'));
+  }
+  if (set.has('bigMag')) add((b) => b.box(m.x, m.y - 0.1, z0 * 0.15, 0.04, 0.12, 0.06, { color: '#4a4a44' }));
+  if (set.has('stock')) add((b) => b.box(m.x, m.y - 0.04, 0.22, 0.045, 0.07, 0.2, { color: '#6b4a2e' }));
+  if (set.has('receiver')) add((b) => b.box(m.x, m.y + 0.002, z0 * 0.1, 0.06, 0.06, 0.08, { color: '#9a7a3a' }));
+  if (set.has('barbs'))
+    add((b) => {
+      b.box(m.x - 0.025, m.y, m.z + 0.03, 0.01, 0.01, 0.06, { color: '#d0d0c8', rotY: 0.5 });
+      b.box(m.x + 0.025, m.y, m.z + 0.03, 0.01, 0.01, 0.06, { color: '#d0d0c8', rotY: -0.5 });
+    });
+  if (set.has('shock')) {
+    const coil = add((b) => b.box(m.x, m.y, m.z + 0.04, 0.05, 0.05, 0.03, {}), glow('#7ff0ff', 0.85));
+    coil.name = 'shockCoil';
+  }
+}

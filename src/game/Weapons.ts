@@ -6,13 +6,15 @@
  * The Game provides a CombatHost so this module never reaches into UI.
  */
 import * as THREE from 'three';
-import type { DamageType, WeaponDef } from '../data/types';
-import { WEAPON, ITEM } from '../data';
-import { VIEWMODELS, muzzleFlash, type ViewModel } from '../render/models/weapons';
+import type { DamageType, ThrownInfo, WeaponDef } from '../data/types';
+import { WEAPON, ITEM, MOD } from '../data';
+import { VIEWMODELS, muzzleFlash, attachMods, type ViewModel } from '../render/models/weapons';
+import { effectiveWeapon, derive } from './stats';
+import { equipWeaponId, equippedStack } from './equipment';
 import { part } from '../render/models/util';
 import type { Input } from '../input/Input';
 import type { GameStateData } from '../state/GameState';
-import { count, remove } from './inventory';
+import { add, count, remove } from './inventory';
 import type { CollisionWorld } from './physics';
 import type { Enemy, EnemyManager } from './enemies';
 import type { BodyPart } from './combat';
@@ -63,6 +65,8 @@ export interface CombatHost {
   /** Is the player's head underwater? */
   readonly headUnder: boolean;
   shake(amount: number): void;
+  /** A thrown grenade went off. */
+  explode(pos: THREE.Vector3, info: ThrownInfo): void;
 }
 
 interface Projectile {
@@ -76,6 +80,8 @@ interface Projectile {
   mesh: THREE.Object3D;
   life: number;
   stuck: boolean;
+  /** Thrown grenade (bounces, explodes when the fuse runs out). */
+  grenade?: ThrownInfo;
 }
 
 const tmp = new THREE.Vector3();
@@ -110,8 +116,13 @@ export function rayGround(o: THREE.Vector3, d: THREE.Vector3, max: number): numb
   return null;
 }
 
+export type PlayerWeapon = WeaponDef & { critAdd?: number };
+
 export class WeaponSystem {
-  current: WeaponDef = FISTS;
+  /** Effective (modded, perk-adjusted) definition of the weapon in hand. */
+  current: PlayerWeapon = FISTS;
+  /** Key of base weapon + mods, to rebuild the viewmodel only when it changes. */
+  private vmKey = 'fists';
   readonly holder = new THREE.Group();
   private vm: ViewModel;
   private flash = muzzleFlash();
@@ -122,6 +133,8 @@ export class WeaponSystem {
   private swingT = 0;
   /** Visual recoil offset (camera pitch kick applied by Game). */
   kick = 0;
+  /** External spread multiplier (crippled arms). */
+  spreadMul = 1;
   /** Accumulated spread bloom from firing. */
   bloom = 0;
   private sway = new THREE.Vector2();
@@ -131,6 +144,9 @@ export class WeaponSystem {
   private harpoonMat = new THREE.MeshStandardMaterial({ color: '#c8c8c0', metalness: 0.6, roughness: 0.4 });
   private boltGeo = new THREE.SphereGeometry(0.09, 6, 4);
   private boltMat = new THREE.MeshBasicMaterial({ color: '#7ff0ff', toneMapped: false });
+  private grenadeGeo = new THREE.IcosahedronGeometry(0.07, 0);
+  private grenadeMat = new THREE.MeshStandardMaterial({ color: '#4a4a40', metalness: 0.4, roughness: 0.6 });
+  private throwCd = 0;
   private melee = false;
   aiming = false;
   private pendingMelee = 0;
@@ -164,17 +180,37 @@ export class WeaponSystem {
     return this.reloadT > 0;
   }
 
-  /** Equip from state.equipped.weapon (item id) – call after load or inventory changes. */
+  /**
+   * Equip from the tagged inventory stack – call after load, inventory,
+   * mod or perk changes. Rebuilds the viewmodel only if the weapon or its
+   * mods changed; stats are always recomputed.
+   */
   syncFromState(): void {
-    const itemId = this.state.equipped.weapon;
-    if (itemId && count(this.state.inventory, itemId) <= 0) this.state.equipped.weapon = null;
-    const def = this.state.equipped.weapon ? WEAPON.get(ITEM.get(this.state.equipped.weapon)?.weapon ?? '') : undefined;
-    this.setWeapon(def ?? FISTS);
+    const s = this.state;
+    let st = equippedStack(s, 'weapon');
+    if (!st && s.equipped.weapon && count(s.inventory, s.equipped.weapon) > 0) {
+      equipWeaponId(s, s.equipped.weapon);
+      st = equippedStack(s, 'weapon');
+    }
+    if (!st) s.equipped.weapon = null;
+    const base = st ? WEAPON.get(ITEM.get(st.id)?.weapon ?? '') : undefined;
+    if (!base) return this.setWeapon(FISTS, 'fists', []);
+    const eff = effectiveWeapon(base, st!.mods, derive(s));
+    const visuals = Object.values(st!.mods ?? {})
+      .map((m) => MOD.get(m)?.visual)
+      .filter((v): v is string => !!v);
+    this.setWeapon(eff, `${base.id}|${visuals.sort().join(',')}`, visuals);
+    // Removing a magazine mod can leave too many rounds loaded: return them.
+    if (eff.ammo && this.mag > eff.magazine) {
+      const extra = this.mag - eff.magazine;
+      this.mag = eff.magazine;
+      add(s.inventory, eff.ammo, extra);
+    }
   }
 
   equipItem(itemId: string | null): void {
-    if (itemId && this.state.equipped.weapon === itemId) return;
-    this.state.equipped.weapon = itemId;
+    if (itemId && this.state.equipped.weapon === itemId && equippedStack(this.state, 'weapon')) return;
+    equipWeaponId(this.state, itemId);
     this.syncFromState();
     this.switchT = 0.35;
     sfx.reload('switch');
@@ -195,12 +231,14 @@ export class WeaponSystem {
     if (!this.state.equipped.weapon) this.equipItem(itemId);
   }
 
-  private setWeapon(def: WeaponDef): void {
-    if (this.current === def && this.vm) return;
+  private setWeapon(def: PlayerWeapon, key: string, visuals: string[]): void {
     this.current = def;
     this.melee = def.mode === 'melee';
+    if (key === this.vmKey) return;
+    this.vmKey = key;
     this.holder.remove(this.vm.group);
     this.vm = def === FISTS ? fistsModel() : (VIEWMODELS[def.model] ?? fistsModel)();
+    if (visuals.length) attachMods(this.vm, visuals);
     this.holder.add(this.vm.group);
     this.vm.muzzle.add(this.flash);
     this.applyLayers();
@@ -220,6 +258,7 @@ export class WeaponSystem {
   /** Per-step input handling. Returns true if the player made an attack. */
   update(input: Input, dt: number, opts: { frozen: boolean; sprinting: boolean; speed: number; eye: THREE.Vector3; dir: THREE.Vector3 }): void {
     this.cooldown -= dt;
+    this.throwCd -= dt;
     this.switchT = Math.max(0, this.switchT - dt);
     this.bloom = damp(this.bloom, 0, 4, dt);
     const s = this.state;
@@ -315,7 +354,7 @@ export class WeaponSystem {
       this.mag = this.mag - 1;
     }
     this.state.stats.shots++;
-    const spreadBase = w.spread[0] + (w.spread[1] - w.spread[0]) * this.ads;
+    const spreadBase = (w.spread[0] + (w.spread[1] - w.spread[0]) * this.ads) * this.spreadMul;
     const spread = spreadBase + this.bloom * 0.04;
     this.bloom = Math.min(1, this.bloom + w.recoil * 4);
     this.kick += w.recoil * (1 - this.ads * 0.4);
@@ -404,6 +443,79 @@ export class WeaponSystem {
     }
   }
 
+  /** The grenade type that will be thrown (last used, else first carried). */
+  grenadeItem(): string | null {
+    const s = this.state;
+    const pref = s.equipped.grenade;
+    if (pref && count(s.inventory, pref) > 0) return pref;
+    return s.inventory.find((x) => ITEM.get(x.id)?.thrown)?.id ?? null;
+  }
+
+  /** Throw a grenade along the view direction. Returns false if none / on cooldown. */
+  throwGrenade(eye: THREE.Vector3, dir: THREE.Vector3): boolean {
+    const id = this.grenadeItem();
+    if (!id || this.throwCd > 0 || this.switchT > 0) return false;
+    const info = ITEM.get(id)!.thrown!;
+    if (remove(this.state.inventory, id, 1) !== 1) return false;
+    this.state.equipped.grenade = id;
+    this.throwCd = 0.9;
+    this.swingT = 0.32;
+    const strength = 15 + this.state.player.attributes.str * 0.6;
+    const v = dir.clone().multiplyScalar(strength);
+    v.y += 3.5;
+    const mesh = new THREE.Mesh(this.grenadeGeo, this.grenadeMat);
+    const pos = eye.clone().addScaledVector(dir, 0.6);
+    mesh.position.copy(pos);
+    this.projectileGroup.add(mesh);
+    this.projectiles.push({ pos, vel: v, gravity: 9.8, dmg: info.damage, type: info.type, owner: 'player', weapon: null, mesh, life: Math.max(0.05, info.fuse), stuck: false, grenade: info });
+    sfx.shot('melee', null, 0.5);
+    this.host.noise(eye, 8);
+    return true;
+  }
+
+  /**
+   * One Fokus-läge shot at a chosen point: consumes ammo like a normal
+   * attack, but the hit/miss was decided by the Fokus roll. Returns false if
+   * the weapon can't fire (empty).
+   */
+  focusShot(eye: THREE.Vector3, target: THREE.Vector3, e: Enemy, part: BodyPart, hit: boolean): boolean {
+    const w = this.current;
+    if (w.ammo && this.mag <= 0) return false;
+    if (w.ammo) this.mag = this.mag - 1;
+    this.state.stats.shots++;
+    this.cooldown = 1 / w.rate;
+    const host = this.host;
+    const muzzle = this.vm.muzzle.getWorldPosition(new THREE.Vector3());
+    let aim = target.clone();
+    if (!hit) aim.add(new THREE.Vector3(Math.random() - 0.5, Math.random() * 0.6 + 0.3, Math.random() - 0.5).multiplyScalar(1.6));
+    const d = aim.clone().sub(eye).normalize();
+    host.noise(eye, w.noise);
+    if (w.mode === 'melee') {
+      this.swingT = 0.32;
+      sfx.shot('melee', null, 0.8);
+      if (hit) {
+        host.hitEnemy(e, w, part, target, eye);
+        sfx.impact('flesh', target);
+      }
+      return true;
+    }
+    this.kick += w.recoil;
+    this.flashT = 0.05;
+    sfx.shot(w.sound, null, 1);
+    if (w.mode === 'projectile') {
+      this.spawnProjectile(eye.clone().addScaledVector(d, 0.5), d.multiplyScalar(w.projectileSpeed ?? 50), 0, w.damage, w.damageType, 'player', w);
+    } else if (hit) {
+      host.effects.tracer(muzzle, target.clone());
+      host.hitEnemy(e, w, part, target, eye);
+    } else {
+      aim = eye.clone().addScaledVector(d, Math.min(w.range, eye.distanceTo(target) + 6));
+      host.effects.tracer(muzzle, aim);
+      host.effects.dust(aim, new THREE.Vector3(0, 1, 0));
+    }
+    if (this.mag === 0 && this.reserve > 0) this.autoReload = 0.25;
+    return true;
+  }
+
   spawnProjectile(pos: THREE.Vector3, vel: THREE.Vector3, gravity: number, dmg: number, type: DamageType, owner: 'player' | 'enemy', weapon: WeaponDef | null): void {
     const mesh = owner === 'player' ? new THREE.Mesh(this.harpoonGeo, this.harpoonMat) : new THREE.Mesh(this.boltGeo, this.boltMat);
     mesh.position.copy(pos);
@@ -417,11 +529,16 @@ export class WeaponSystem {
       const p = this.projectiles[i]!;
       p.life -= dt;
       if (p.life <= 0) {
+        if (p.grenade) host.explode(p.pos.clone(), p.grenade);
         this.projectileGroup.remove(p.mesh);
         this.projectiles.splice(i, 1);
         continue;
       }
       if (p.stuck) continue;
+      if (p.grenade) {
+        this.updateGrenade(p, dt);
+        continue;
+      }
       const under = p.pos.y < host.waterLevel;
       // Water drag (harpoons keep going, bolts fizzle).
       if (under) {
@@ -489,6 +606,37 @@ export class WeaponSystem {
         }
       }
     }
+  }
+
+  /** Bouncing grenade physics (fuse handled by `life`). */
+  private updateGrenade(p: Projectile, dt: number): void {
+    const host = this.host;
+    const under = p.pos.y < host.waterLevel;
+    p.vel.y -= (under ? 2 : p.gravity) * dt;
+    if (under) p.vel.multiplyScalar(1 - Math.min(1, dt * 2.5));
+    const speed = p.vel.length();
+    if (speed < 1e-3) return;
+    const d = tmp.copy(p.vel).divideScalar(speed);
+    const step = speed * dt;
+    const wasAbove = !under;
+    const wall = host.world.raycast(p.pos.x, p.pos.y, p.pos.z, d.x, d.y, d.z, step + 0.07);
+    const g = rayGround(p.pos, d, step + 0.07);
+    if (wall && (g === null || wall.dist <= g)) {
+      p.pos.addScaledVector(d, Math.max(0, wall.dist - 0.07));
+      const n = tmp2.set(wall.nx, wall.ny, wall.nz);
+      p.vel.addScaledVector(n, -2 * p.vel.dot(n)).multiplyScalar(0.4);
+      if (speed > 3) sfx.impact(wall.collider.material ?? 'metal', p.pos);
+    } else if (g !== null) {
+      p.pos.addScaledVector(d, Math.max(0, g - 0.07));
+      p.vel.y = Math.abs(p.vel.y) * 0.35;
+      p.vel.x *= 0.6;
+      p.vel.z *= 0.6;
+    } else p.pos.addScaledVector(d, step);
+    // Contact fuse vs enemies (impact grenades) – fragmentation grenades just bounce off.
+    if (wasAbove && p.pos.y < host.waterLevel) host.effects.splash(new THREE.Vector3(p.pos.x, host.waterLevel, p.pos.z), 0.3);
+    p.mesh.position.copy(p.pos);
+    p.mesh.rotation.x += dt * speed * 2;
+    p.mesh.rotation.z += dt * speed;
   }
 
   /** Viewmodel animation (render rate). */

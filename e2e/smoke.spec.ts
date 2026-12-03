@@ -45,8 +45,14 @@ test('boots, plays and saves', async ({ page }) => {
   await page.click('#btn-settings-back');
 
   // New game
+  // Character creation: move a point from Styrka to Instinkt (still 21 in total).
   await page.click('#btn-new');
   await page.fill('#new-name', 'Testdykare');
+  await page.click('#cc-str-dec');
+  await expect(page.locator('#btn-start')).toBeDisabled();
+  await page.click('#cc-ins-inc');
+  await expect(page.locator('#btn-start')).toBeEnabled();
+  await shot(page, '02b-create');
   await page.click('#btn-start');
   await expect(page.locator('#hud')).toBeVisible({ timeout: 30_000 });
   await page.waitForFunction(() => (window as unknown as TbWindow).__tb?.screen === 'playing');
@@ -90,17 +96,27 @@ test('boots, plays and saves', async ({ page }) => {
   await page.click('#pip-tab-map');
   await page.waitForTimeout(200);
   await shot(page, '03d-pip-map');
+  await page.click('#pip-tab-status');
+  await page.click('#pip-st-perks');
+  await expect(page.locator('.perk-board .perk')).toHaveCount(36);
+  await shot(page, '03e-pip-perks');
   await page.keyboard.press('Tab');
   await expect(page.locator('#pip')).toHaveCount(0);
 
   // Move forward
+  // The camera still faces whoever we talked to, so forward can be blocked by them; try other directions too.
   const pos0 = await page.evaluate(() => ({ ...(window as unknown as TbWindow).__tb!.game!.player.body }));
-  await page.keyboard.down('KeyW');
-  // Software-rendered CI browsers run at a few fps; the fixed-step loop caps catch-up, so hold longer.
-  await page.waitForTimeout(2000);
-  await page.keyboard.up('KeyW');
-  const pos1 = await page.evaluate(() => ({ ...(window as unknown as TbWindow).__tb!.game!.player.body }));
-  expect(Math.hypot(pos1.x - pos0.x, pos1.z - pos0.z)).toBeGreaterThan(1);
+  let moved = 0;
+  for (const key of ['KeyW', 'KeyS', 'KeyA', 'KeyD']) {
+    await page.keyboard.down(key);
+    // Software-rendered CI browsers run at a few fps; the fixed-step loop caps catch-up, so hold longer.
+    await page.waitForTimeout(2000);
+    await page.keyboard.up(key);
+    const pos1 = await page.evaluate(() => ({ ...(window as unknown as TbWindow).__tb!.game!.player.body }));
+    moved = Math.hypot(pos1.x - pos0.x, pos1.z - pos0.z);
+    if (moved > 1) break;
+  }
+  expect(moved).toBeGreaterThan(1);
   await shot(page, '04-moved');
 
   // Shoot the (loaded) harpoon – the canvas receives the click even without pointer lock in headless.

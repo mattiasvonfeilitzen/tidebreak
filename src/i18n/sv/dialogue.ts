@@ -159,4 +159,40 @@ export const dlg = {
     keep: { text: 'Jaså. Ja. Det är ju dina. Jag hoppas de smakar bra.', bye: '[Gå]' },
     after: { text: 'Barnen åt sill i går. Alla hade dill i håret efteråt. Tack.', bye: 'Det var så lite.' },
   },
+  bosse: {
+    start: {
+      text: 'Ny i Takbyn? Bosse Kran, handlare. Allt du ser är till salu, och det mesta är begagnat två gånger. Vattnet stiger, priserna stiger. Det är det enda som går uppåt här i livet.',
+      trade: 'Låt mig se vad du har.',
+      who: 'Bosse Kran? Är det ditt riktiga namn?',
+      discount: 'En vän till Hedda borde väl få vänskapspris?',
+      bye: 'Jag tittar bara.',
+    },
+    again: {
+      text: 'Där är du ju igen. Jag visste att du skulle komma tillbaka. Alla kommer tillbaka. Det finns ingenstans att ta vägen.',
+      trade: 'Visa varorna.',
+      rumors: 'Hört något intressant på sistone?',
+      discount: 'Vi är ju gamla bekanta nu. Ska vi inte prata om priserna?',
+      bye: 'Vi ses, Bosse.',
+    },
+    who: {
+      text: 'Bosse Kranlund egentligen, men ingen orkar med tre stavelser. Jag körde lyftkranen i Kransjöns hamn i tjugotvå år – containrar från fartyg till kaj. Sen gick kajen under. Nu sitter jag i samma hytt och säljer det som flyter förbi. Samma jobb, egentligen. Bättre utsikt, sämre pension.',
+      trade: 'Vad har du till salu då?',
+      bye: 'Fin historia. Jag måste gå.',
+    },
+    rumors: {
+      text: 'Rykten kostar normalt en kapsyl styck, men du ser ut som någon som ändå dör snart, så – gratis. Folk har sett ljus nere i Sänkan vid ebb. Blått ljus som inte fladdrar. Och en smugglare sa att Vera Sund på tankern Sigrid köper allt med Konsortiets stämpel på. Allt. Till och med frågor.',
+      trade: 'Tack. Låt mig se dina varor.',
+      bye: 'Jag ska tänka på det.',
+    },
+    discount_ok: {
+      text: 'Ha. Du har tungan i rätt läge, det ska du ha. Okej. Lite rabatt – för att du får mig att skratta, och för att Hedda skäller på mig annars. Säg inget till de andra. De tror redan att jag är snål. De har rätt.',
+      trade: 'Då gör vi affärer.',
+      bye: 'Jag kommer tillbaka.',
+    },
+    discount_fail: {
+      text: 'Ha! Vänskapspris! Det här är vänskapspriset. Ovänskapspriset är dubbelt så högt och kommer med en svordom. Kom tillbaka när du har något mer att erbjuda än ett leende.',
+      trade: 'Värt ett försök. Visa varorna.',
+      bye: 'Snålis.',
+    },
+  },
 };

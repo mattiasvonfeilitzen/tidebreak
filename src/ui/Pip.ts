@@ -5,13 +5,14 @@
  */
 import { h, button, clear } from './dom';
 import { t, tr } from '../i18n';
-import type { GameStateData, AttributeId } from '../state/GameState';
+import type { GameStateData, AttributeId, ItemStack } from '../state/GameState';
 import { ATTRIBUTES } from '../state/GameState';
-import { ITEM, WEAPON, QUEST } from '../data';
+import { ITEM, WEAPON, QUEST, PERKS, PERK, MOD } from '../data';
+import { perkAvailability, effectiveWeapon, DAMAGE_TYPES, type Derived } from '../game/stats';
 import { LOCATIONS, BLOCK } from '../data/locations';
 import type { ItemCategory } from '../data/types';
 import { weight, carryCapacity } from '../game/inventory';
-import { maxHp, xpForLevel } from '../game/combat';
+import { xpForLevel } from '../game/combat';
 import { tideTable, tideLevel, tidePhase, clockString, dayOf } from '../game/time';
 import type { QuestEngine } from '../game/quests';
 import { blockExists, lagoonAt } from '../world/City';
@@ -25,15 +26,22 @@ export interface PipHost {
   state: GameStateData;
   quests: QuestEngine;
   use(id: string): void;
-  equip(id: string): void;
-  drop(id: string): void;
+  /** Toggle a weapon stack equipped / unequipped. */
+  equip(st: ItemStack): void;
+  /** Toggle wearing an apparel stack. */
+  wear(st: ItemStack): void;
+  drop(st: ItemStack): void;
   scrap(id: string): void;
+  takePerk(id: string): void;
+  raise(a: AttributeId): void;
+  derived(): Derived;
+  hpMax(): { base: number; effective: number };
   close(): void;
   player(): { x: number; z: number; yaw: number };
   questTarget(): [number, number, number] | null;
 }
 
-const CATS: (ItemCategory | 'all')[] = ['all', 'weapon', 'aid', 'ammo', 'junk', 'component', 'misc', 'quest'];
+const CATS: (ItemCategory | 'all')[] = ['all', 'weapon', 'apparel', 'aid', 'thrown', 'ammo', 'junk', 'component', 'misc', 'quest'];
 
 export class Pip {
   readonly el: HTMLElement;
@@ -41,7 +49,10 @@ export class Pip {
   private tabBar: HTMLElement;
   tab: PipTab = 'status';
   private cat: ItemCategory | 'all' = 'all';
-  private selected: string | null = null;
+  private selected: ItemStack | null = null;
+  private statusTab: 'overview' | 'perks' = 'overview';
+  private perkSel: string | null = null;
+  private logSel: string | null = null;
   private selectedQuest: string | null = null;
   private zoom = 1.6;
 
@@ -93,84 +104,181 @@ export class Pip {
         this.body.appendChild(h('div', { class: 'radio' }, h('div', { class: 'radio-wave' }), h('p', null, t('pip.radioNone'))));
         return;
       case 'data':
-        this.body.appendChild(h('p', { class: 'dim' }, t('pip.dataNone')));
-        return;
+        return this.data();
     }
   }
 
   private status(): void {
+    this.body.appendChild(
+      h(
+        'div',
+        { class: 'tabs' },
+        button(t('perksUi.overview'), () => ((this.statusTab = 'overview'), this.render()), { cls: `small ${this.statusTab === 'overview' ? 'active' : ''}`, id: 'pip-st-overview' }),
+        button(`${t('perksUi.tab')}${this.host.state.player.perkPoints > 0 ? ` (${this.host.state.player.perkPoints})` : ''}`, () => ((this.statusTab = 'perks'), this.render()), { cls: `small ${this.statusTab === 'perks' ? 'active' : ''} ${this.host.state.player.perkPoints > 0 ? 'attn' : ''}`, id: 'pip-st-perks' }),
+      ),
+    );
+    if (this.statusTab === 'perks') return this.perkBoard();
     const s = this.host.state;
     const p = s.player;
-    const hp = maxHp(p.attributes.end, p.level, p.toxin);
+    const d = this.host.derived();
+    const hp = this.host.hpMax();
     const next = xpForLevel(p.level + 1);
     const left = h(
       'div',
       { class: 'pip-col' },
       h('h3', null, p.name),
       h('div', { class: 'kv' }, t('pip.level', { n: p.level })),
-      h('div', { class: 'kv' }, t('pip.xp', { xp: p.xp, next })),
+      h('div', { class: 'kv' }, t('pip.xp', { xp: Math.floor(p.xp), next })),
       h('div', { class: 'kv' }, t('pip.hp', { hp: Math.round(p.hp), max: Math.round(hp.effective) })),
       h('div', { class: 'kv tox' }, t('pip.toxin', { n: Math.round(p.toxin) })),
       h('div', { class: 'kv' }, t('pip.caps', { n: s.caps })),
       h('div', { class: 'kv' }, t('pip.weight', { w: weight(s.inventory).toFixed(1), max: carryCapacity(s) })),
+      h('div', { class: `kv ${p.perkPoints ? 'attn' : ''}` }, t('perksUi.points', { n: p.perkPoints })),
     );
-    const attrs = h('div', { class: 'pip-col' }, ...ATTRIBUTES.map((a: AttributeId) => h('div', { class: 'attr' }, h('b', null, `${t(`attr.${a}`)} ${p.attributes[a]}`), h('small', null, t(`attrDesc.${a}`)))));
+    const attrs = h(
+      'div',
+      { class: 'pip-col' },
+      ...ATTRIBUTES.map((a: AttributeId) => {
+        const bonus = d.attrs[a] - p.attributes[a];
+        const row = h('div', { class: 'attr' }, h('b', null, `${t(`attr.${a}`)} ${p.attributes[a]}`, bonus ? h('span', { class: bonus > 0 ? 'good' : 'bad' }, ` (${bonus > 0 ? '+' : ''}${bonus})`) : null), h('small', null, t(`attrDesc.${a}`)));
+        if (p.perkPoints > 0 && p.attributes[a] < 10) row.appendChild(button(t('perksUi.raise', { attr: t(`attr.${a}`) }), () => this.act(() => this.host.raise(a)), { cls: 'small', id: `pip-raise-${a}` }));
+        return row;
+      }),
+    );
+    const limbs = h(
+      'div',
+      { class: 'pip-col' },
+      h('h4', null, t('perksUi.limbs')),
+      ...(Object.entries(p.limbs) as [keyof typeof p.limbs, number][]).map(([k, v]) => h('div', { class: `kv ${v <= 0 ? 'bad' : ''}` }, h('span', null, t(`perksUi.limb.${k}`)), h('b', null, v <= 0 ? t('perksUi.limbHurt') : `${Math.round(v * 100)}%`))),
+      h('h4', null, t('perksUi.resist')),
+      ...DAMAGE_TYPES.map((ty) => h('div', { class: 'kv' }, h('span', null, tr(`dmgType.${ty}`)), h('b', null, String(Math.round(d.dr[ty]))))),
+      h('h4', null, t('perksUi.buffs')),
+      ...(p.buffs.length ? p.buffs.map((b) => h('div', { class: 'kv good' }, h('span', null, tr(`buffs.${b.id}`)), h('b', null, `${Math.ceil(b.t)} s`))) : [h('div', { class: 'dim' }, t('perksUi.none'))]),
+    );
     const facs = h(
       'div',
       { class: 'pip-col' },
       h('h4', null, t('pip.factions')),
       ...Object.entries(s.factions).map(([f, v]) => h('div', { class: `kv rep-${reputation(v)}` }, `${tr(`factions.${f}`)} – ${t(`pip.rep.${reputation(v)}`)}`)),
     );
-    this.body.appendChild(h('div', { class: 'pip-grid' }, left, attrs, facs));
+    this.body.appendChild(h('div', { class: 'pip-grid' }, left, attrs, limbs, facs));
+  }
+
+  private perkBoard(): void {
+    const s = this.host.state;
+    const p = s.player;
+    this.body.appendChild(h('div', { class: `kv ${p.perkPoints ? 'attn' : 'dim'}` }, t('perksUi.points', { n: p.perkPoints })));
+    const board = h('div', { class: 'perk-board' });
+    for (const a of ATTRIBUTES) {
+      const col = h('div', { class: 'perk-col' }, h('div', { class: 'perk-attr' }, `${t(`attr.${a}`)} ${p.attributes[a]}`));
+      for (const pk of PERKS.filter((x) => x.attr === a).sort((x, y) => x.row - y.row)) {
+        const rank = p.perks[pk.id] ?? 0;
+        const av = perkAvailability(s, pk.id);
+        const cell = button('', () => ((this.perkSel = pk.id), this.render()), { cls: `small perk ${rank ? 'has' : ''} ${av === 'ok' ? 'avail' : ''} ${av === 'attr' ? 'locked' : ''} ${this.perkSel === pk.id ? 'active' : ''}`, id: `perk-${pk.id}` });
+        cell.textContent = '';
+        cell.append(h('span', { class: 'perk-row' }, String(pk.row)), h('span', { class: 'perk-name' }, tr(`perks.${pk.id}.name`)), h('span', { class: 'perk-dots' }, '●'.repeat(rank) + '○'.repeat(pk.ranks.length - rank)));
+        col.appendChild(cell);
+      }
+      board.appendChild(col);
+    }
+    this.body.appendChild(board);
+    const id = this.perkSel;
+    const pk = id ? PERK.get(id) : undefined;
+    if (!pk) return;
+    const rank = p.perks[pk.id] ?? 0;
+    const av = perkAvailability(s, pk.id);
+    const det = h('div', { class: 'perk-detail' }, h('h3', null, `${tr(`perks.${pk.id}.name`)} – ${t('perksUi.rank', { r: rank, max: pk.ranks.length })}`));
+    pk.ranks.forEach((r, i) => det.appendChild(h('p', { class: i < rank ? 'good' : i === rank ? '' : 'dim' }, `${i + 1}. ${tr(`perks.${pk.id}.r${i + 1}`)}${r.level > 1 ? ` (${t('pip.level', { n: r.level })})` : ''}`)));
+    if (av === 'maxed') det.appendChild(h('p', { class: 'good' }, t('perksUi.maxed')));
+    else if (av === 'attr') det.appendChild(h('p', { class: 'bad' }, t('perksUi.reqAttr', { attr: t(`attr.${pk.attr}`), n: pk.row })));
+    else if (av === 'level') det.appendChild(h('p', { class: 'bad' }, t('perksUi.reqLevel', { r: rank + 1, n: pk.ranks[rank]!.level })));
+    det.appendChild(button(t('perksUi.take'), () => this.act(() => this.host.takePerk(pk.id)), { cls: 'small primary', disabled: av !== 'ok', id: 'perk-take' }));
+    this.body.appendChild(det);
+  }
+
+  private data(): void {
+    const s = this.host.state;
+    const logs = Object.keys(s.world.flags)
+      .filter((k) => k.startsWith('log:') && s.world.flags[k])
+      .map((k) => k.slice(4));
+    if (!logs.length) {
+      this.body.appendChild(h('p', { class: 'dim' }, t('pip.noLogs')));
+      return;
+    }
+    const list = h('div', { class: 'inv-list' });
+    for (const l of logs) {
+      const [term, entry] = l.split('.') as [string, string];
+      const row = h('div', { class: `inv-row ${this.logSel === l ? 'sel' : ''}` }, h('span', { class: 'ic' }, '▤'), h('span', { class: 'nm' }, tr(`terminals.${term}.${entry}.title`)), h('span', { class: 'wt dim' }, tr(`terminals.${term}.title`).split(' – ')[0]!));
+      row.addEventListener('click', () => ((this.logSel = l), this.render()));
+      list.appendChild(row);
+    }
+    const det = h('div', { class: 'inv-detail' });
+    if (this.logSel) {
+      const [term, entry] = this.logSel.split('.') as [string, string];
+      det.append(h('h3', null, tr(`terminals.${term}.${entry}.title`)), h('pre', { class: 'term-text' }, tr(`terminals.${term}.${entry}.body`)));
+    }
+    this.body.appendChild(h('div', null, h('div', { class: 'sect' }, t('pip.logs')), h('div', { class: 'inv' }, list, det)));
   }
 
   private inventory(): void {
     const s = this.host.state;
-    const cats = h('div', { class: 'tabs' }, ...CATS.map((c) => button(t(`pip.cat.${c}`), () => ((this.cat = c), this.render()), { cls: `small ${c === this.cat ? 'active' : ''}` })));
-    const items = s.inventory.filter((st) => this.cat === 'all' || ITEM.get(st.id)?.category === this.cat).sort((a, b) => tr(`items.${a.id}.name`).localeCompare(tr(`items.${b.id}.name`), 'sv'));
-    if (this.selected && !s.inventory.some((x) => x.id === this.selected)) this.selected = null;
+    const cats = h('div', { class: 'tabs' }, ...CATS.map((c) => button(t(`pip.cat.${c}`), () => ((this.cat = c), this.render()), { cls: `small ${c === this.cat ? 'active' : ''}`, id: `pip-cat-${c}` })));
+    const items = s.inventory.filter((st) => this.cat === 'all' || ITEM.get(st.id)?.category === this.cat).sort((a, b) => tr(`items.${a.id}.name`).localeCompare(tr(`items.${b.id}.name`), 'sv') || (b.eq ? 1 : 0) - (a.eq ? 1 : 0));
+    if (this.selected && !s.inventory.includes(this.selected)) this.selected = s.inventory.find((x) => x.id === this.selected!.id) ?? null;
     const list = h('div', { class: 'inv-list' });
     for (const st of items) {
       const d = ITEM.get(st.id);
       if (!d) continue;
-      const equipped = s.equipped.weapon === st.id;
       const row = h(
         'div',
-        { class: `inv-row ${this.selected === st.id ? 'sel' : ''} ${equipped ? 'eq' : ''}`, 'data-item': st.id },
+        { class: `inv-row ${this.selected === st ? 'sel' : ''} ${st.eq ? 'eq' : ''}`, 'data-item': st.id },
         h('span', { class: 'ic' }, d.icon ?? '·'),
-        h('span', { class: 'nm' }, `${itemName(st.id)}${st.count > 1 ? ` (${st.count})` : ''}`),
+        h('span', { class: 'nm' }, `${itemName(st.id)}${st.count > 1 ? ` (${st.count})` : ''}${st.mods ? ' ✚' : ''}`),
         h('span', { class: 'wt' }, (d.weight * st.count).toFixed(1)),
       );
       row.addEventListener('click', () => {
-        this.selected = st.id;
+        this.selected = st;
         this.render();
       });
-      row.addEventListener('dblclick', () => this.primary(st.id));
+      row.addEventListener('dblclick', () => this.primary(st));
       list.appendChild(row);
     }
     if (!items.length) list.appendChild(h('p', { class: 'dim' }, '—'));
     const detail = h('div', { class: 'inv-detail' });
-    if (this.selected) {
-      const id = this.selected;
+    const st = this.selected;
+    if (st) {
+      const id = st.id;
       const d = ITEM.get(id)!;
-      detail.appendChild(h('h3', null, itemName(id)));
+      detail.appendChild(h('h3', null, itemName(id), st.eq ? h('span', { class: 'tag' }, ` ${t('perksUi.wearing')}`) : null));
       detail.appendChild(h('p', { class: 'desc' }, tr(`items.${id}.desc`)));
       const stats: [string, string][] = [
         [t('pip.stats.weight'), d.weight.toFixed(1)],
         [t('pip.stats.value'), String(d.value)],
       ];
       if (d.weapon) {
-        const w = WEAPON.get(d.weapon)!;
-        stats.unshift([t('pip.stats.damage'), String(w.damage)], [t('pip.stats.rate'), w.rate.toFixed(1)], [t('pip.stats.range'), `${w.range} m`]);
+        const w = effectiveWeapon(WEAPON.get(d.weapon)!, st.mods);
+        stats.unshift([t('pip.stats.damage'), String(Math.round(w.damage))], [t('pip.stats.rate'), w.rate.toFixed(1)], [t('pip.stats.range'), `${Math.round(w.range)} m`], [t('pip.stats.type'), tr(`dmgType.${w.damageType}`)]);
         if (w.ammo) stats.push([t('pip.stats.mag'), String(w.magazine)], [t('pip.stats.ammo'), itemName(w.ammo)]);
       }
+      if (d.apparel) {
+        const dr: string[] = [];
+        for (const ty of DAMAGE_TYPES) {
+          let v = d.apparel.dr[ty] ?? 0;
+          for (const m of Object.values(st.mods ?? {})) v += MOD.get(m)?.armor?.dr?.[ty] ?? 0;
+          if (v) dr.push(`${tr(`dmgType.${ty}`)} ${v}`);
+        }
+        stats.unshift([t('pip.stats.dr'), dr.join(' · ') || '0']);
+      }
+      if (d.thrown) stats.unshift([t('pip.stats.damage'), String(d.thrown.damage)], [t('pip.stats.radius'), `${d.thrown.radius} m`], [t('pip.stats.type'), tr(`dmgType.${d.thrown.type}`)]);
+      if (st.mods) stats.push([t('pip.stats.mods'), Object.values(st.mods).map((m) => tr(`mods.${m}.name`)).join(', ')]);
       if (d.components) stats.push([t('pip.scrap'), Object.entries(d.components).map(([c, n]) => `${tr(`components.${c}`)} ×${n}`).join(', ')]);
       detail.appendChild(h('div', { class: 'stats' }, ...stats.map(([k, v]) => h('div', { class: 'kv' }, h('span', null, k), h('b', null, v)))));
       const acts = h('div', { class: 'acts' });
-      if (d.weapon) acts.appendChild(button(s.equipped.weapon === id ? t('pip.unequip') : t('pip.equip'), () => this.act(() => this.host.equip(id)), { cls: 'small primary', id: 'pip-equip' }));
+      if (d.weapon) acts.appendChild(button(st.eq === 'weapon' ? t('pip.unequip') : t('pip.equip'), () => this.act(() => this.host.equip(st)), { cls: 'small primary', id: 'pip-equip' }));
+      if (d.apparel) acts.appendChild(button(st.eq ? t('pip.takeOff') : t('pip.wear'), () => this.act(() => this.host.wear(st)), { cls: 'small primary', id: 'pip-wear' }));
       if (d.use) acts.appendChild(button(t('pip.use'), () => this.act(() => this.host.use(id)), { cls: 'small primary', id: 'pip-use' }));
       if (d.category === 'junk') acts.appendChild(button(t('pip.scrap'), () => this.act(() => this.host.scrap(id)), { cls: 'small' }));
-      if (!d.questItem) acts.appendChild(button(t('pip.drop'), () => this.act(() => this.host.drop(id)), { cls: 'small' }));
+      if (!d.questItem && !st.eq) acts.appendChild(button(t('pip.drop'), () => this.act(() => this.host.drop(st)), { cls: 'small' }));
       detail.appendChild(acts);
     }
     const foot = h('div', { class: 'inv-foot' }, t('pip.weight', { w: weight(s.inventory).toFixed(1), max: carryCapacity(s) }), ' · ', t('pip.caps', { n: s.caps }));
@@ -179,10 +287,11 @@ export class Pip {
     this.body.appendChild(foot);
   }
 
-  private primary(id: string): void {
-    const d = ITEM.get(id);
-    if (d?.weapon) this.act(() => this.host.equip(id));
-    else if (d?.use) this.act(() => this.host.use(id));
+  private primary(st: ItemStack): void {
+    const d = ITEM.get(st.id);
+    if (d?.weapon) this.act(() => this.host.equip(st));
+    else if (d?.apparel) this.act(() => this.host.wear(st));
+    else if (d?.use) this.act(() => this.host.use(st.id));
   }
 
   private act(f: () => void): void {

@@ -15,5 +15,6 @@ export const NPCS: NpcDef[] = [
     ],
   },
   { id: 'tomas', faction: 'flottan', model: { body: 'm', skin: 0, hair: 1, hairColor: 1, outfit: 'fisher', height: 1.05 }, dialogue: 'tomas' },
+  { id: 'bosse', faction: 'flottan', model: { body: 'm', skin: 2, hair: 2, hairColor: 0, outfit: 'fisher', height: 1.08 }, dialogue: 'bosse', vendor: 'bosse' },
   { id: 'nell', faction: 'flottan', model: { body: 'f', skin: 2, hair: 0, hairColor: 3, outfit: 'farmer', height: 0.92 }, dialogue: 'nell' },
 ];

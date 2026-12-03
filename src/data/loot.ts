@@ -24,19 +24,19 @@ export const LOOT: LootTable[] = [
   {
     id: 'crate',
     rolls: [2, 4],
-    entries: [...junkCommon, { item: 'circuit_board', w: 1 }, { item: 'glue_tube', w: 1 }, { item: 'cleaning_fluid', w: 2 }, { item: 'gear_set', w: 2 }, { item: 'ammo_pipe', w: 3, min: 4, max: 10 }, { item: 'kelp_bar', w: 2 }, { item: 'dirty_water', w: 2 }],
+    entries: [...junkCommon, { item: 'circuit_board', w: 1 }, { item: 'glue_tube', w: 1 }, { item: 'cleaning_fluid', w: 2 }, { item: 'gear_set', w: 2 }, { item: 'ammo_pipe', w: 3, min: 4, max: 10 }, { item: 'kelp_bar', w: 2 }, { item: 'dirty_water', w: 2 }, { item: 'bobby_pin', w: 3, min: 1, max: 3 }, { item: 'kelp_raw', w: 2, min: 1, max: 3 }, { item: 'raw_fish', w: 1 }, { item: 'armor_scrap_arm', w: 0.6 }, { item: 'armor_scrap_leg', w: 0.6 }],
     caps: [0, 12],
   },
   {
     id: 'locker',
     rolls: [2, 4],
-    entries: [{ item: 'salve', w: 2 }, { item: 'filter_pill', w: 2 }, { item: 'clean_water', w: 3 }, { item: 'canned_fish', w: 3 }, { item: 'ammo_pipe', w: 4, min: 6, max: 14 }, { item: 'ammo_harpoon', w: 2, min: 2, max: 4 }, { item: 'old_phone', w: 1 }, { item: 'duct_tape', w: 2 }],
+    entries: [{ item: 'salve', w: 2 }, { item: 'filter_pill', w: 2 }, { item: 'clean_water', w: 3 }, { item: 'canned_fish', w: 3 }, { item: 'ammo_pipe', w: 4, min: 6, max: 14 }, { item: 'ammo_harpoon', w: 2, min: 2, max: 4 }, { item: 'old_phone', w: 1 }, { item: 'duct_tape', w: 2 }, { item: 'bobby_pin', w: 2, min: 2, max: 4 }, { item: 'grenade_pipe', w: 1 }, { item: 'saltrush', w: 0.7 }, { item: 'deepbreath', w: 1 }, { item: 'armor_scrap_head', w: 0.6 }, { item: 'padded_underlayer', w: 0.4 }],
     caps: [3, 20],
   },
   {
     id: 'wreck_stash',
     rolls: [3, 5],
-    entries: [{ item: 'circuit_board', w: 3 }, { item: 'fiber_cable', w: 1 }, { item: 'car_battery', w: 2 }, { item: 'glue_tube', w: 2 }, { item: 'salve', w: 2 }, { item: 'air_canister', w: 2 }, { item: 'alloy_fragment', w: 0.5 }, { item: 'ammo_harpoon', w: 3, min: 3, max: 6 }],
+    entries: [{ item: 'circuit_board', w: 3 }, { item: 'fiber_cable', w: 1 }, { item: 'car_battery', w: 2 }, { item: 'glue_tube', w: 2 }, { item: 'salve', w: 2 }, { item: 'air_canister', w: 2 }, { item: 'alloy_fragment', w: 0.5 }, { item: 'ammo_harpoon', w: 3, min: 3, max: 6 }, { item: 'diver_hood', w: 0.6 }, { item: 'raw_fish', w: 2, min: 1, max: 2 }],
     caps: [10, 35],
   },
   {
@@ -65,11 +65,18 @@ export const LOOT: LootTable[] = [
     guaranteed: [{ item: 'canned_fish', min: 3, max: 4 }],
     caps: [15, 30],
   },
+  {
+    id: 'mast_safe',
+    rolls: [2, 3],
+    entries: [{ item: 'fiber_cable', w: 2 }, { item: 'c_alloy', w: 1 }, { item: 'grenade_emp', w: 2 }, { item: 'focus_tab', w: 2 }, { item: 'code_breaker', w: 1 }],
+    guaranteed: [{ item: 'armor_rubber_chest', min: 1, max: 1 }],
+    caps: [30, 60],
+  },
   { id: 'mudcrab', rolls: [1, 2], entries: [{ item: 'crab_meat_raw', w: 5 }, { item: 'crab_shell', w: 4 }] },
   {
     id: 'raider',
     rolls: [1, 3],
-    entries: [...junkCommon.slice(0, 8), { item: 'ammo_pipe', w: 6, min: 3, max: 9 }, { item: 'salve', w: 1 }, { item: 'dirty_water', w: 2 }, { item: 'duct_tape', w: 2 }],
+    entries: [...junkCommon.slice(0, 8), { item: 'ammo_pipe', w: 6, min: 3, max: 9 }, { item: 'salve', w: 1 }, { item: 'dirty_water', w: 2 }, { item: 'duct_tape', w: 2 }, { item: 'saltrush', w: 1 }, { item: 'grenade_pipe', w: 1 }, { item: 'raider_leathers', w: 0.5 }, { item: 'armor_scrap_chest', w: 0.4 }, { item: 'armor_scrap_arm', w: 0.6 }, { item: 'armor_scrap_leg', w: 0.6 }],
     caps: [2, 15],
   },
   { id: 'drone', rolls: [1, 2], entries: [{ item: 'drone_scrap', w: 6 }, { item: 'circuit_board', w: 2 }, { item: 'copper_wire', w: 3 }, { item: 'fiber_cable', w: 0.6 }] },
