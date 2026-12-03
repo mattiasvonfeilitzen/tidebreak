@@ -10,7 +10,7 @@ import type { LocationDef } from '../data/types';
 import { buildBuilding, kelp } from './buildings';
 import { groundY, type Building } from './City';
 import { Rng, hashString } from '../core/Rng';
-import { prefabBuilding, sheet, shack, barrel, flag, planter } from './prefabKit';
+import { prefabBuilding, sheet, shack, barrel, flag, planter, entranceDoor } from './prefabKit';
 
 type Prefab = (ctx: ChunkCtx, loc: LocationDef) => void;
 
@@ -98,6 +98,7 @@ const roofCamp: Prefab = (ctx, loc) => {
   ctx.box('wood', x - 2, y, z + 4, 0.15, 3.2, 0.15, { color: '#4a3a2a' }, false);
   ctx.geo('prop').cylinder(x - 2, y + 3.2, z + 4, 0.3, 0.25, 0.4, 6, '#d8d0b8');
   crates(ctx, x + 3, y, z - 3, 5, rng, 4);
+  entranceDoor(ctx, loc, x - 4, y, z + 1, 'hatch');
   ctx.markers.push({ id: `${loc.id}_center`, x, y, z });
 };
 
@@ -168,6 +169,7 @@ const helipadTower: Prefab = (ctx, loc) => {
   for (let i = 0; i < 3; i++) konsortietCrate(ctx, x - 8, y, z + 6 - i * 1.4);
   ctx.light({ x, y: y + 0.5, z, color: '#ff3a2a', intensity: 2, distance: 12, flicker: true });
   crates(ctx, x - 9, y, z - 8, 3, rng, 2);
+  entranceDoor(ctx, loc, x + 9, y, z + 8, 'hut');
 };
 
 /** Storm relay: a lattice tower with coil discs that drinks lightning. */
@@ -249,6 +251,7 @@ const boatWreck: Prefab = (ctx, loc) => {
   B(L * 0.1, W * 0.4, y + 2.6, L * 0.8, 0.2, 0.2, 'wood', '#5b4330', false); // fallen mast
   for (let i = 0; i < 10; i++) kelp(ctx, x + rng.range(-L, L), z + rng.range(-L, L), y - 0.1, rng);
   ctx.markers.push({ id: `${loc.id}_inside`, x, y: y + 0.6, z });
+  entranceDoor(ctx, loc, x, y + 0.5, z, 'hatch');
 };
 
 /** A small floating pontoon with a tarp-covered stash, riding the tide. */
@@ -295,6 +298,7 @@ const subwayEntrance: Prefab = (ctx, loc) => {
   const rng = rngFor(loc);
   for (let i = 0; i < 10; i++) ctx.box('cloth', x + rng.range(-6, 6), yp, z + rng.range(4, 7.5), 0.9, 0.35, 0.5, { color: '#7a6a4a', rotY: rng.range(0, 3) }, false);
   ctx.markers.push({ id: `${loc.id}_door`, x, y: yp, z: z - 4.8 });
+  entranceDoor(ctx, loc, x, yp, z - 4.6);
 };
 
 /** Elevated metro viaduct with a derailed train; stairs from the water at the east end. */
@@ -353,7 +357,8 @@ const pumpStation: Prefab = (ctx, loc) => {
   for (let i = 0; i < 3; i++) ctx.cyl('metal', x - 5 + i * 5, y, z - 3, 0.6, 0.5, 1.6, 8, '#6a6a60');
   ctx.box('prop', x, y, z + 3, 6, 0.2, 3, { color: '#2a3a44' }, false);
   crates(ctx, x + 5, y, z + 4, 3, rng, 1.5);
-  ctx.markers.push({ id: `${loc.id}_door`, x: x - 4, y: g + 0.3, z: z + 7.2 });
+  ctx.box('metal', x + 4, g + 0.3, z + 7.03, 1.8, 2.4, 0.06, { color: '#4a4440' }, false);
+  entranceDoor(ctx, loc, x + 4, g + 0.3, z + 7.4);
 };
 
 /** Container yard on a quay: stacks, a gantry crane, bollards. */
@@ -407,6 +412,7 @@ const containerShip: Prefab = (ctx, loc) => {
   // Breach in the side (entrance into the hull later)
   ctx.box('prop', x + 10, -1.8, z + W / 2 + 0.05, 6, 3.4, 0.04, { color: '#050608' }, false);
   ctx.markers.push({ id: `${loc.id}_breach`, x: x + 10, y: -1.5, z: z + W / 2 + 1 });
+  entranceDoor(ctx, loc, x + 10, -1.6, z + W / 2 + 0.6);
   // Stair of spilled containers up the side from the water
   for (let k = 0; k < 5; k++) {
     const sx = x - 24 + k * 6.2,
@@ -486,7 +492,7 @@ const labDome: Prefab = (ctx, loc) => {
   ctx.light({ x, y: g + R + 2, z, color: '#4af0ff', intensity: 6, distance: 30 });
   ctx.light({ x, y: g + 3, z: z + R + 7, color: '#4af0ff', intensity: 3, distance: 12, flicker: true });
   for (let i = 0; i < 18; i++) kelp(ctx, x + rng.range(-R * 2, R * 2), z + rng.range(-R * 2, R * 2), g, rng);
-  ctx.markers.push({ id: `${loc.id}_door`, x, y: g + 0.3, z: z + R + 7 });
+  entranceDoor(ctx, loc, x, g, z + R + 6.9);
 };
 
 /** Floating research/salvage rig standing on legs in deep water. */
@@ -511,6 +517,8 @@ const seaPlatform: Prefab = (ctx, loc) => {
     for (const s of [-1, 1]) ctx.box('metal', x - 4, deck, z + s * 2, 0.4, 3.4, 0.4, { color: KONSORTIET_WHITE });
     ctx.box('glowCyan', x - 4, deck + 3.4, z, 0.4, 0.3, 4.4, {}, false);
     for (let i = 0; i < 3; i++) konsortietCrate(ctx, x - 9, deck, z - 6 + i * 1.4);
+    ctx.box('metal', x + 6, deck, z - 1.97, 1.4, 2.3, 0.04, { color: '#8a9298' }, false);
+    entranceDoor(ctx, loc, x + 6, deck, z - 1.6);
     ctx.light({ x: x - 4, y: deck + 3, z, color: '#9fe8ff', intensity: 5, distance: 20 });
   } else {
     // Derrick, crane, sheds
@@ -599,6 +607,7 @@ const chapel: Prefab = (ctx, loc) => {
   for (let i = 0; i < 10; i++) ctx.geo('glowWarm').cylinder(x + rng.range(-5, 5), dy, z + rng.range(12.5, 17), 0.05, 0.05, 0.25, 5, '#fff');
   ctx.light({ x, y: dy + 1, z: z + 15, color: '#ff8a4a', intensity: 4, distance: 14, flicker: true });
   for (let i = 0; i < 24; i++) kelp(ctx, x + rng.range(-16, 16), z + rng.range(-20, 24), g, rng);
+  entranceDoor(ctx, loc, x + 3, dy, z + 13.5, 'hatch');
 };
 
 /** Mutant nest in a drowned house: kelp mounds, bones, glowing egg sacs. */
@@ -621,6 +630,7 @@ const mutantNest: Prefab = (ctx, loc) => {
   for (let i = 0; i < 9; i++) ctx.geo('glowCyan').cylinder(x + rng.range(-8, 8), g + 0.2, z + rng.range(-8, 8), 0.35, 0.25, 0.7, 6, '#8f8');
   ctx.light({ x, y: g + 1.5, z, color: '#6aff9a', intensity: 4, distance: 16 });
   for (let i = 0; i < 30; i++) kelp(ctx, x + rng.range(-18, 18), z + rng.range(-18, 18), g, rng);
+  entranceDoor(ctx, loc, x - 6, g, z - 4, 'hatch');
 };
 
 /** Crashed airship in Stormranden: a torn envelope over the ruins, ribs showing. */
@@ -655,7 +665,8 @@ const crashedAirship: Prefab = (ctx, loc) => {
   ctx.box('cloth', x - L / 2 + 2, g + 2, z, 5, 0.3, 9, { color: '#7a2a22' }, false);
   crates(ctx, x + 10, g, z + R + 7, 4, rng, 3);
   fire(ctx, x + 2, g, z + R + 8);
-  ctx.markers.push({ id: `${loc.id}_gondola`, x: x + 6, y: g + 0.2, z: z + R + 3 });
+  ctx.box('metal', x + 6, g + 0.2, z + R + 5.03, 1.2, 2.2, 0.04, { color: '#3a3a34' }, false);
+  entranceDoor(ctx, loc, x + 6, g + 0.2, z + R + 5.4);
 };
 
 /** Arken: the sealed arcology. Stepped, faceted tiers with glowing seams and one shut gate. */

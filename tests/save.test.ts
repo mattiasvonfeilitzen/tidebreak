@@ -61,6 +61,21 @@ describe('migrations', () => {
     expect(f.game.settlements.takbyn).toEqual({ objects: [], nextUid: 1 });
   });
 
+  it('migrates v3 saves to v4 (interiors, weather, boat)', () => {
+    const g = createNewGame({ name: 'V3' }) as unknown as { world: Record<string, unknown>; boat?: unknown };
+    delete g.world.interior;
+    delete g.world.weather;
+    delete g.world.salvaged;
+    delete g.boat;
+    const f = migrate({ format: 'tidebreak-save', version: 3, meta: { slot: 'x' }, game: g });
+    expect(f.version).toBe(4);
+    expect(f.game.world.interior).toBeNull();
+    expect(f.game.world.salvaged).toEqual([]);
+    expect(f.game.world.weather.storm).toBe(0);
+    expect(f.game.boat.upgrades.hull).toBe(0);
+    expect(f.game.boat.cargo).toEqual([]);
+  });
+
   it('rejects garbage and future versions', () => {
     expect(() => migrate(null)).toThrow(SaveError);
     expect(() => migrate({})).toThrow(SaveError);

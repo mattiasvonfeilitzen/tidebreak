@@ -11,7 +11,7 @@ import { Rng } from '../core/Rng';
 
 type Prefab = (ctx: ChunkCtx, loc: LocationDef) => void;
 
-import { STREET_Y, prefabBuilding, sheet, shack, planter, barrel, flag, benchProp } from './prefabKit';
+import { STREET_Y, prefabBuilding, sheet, shack, planter, barrel, flag, benchProp, entranceDoor } from './prefabKit';
 
 // ---------------------------------------------------------------- prefabs
 
@@ -210,6 +210,9 @@ const sunkenStore: Prefab = (ctx, loc) => {
   for (let i = -2; i <= 2; i++) ctx.box('metal', x + i * 4, STREET_Y, z - 3, 0.7, 1.8, 6, { color: '#7a8a8a', jitter: 0.1 });
   ctx.box('wood', x + 8, STREET_Y, z + 5, 4, 1.0, 1.2, { color: '#6a5a4a' });
   ctx.markers.push({ id: 'konsum_inside', x, y: STREET_Y, z });
+  // Storeroom door in the back wall
+  ctx.box('metal', x + 6, y0, z - D / 2 + t + 0.02, 1.6, 2.4, 0.06, { color: '#5a5a54' }, false);
+  entranceDoor(ctx, loc, x + 6, STREET_Y, z - D / 2 + 0.8);
 };
 
 const crane: Prefab = (ctx, loc) => {

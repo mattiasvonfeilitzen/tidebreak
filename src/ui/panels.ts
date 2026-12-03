@@ -235,6 +235,23 @@ export class SleepUi {
   }
 }
 
+// ---------------------------------------------------------------- notes
+/** A found note, letter or wall scribble (environmental storytelling). */
+export class NoteUi {
+  readonly el: HTMLElement;
+  constructor(root: HTMLElement, title: string, body: string, onClose: () => void) {
+    this.el = h(
+      'div',
+      { class: 'screen dim', id: 'note' },
+      h('div', { class: 'panel dialog note' }, h('h2', null, title), h('pre', { class: 'note-text' }, body), h('div', { class: 'dialog-foot' }, button(t('note.close'), onClose, { cls: 'primary', id: 'note-close' }))),
+    );
+    root.appendChild(this.el);
+  }
+  remove(): void {
+    this.el.remove();
+  }
+}
+
 // ---------------------------------------------------------------- death
 export class DeathUi {
   readonly el: HTMLElement;

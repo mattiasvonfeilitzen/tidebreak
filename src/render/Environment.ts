@@ -49,6 +49,8 @@ export class Environment {
   storm = 0;
   /** Underwater view override. */
   underwater = false;
+  /** Inside an interior: no sun, no sky, dark close fog. */
+  indoor = false;
   fogBase = 0.0042;
   readonly sunDir = new THREE.Vector3();
   private fogColor = new THREE.Color();
@@ -112,6 +114,12 @@ export class Environment {
       this.fogColor.set('#0b2b2a').multiplyScalar(0.4 + sunI * 0.2);
       this.fog.density = 0.045;
     }
+    if (this.indoor) {
+      sunI = 0;
+      ambI = 0.32;
+      this.fogColor.set(this.underwater ? '#06201e' : '#0c0f10');
+      this.fog.density = this.underwater ? 0.07 : 0.035;
+    }
     this.fog.color.copy(this.fogColor);
     this.scene.background = this.fogColor;
     u.uFog.value.copy(this.fogColor);
@@ -130,7 +138,7 @@ export class Environment {
     this.sun.position.set(cp.x + this.sunDir.x * 120, cp.y + this.sunDir.y * 120, cp.z + this.sunDir.z * 120);
     this.sun.target.position.set(cp.x, cp.y, cp.z);
     this.sky.follow(camera);
-    this.sky.mesh.visible = !this.underwater;
+    this.sky.mesh.visible = !this.underwater && !this.indoor;
 
     if (water) {
       const wu = water.uniforms;
@@ -141,7 +149,13 @@ export class Environment {
       (wu.uFogColor!.value as THREE.Color).copy(this.fogColor);
       wu.uFogDensity!.value = this.fog.density;
       wu.uTime!.value = realTime;
-      wu.uWaveScale!.value = 1 + st * 1.6;
+      wu.uWaveScale!.value = this.indoor ? 0.15 : 1 + st * 1.6;
+      wu.uLight!.value = this.indoor ? 0.45 : 1;
+      wu.uFoamAmt!.value = this.indoor ? 0.12 : 1;
+      if (this.indoor) {
+        (wu.uSkyZenith!.value as THREE.Color).set('#101416');
+        (wu.uSkyHorizon!.value as THREE.Color).set('#182024');
+      }
     }
   }
 }

@@ -193,6 +193,11 @@ input[type='text'] { font: inherit; background: rgba(0, 0, 0, 0.35); color: var(
 @keyframes pulse { 0%, 100% { opacity: 0.6; } 50% { opacity: 1; } }
 .fade { position: absolute; inset: 0; background: #000; opacity: 0; pointer-events: none; transition: opacity 0.6s; z-index: 30; }
 .fade.on { opacity: 1; }
+.fade-text { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(560px, 88vw); text-align: center; color: #d8d4c8; }
+.fade-text h2 { font-size: 1.6em; letter-spacing: 0.08em; margin: 0 0 0.6em; color: #e8b060; }
+.fade-text p { opacity: 0.8; line-height: 1.5; }
+.note { width: min(560px, 94vw); }
+.note-text { white-space: pre-wrap; font-family: Georgia, 'Times New Roman', serif; font-size: 1.02em; line-height: 1.55; background: #e8e0c8; color: #2a241c; padding: 16px 18px; border-radius: 3px; max-height: 55vh; overflow: auto; }
 /* Touch: the right edge belongs to the thumb buttons – move the tracker left, under Vågen/Paus. */
 body[data-device='touch'] .tracker { right: auto; left: max(16px, env(safe-area-inset-left)); top: calc(max(8px, env(safe-area-inset-top)) + 66px); text-align: left; width: min(240px, 30vw); }
 @media (max-height: 480px) {

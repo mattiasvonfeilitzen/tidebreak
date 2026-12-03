@@ -369,6 +369,36 @@ export interface LocationDef {
   replacesBlock?: boolean;
 }
 
+// ---------------------------------------------------------------- interiors
+export type InteriorTheme = 'metro' | 'pump' | 'hull' | 'fortress' | 'lab' | 'sub' | 'office' | 'crypt' | 'cellar' | 'store' | 'konsortiet' | 'gondola';
+/**
+ * An interior is a separate scene (loaded behind a fade) generated from a
+ * compact spec: a seeded chain of rooms in the theme's style. The door is
+ * placed by the location's prefab. Text: i18n `interiors.<id>.name/enter/
+ * exit/desc` and `interiors.<id>.notes.<a|b|c>.title/body`.
+ */
+export interface InteriorDef {
+  id: string;
+  /** Location whose prefab holds the outside door. */
+  location: string;
+  theme: InteriorTheme;
+  rooms: number;
+  seed: number;
+  /**
+   * Water inside: `level` above the floor at mean tide; `tide` is how much of
+   * the outside tide change reaches inside (1 = all of it, 0 = sealed).
+   */
+  water?: { level: number; tide?: number };
+  /** Rooms with raised floors (upper decks / air pockets above the water). */
+  raised?: number;
+  /** Straight corridors vs. branching (0–1). */
+  straight?: number;
+  containers: { loot: string; locked?: number; kind?: 'crate' | 'locker' | 'chest' | 'safe' }[];
+  spawns?: { enemy: string; count: number }[];
+  /** Number of lore notes placed (a, b, c …). */
+  notes: number;
+}
+
 // ---------------------------------------------------------------- RPG systems
 export interface PerkRank {
   /** Player level required for this rank. */

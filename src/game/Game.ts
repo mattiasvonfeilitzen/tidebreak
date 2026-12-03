@@ -21,7 +21,7 @@ import type { Input } from '../input/Input';
 import type { GameStateData } from '../state/GameState';
 import type { Settings } from '../core/Settings';
 import { DIFFICULTY } from '../core/Settings';
-import { tideLevel, tideRising, tidePhase, gameSecondsPerRealSecond, clockString, dayOf, timeUntilTide, hourOf, HOUR } from './time';
+import { TIDE_MEAN, tideLevel, tideRising, tidePhase, gameSecondsPerRealSecond, clockString, dayOf, timeUntilTide, hourOf, HOUR } from './time';
 import { Hud, type CompassMarker } from '../ui/Hud';
 import { EventBus } from '../core/EventBus';
 import { ChunkManager, type WorldHooks } from '../world/ChunkManager';
@@ -35,7 +35,9 @@ import { addXp, type RulesEvents } from './rules';
 import { DialogueRunner } from './Dialogue';
 import { Settlements, BuildMode, SETTLEMENTS } from './Settlement';
 import { LOCATIONS } from '../data/locations';
-import { ITEM, LOCATION, NPC, ENEMY, item as itemDef, TERMINAL, BUFF, VENDOR, PERK, ZONE } from '../data';
+import { ITEM, LOCATION, NPC, ENEMY, item as itemDef, TERMINAL, BUFF, VENDOR, PERK, ZONE, INTERIOR, INTERIORS } from '../data';
+import type { InteriorDef } from '../data/types';
+import { buildInterior, type InteriorLayout } from '../world/interior';
 import type { DamageType, WeaponDef, LocationDef, ThrownInfo, BenchId, RecipeDef } from '../data/types';
 import { add, count, remove, rollLoot, weight, carryCapacity, scrap } from './inventory';
 import { playerDamage, enemyDamage, maxHp, xpForLevel, focusHitChance, applyArmor, type BodyPart } from './combat';
@@ -51,7 +53,7 @@ import { clamp, damp } from '../core/math';
 import { t, tr, tList } from '../i18n';
 import { toast, h } from '../ui/dom';
 import { Pip, itemName, type PipTab } from '../ui/Pip';
-import { DialogueUi, LootUi, BuildUi, SleepUi, DeathUi } from '../ui/panels';
+import { DialogueUi, LootUi, BuildUi, SleepUi, DeathUi, NoteUi } from '../ui/panels';
 import { sfx } from '../audio/sfx';
 import { audio } from '../audio/AudioEngine';
 import { Ambience } from '../audio/Ambience';
@@ -79,9 +81,9 @@ interface ElevatorData {
   index: number;
 }
 
-type Modal = 'none' | 'pip' | 'dialogue' | 'loot' | 'sleep' | 'death' | 'bench' | 'trade' | 'hack' | 'lock';
+type Modal = 'none' | 'pip' | 'dialogue' | 'loot' | 'sleep' | 'death' | 'bench' | 'trade' | 'hack' | 'lock' | 'note';
 /** Modals that pause the world (everything except the death screen's slow fall). */
-const FROZEN: readonly Modal[] = ['pip', 'loot', 'sleep', 'dialogue', 'death', 'bench', 'trade', 'hack', 'lock'];
+const FROZEN: readonly Modal[] = ['pip', 'loot', 'sleep', 'dialogue', 'death', 'bench', 'trade', 'hack', 'lock', 'note'];
 
 /** Fokus-läge: Focus points per queued shot (before perks). */
 const FOCUS_COST = 22;
@@ -138,6 +140,9 @@ export class Game {
   private lootTarget: { id: string; name: string; items: GameStateData['inventory']; caps: number; onEmpty?: () => void } | null = null;
   private buildUi: BuildUi | null = null;
   private sleepUi: SleepUi | null = null;
+  private noteUi: NoteUi | null = null;
+  private interiorDef: InteriorDef | null = null;
+  private interiorLayout: InteriorLayout | null = null;
   private deathUi: DeathUi | null = null;
   private focused: Interactable | null = null;
   private targetEnemy: { e: Enemy; t: number } | null = null;
@@ -213,8 +218,16 @@ export class Game {
     this.player.yaw = p.yaw;
     this.player.pitch = p.pitch;
     this.chunks.updateFloaters(this.waterLevel, 0);
-    this.chunks.preload(p.pos[0], p.pos[2]);
+    const visit = state.world.interior;
+    const outside = visit ? visit.ret : p.pos;
+    this.chunks.preload(outside[0], outside[2]);
     this.chunks.updateFloaters(this.waterLevel, 0);
+    // A save made inside an interior: rebuild it and keep the saved position.
+    if (visit) {
+      const def = INTERIOR.get(visit.id);
+      if (def) this.showInterior(def, false);
+      else state.world.interior = null;
+    }
     this.weapons.syncFromState();
     this.wirePlayer();
     if (uiRoot) {
@@ -276,7 +289,7 @@ export class Game {
       },
       removeContainer: (id) => this.interactions.remove(id),
       addInteractable: (i, anchor) => {
-        const kind: InteractKind = i.kind === 'workshop' || i.kind === 'bed' || i.kind === 'terminal' || i.kind === 'bench' || i.kind === 'detox' || i.kind === 'elevator' ? i.kind : 'placed';
+        const kind: InteractKind = i.kind === 'workshop' || i.kind === 'bed' || i.kind === 'terminal' || i.kind === 'bench' || i.kind === 'detox' || i.kind === 'elevator' || i.kind === 'door' || i.kind === 'note' ? i.kind : 'placed';
         this.interactions.add({ id: i.id, kind, pos: new THREE.Vector3(i.x, i.y, i.z), anchor, data: i.data });
       },
       removeInteractable: (id) => this.interactions.remove(id),
@@ -736,8 +749,8 @@ export class Game {
       s.world.time += wdt * gameSecondsPerRealSecond(this.settings.dayLengthMin);
       s.stats.playtime += dt;
     }
-    this.waterLevel = tideLevel(s.world.time);
-    this.chunks.updateFloaters(this.waterLevel, this.realTime);
+    this.waterLevel = this.computeWater();
+    this.chunks.updateFloaters(tideLevel(s.world.time), this.realTime);
     if (this.attract) return;
 
     this.handleModalInput();
@@ -747,8 +760,8 @@ export class Game {
     const b = this.player.body;
     // Ride floaters.
     for (const f of this.chunks.floaters.values()) if (f.owns(b.ground)) b.y += f.lastDy;
-    const surf = this.waterLevel + waveHeight(b.x, b.z, this.realTime, 1 + this.env.storm * 1.6);
-    this.player.seaFloor = groundY(b.x, b.z);
+    const surf = this.interiorDef ? this.waterLevel : this.waterLevel + waveHeight(b.x, b.z, this.realTime, 1 + this.env.storm * 1.6);
+    this.player.seaFloor = this.interiorDef ? -0.3 : groundY(b.x, b.z);
     const dead = s.player.hp <= 0;
     this.player.frozen = this.modal !== 'none' || dead || !!this.focus;
     // Encumbrance and crippled legs
@@ -778,12 +791,12 @@ export class Game {
         }
       }
       this.spawnTimer -= dt;
-      if (this.spawnTimer <= 0) {
+      if (this.spawnTimer <= 0 && !this.interiorDef) {
         this.spawnTimer = 0.5;
         this.updateSpawns();
       }
       this.questTimer -= dt;
-      if (this.questTimer <= 0) {
+      if (this.questTimer <= 0 && !this.interiorDef) {
         this.questTimer = 0.4;
         this.quests.onPosition(b.x, b.z, b.y, (id) => this.resolvePos(id));
         this.checkDiscovery();
@@ -1033,7 +1046,7 @@ export class Game {
     const b = this.player.body;
     for (const loc of LOCATIONS) {
       if (s.world.discovered.includes(loc.id)) continue;
-      if (Math.hypot(loc.pos[0] - b.x, loc.pos[2] - b.z) < loc.radius * 0.7 && Math.abs(loc.pos[1] - b.y) < 25) {
+      if (Math.hypot(loc.pos[0] - b.x, loc.pos[2] - b.z) < loc.radius * 0.7 && Math.abs(locY(loc) - b.y) < 25) {
         s.world.discovered.push(loc.id);
         this.notify(t('notify.discovered', { loc: tr(`locations.${loc.id}.name`) }), 'quest');
         addXp(s, 10, this.quests.rulesEvents);
@@ -1123,6 +1136,14 @@ export class Game {
         return { text: t('interact.detox') };
       case 'elevator':
         return { text: t('interact.elevator') };
+      case 'door': {
+        const d = i.data as { interior: string; exit?: boolean };
+        return { text: tr(`interiors.${d.interior}.${d.exit ? 'exit' : 'enter'}`) };
+      }
+      case 'note': {
+        const d = i.data as { interior: string; note: string };
+        return { text: t('interact.read', { name: tr(`interiors.${d.interior}.notes.${d.note}.title`) }) };
+      }
       case 'corpse': {
         const e = i.data as Enemy;
         const name = tr(`enemies.${e.def.id}.name`);
@@ -1175,6 +1196,14 @@ export class Game {
         return this.detox();
       case 'elevator':
         return this.openElevator(i.data as ElevatorData);
+      case 'door': {
+        const d = i.data as { interior: string; exit?: boolean };
+        if (d.exit) void this.leaveInterior();
+        else void this.enterInterior(d.interior);
+        return;
+      }
+      case 'note':
+        return this.openNote(i.data as { interior: string; note: string });
     }
   }
 
@@ -1487,6 +1516,129 @@ export class Game {
     });
   }
 
+  // ================================================================ interiors
+  /** Water level now: the tide outdoors, the interior's own (tide-linked) level inside. */
+  private computeWater(): number {
+    const tide = tideLevel(this.state.world.time);
+    const d = this.interiorDef;
+    if (!d || !this.interiorLayout) return tide;
+    if (!d.water) return -60;
+    return this.interiorLayout.origin[1] + d.water.level + (tide - TIDE_MEAN) * (d.water.tide ?? 0);
+  }
+
+  get indoors(): InteriorDef | null {
+    return this.interiorDef;
+  }
+
+  private showLoading(title: string, text: string): void {
+    if (!this.fadeEl) return;
+    this.fadeEl.replaceChildren(h('div', { class: 'fade-text' }, h('h2', null, title), h('p', null, text)));
+    this.fadeEl.classList.add('on');
+  }
+
+  private hideLoading(): void {
+    if (!this.fadeEl) return;
+    this.fadeEl.classList.remove('on');
+    const el = this.fadeEl;
+    setTimeout(() => {
+      if (!el.classList.contains('on')) el.replaceChildren();
+    }, 700);
+  }
+
+  private async enterInterior(id: string): Promise<void> {
+    const def = INTERIOR.get(id);
+    if (!def || this.interiorDef) return;
+    const s = this.state;
+    const b = this.player.body;
+    this.modal = 'sleep';
+    this.input.exitPointerLock();
+    this.showLoading(tr(`interiors.${id}.name`), tr(`interiors.${id}.desc`));
+    sfx.ui('unlock');
+    await wait(650);
+    s.world.interior = { id, ret: [b.x, b.y + 0.1, b.z], retYaw: this.player.yaw + Math.PI };
+    this.showInterior(def, true);
+    if (!s.world.flags[`visited:${id}`]) {
+      s.world.flags[`visited:${id}`] = true;
+      addXp(s, 20, this.quests.rulesEvents);
+      this.notify(t('notify.discovered', { loc: tr(`interiors.${id}.name`) }), 'quest');
+    }
+    await wait(900);
+    this.modal = 'none';
+    this.hideLoading();
+  }
+
+  /** Build and enter an interior. `placeAtDoor` = false keeps the (loaded) player position. */
+  private showInterior(def: InteriorDef, placeAtDoor: boolean): void {
+    const lay = buildInterior(def, INTERIORS.indexOf(def));
+    for (const e of [...this.enemies.list]) this.removeEnemy(e);
+    this.spawned.clear();
+    this.interiorDef = def;
+    this.interiorLayout = lay;
+    this.chunks.enterInterior(lay.ctx);
+    this.env.indoor = true;
+    this.waterLevel = this.computeWater();
+    if (placeAtDoor) {
+      this.player.setPosition(lay.spawn.x, lay.spawn.y, lay.spawn.z);
+      this.player.yaw = lay.spawn.yaw;
+      this.player.pitch = 0;
+    }
+    // Enemies: zone-banded levels, far rooms first.
+    const s = this.state;
+    const zone = ZONE.get(LOCATION.get(def.location)?.zone ?? '');
+    const band = zone?.levelRange ?? [1, 99];
+    const level = Math.min(band[1], Math.max(band[0], s.player.level));
+    let spot = 0;
+    (def.spawns ?? []).forEach((sp, gi) => {
+      const ed = ENEMY.get(sp.enemy)!;
+      for (let n = 0; n < sp.count; n++) {
+        const id = `int:${def.id}:${gi}:${n}`;
+        if (s.world.killed.includes(id) || !lay.spots.length) continue;
+        const p = lay.spots[spot++ % lay.spots.length]!;
+        const y = ed.flies ? Math.max(p.y, this.waterLevel) + 1.8 : p.y + 0.05;
+        this.enemies.spawn(sp.enemy, id, `int:${def.id}`, new THREE.Vector3(p.x + (n % 2) * 0.8, y, p.z), level);
+      }
+    });
+  }
+
+  private async leaveInterior(): Promise<void> {
+    const s = this.state;
+    const visit = s.world.interior;
+    if (!this.interiorDef || !visit) return;
+    this.modal = 'sleep';
+    this.input.exitPointerLock();
+    this.showLoading(tr(`locations.${this.interiorDef.location}.name`), '');
+    sfx.ui('unlock');
+    await wait(600);
+    for (const e of [...this.enemies.list]) this.removeEnemy(e);
+    this.chunks.exitInterior();
+    this.env.indoor = false;
+    this.interiorDef = null;
+    this.interiorLayout = null;
+    s.world.interior = null;
+    this.player.setPosition(visit.ret[0], visit.ret[1], visit.ret[2]);
+    this.player.yaw = visit.retYaw;
+    this.waterLevel = this.computeWater();
+    this.chunks.preload(visit.ret[0], visit.ret[2]);
+    this.chunks.updateFloaters(this.waterLevel, this.realTime);
+    await wait(300);
+    this.modal = 'none';
+    this.hideLoading();
+  }
+
+  private openNote(n: { interior: string; note: string }): void {
+    if (!this.uiRoot) return;
+    const s = this.state;
+    const key = `log:@${n.interior}.${n.note}`;
+    if (!s.world.flags[key]) {
+      s.world.flags[key] = true;
+      addXp(s, 5, this.quests.rulesEvents);
+    }
+    this.modal = 'note';
+    this.input.exitPointerLock();
+    sfx.ui('click');
+    this.noteUi = new NoteUi(this.uiRoot, tr(`interiors.${n.interior}.notes.${n.note}.title`), tr(`interiors.${n.interior}.notes.${n.note}.body`), () => this.closeModal());
+  }
+
   private openElevator(e: ElevatorData): void {
     if (!this.uiRoot) return;
     const label = (st: ElevatorData['stops'][number]) => t(`elevator.${st.kind}`, { h: Math.round(st.y - this.waterLevel) });
@@ -1527,8 +1679,8 @@ export class Game {
     p.hp = Math.min(this.maxHp().effective, p.hp + this.maxHp().effective * Math.min(1, hours * 0.15));
     p.oxygen = 1;
     for (const k of Object.keys(p.limbs) as (keyof typeof p.limbs)[]) p.limbs[k] = 1;
-    this.waterLevel = tideLevel(s.world.time);
-    this.chunks.updateFloaters(this.waterLevel, this.realTime);
+    this.waterLevel = this.computeWater();
+    this.chunks.updateFloaters(tideLevel(s.world.time), this.realTime);
     await wait(350);
     this.modal = 'none';
     this.fadeEl?.classList.remove('on');
@@ -1672,7 +1824,10 @@ export class Game {
         }
       },
       close: () => this.closeModal(),
-      player: () => ({ x: this.player.body.x, z: this.player.body.z, yaw: this.player.yaw }),
+      player: () => {
+        const v = this.state.world.interior;
+        return v ? { x: v.ret[0], z: v.ret[2], yaw: v.retYaw } : { x: this.player.body.x, z: this.player.body.z, yaw: this.player.yaw };
+      },
       questTarget: () => this.questTarget(),
     });
     if (tab) this.pip.setTab(tab);
@@ -1769,6 +1924,8 @@ export class Game {
     this.lootTarget = null;
     this.sleepUi?.remove();
     this.sleepUi = null;
+    this.noteUi?.remove();
+    this.noteUi = null;
     this.benchUi?.remove();
     this.benchUi = null;
     this.tradeUi?.remove();
@@ -1917,7 +2074,7 @@ export class Game {
         clock: clockString(time),
         day: t('time.day', { n: dayOf(time) }),
         tideText: t(`hud.tide${cap(tidePhase(time))}` as 'hud.tideLow'),
-        tideLevel: this.waterLevel,
+        tideLevel: tideLevel(time),
         tideRising: tideRising(time),
         questTitle: tracked ? tr(`quests.${tracked}.title`) : '',
         objectives,

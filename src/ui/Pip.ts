@@ -207,15 +207,15 @@ export class Pip {
     }
     const list = h('div', { class: 'inv-list' });
     for (const l of logs) {
-      const [term, entry] = l.split('.') as [string, string];
-      const row = h('div', { class: `inv-row ${this.logSel === l ? 'sel' : ''}` }, h('span', { class: 'ic' }, '▤'), h('span', { class: 'nm' }, tr(`terminals.${term}.${entry}.title`)), h('span', { class: 'wt dim' }, tr(`terminals.${term}.title`).split(' – ')[0]!));
+      const { title, source } = logText(l);
+      const row = h('div', { class: `inv-row ${this.logSel === l ? 'sel' : ''}` }, h('span', { class: 'ic' }, l.startsWith('@') ? '✎' : '▤'), h('span', { class: 'nm' }, title), h('span', { class: 'wt dim' }, source));
       row.addEventListener('click', () => ((this.logSel = l), this.render()));
       list.appendChild(row);
     }
     const det = h('div', { class: 'inv-detail' });
     if (this.logSel) {
-      const [term, entry] = this.logSel.split('.') as [string, string];
-      det.append(h('h3', null, tr(`terminals.${term}.${entry}.title`)), h('pre', { class: 'term-text' }, tr(`terminals.${term}.${entry}.body`)));
+      const { title, body } = logText(this.logSel);
+      det.append(h('h3', null, title), h('pre', { class: this.logSel.startsWith('@') ? 'note-text' : 'term-text' }, body));
     }
     this.body.appendChild(h('div', null, h('div', { class: 'sect' }, t('pip.logs')), h('div', { class: 'inv' }, list, det)));
   }
@@ -489,4 +489,14 @@ function drawTideCurve(c: HTMLCanvasElement, time: number): void {
   ctx.fillStyle = '#f0a35a';
   ctx.font = '11px monospace';
   ctx.fillText(t('pip.now'), nx + 4, 12);
+}
+
+/** Text of a saved log: `term.entry` (terminal logs) or `@interior.note` (found notes). */
+function logText(key: string): { title: string; body: string; source: string } {
+  const [src, entry] = key.split('.') as [string, string];
+  if (src.startsWith('@')) {
+    const id = src.slice(1);
+    return { title: tr(`interiors.${id}.notes.${entry}.title`), body: tr(`interiors.${id}.notes.${entry}.body`), source: tr(`interiors.${id}.name`) };
+  }
+  return { title: tr(`terminals.${src}.${entry}.title`), body: tr(`terminals.${src}.${entry}.body`), source: tr(`terminals.${src}.title`).split(' – ')[0]! };
 }

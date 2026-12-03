@@ -2,6 +2,8 @@
 import type { ChunkCtx } from './ChunkCtx';
 import type { Building } from './City';
 import { Rng } from '../core/Rng';
+import type { LocationDef } from '../data/types';
+import { INTERIOR_AT } from '../data';
 
 export const STREET_Y = -1.0;
 
@@ -78,3 +80,25 @@ export function benchProp(ctx: ChunkCtx, x: number, y: number, z: number, kind: 
   ctx.box('wood', x, y + 0.95, z - 0.47, 2.2, 1.0, 0.06, { color: '#5b4330' }, false); // pegboard
 }
 
+
+/**
+ * The outside door of a location's interior (if it has one). 'door' = a door
+ * the prefab already drew (only the interactable), 'hatch' = a floor hatch,
+ * 'hut' = a small stairwell hut on a roof.
+ */
+export function entranceDoor(ctx: ChunkCtx, loc: LocationDef, x: number, y: number, z: number, style: 'door' | 'hatch' | 'hut' = 'door'): void {
+  const def = INTERIOR_AT.get(loc.id);
+  if (!def) return;
+  let iy = y + 1.2;
+  if (style === 'hatch') {
+    ctx.box('metal', x, y, z, 1.4, 0.12, 1.4, { color: '#4a4e50' }, false);
+    ctx.box('metal', x, y + 0.12, z + 0.4, 0.5, 0.06, 0.08, { color: '#8a8a80' }, false);
+    iy = y + 0.4;
+  } else if (style === 'hut') {
+    ctx.box('concrete', x, y, z, 3, 2.8, 3, { color: '#6e6f68' });
+    ctx.box('prop', x, y, z + 1.51, 1.4, 2.2, 0.02, { color: '#0a0c0e' }, false);
+    ctx.box('glowWarm', x, y + 2.35, z + 1.52, 0.3, 0.12, 0.02, {}, false);
+    z += 1.7;
+  }
+  ctx.interactables.push({ id: `door:${def.id}`, kind: 'door', x, y: iy, z, data: { interior: def.id } });
+}

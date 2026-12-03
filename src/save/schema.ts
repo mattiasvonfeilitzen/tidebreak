@@ -7,9 +7,9 @@
  *  3. add a test in tests/save.test.ts.
  * Old saves are migrated step by step on load.
  */
-import { createNewGame, type GameStateData } from '../state/GameState';
+import { createNewGame, newBoat, newWeather, type GameStateData } from '../state/GameState';
 
-export const SAVE_VERSION = 3;
+export const SAVE_VERSION = 4;
 
 export interface SaveMeta {
   slot: string;
@@ -90,6 +90,16 @@ export const migrations: Migration[] = [
     }
     return { ...o, version: 3, game: g };
   },
+  // v3 → v4 (phase 3 world): interiors, weather, the boat and salvaged wrecks.
+  (old) => {
+    const o = old as AnySave & { game: GameStateData };
+    const g = o.game;
+    g.world.interior ??= null;
+    g.world.weather ??= newWeather(g.world.time);
+    g.world.salvaged ??= [];
+    g.boat ??= newBoat();
+    return { ...o, version: 4, game: g };
+  },
 ];
 
 function legacyGame(name: string, pos: [number, number, number], hp: number, time: number): GameStateData {
@@ -103,6 +113,10 @@ function legacyGame(name: string, pos: [number, number, number], hp: number, tim
   delete (g.world as Partial<GameStateData['world']>).unlocked;
   delete (g.world as Partial<GameStateData['world']>).vendors;
   delete (g.player as Partial<GameStateData['player']>).buffs;
+  delete (g.world as Partial<GameStateData['world']>).interior;
+  delete (g.world as Partial<GameStateData['world']>).weather;
+  delete (g.world as Partial<GameStateData['world']>).salvaged;
+  delete (g as Partial<GameStateData>).boat;
   return g;
 }
 

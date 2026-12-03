@@ -108,3 +108,55 @@ describe('world content', () => {
     expect(elevators).toBeGreaterThan(5);
   });
 });
+
+describe('interiors', () => {
+  it('has at least 12 interiors with texts, each reachable from a location door', async () => {
+    const { INTERIORS, LOCATION } = await import('../src/data');
+    const { ChunkCtx: Ctx } = await import('../src/world/ChunkCtx');
+    expect(INTERIORS.length).toBeGreaterThanOrEqual(12);
+    for (const d of INTERIORS) {
+      for (const k of ['name', 'enter', 'exit', 'desc']) expect(tr(`interiors.${d.id}.${k}`), `${d.id}.${k}`).not.toBe(`interiors.${d.id}.${k}`);
+      for (let n = 0; n < d.notes; n++) {
+        const l = String.fromCharCode(97 + n);
+        expect(tr(`interiors.${d.id}.notes.${l}.body`), `${d.id} note ${l}`).not.toBe(`interiors.${d.id}.notes.${l}.body`);
+      }
+      // The location's prefab places the door interactable.
+      const loc = LOCATION.get(d.location)!;
+      const ctx = new Ctx();
+      ALL_PREFABS[loc.prefab!]!(ctx, loc);
+      expect(ctx.interactables.some((i) => i.kind === 'door' && i.id === `door:${d.id}`), `${d.id} door`).toBe(true);
+    }
+  });
+
+  it('generates connected interiors with exit, containers, notes and spawn spots', async () => {
+    const { INTERIORS } = await import('../src/data');
+    const { buildInterior, raisedHeight } = await import('../src/world/interior');
+    INTERIORS.forEach((d, idx) => {
+      const lay = buildInterior(d, idx);
+      expect(lay.rooms.length, d.id).toBe(d.rooms);
+      expect(lay.ctx.interactables.filter((i) => i.kind === 'door').length, d.id).toBe(1);
+      expect(lay.ctx.interactables.filter((i) => i.kind === 'note').length, d.id).toBe(d.notes);
+      expect(lay.ctx.containers.length, d.id).toBe(d.containers.length);
+      expect(lay.spots.length, d.id).toBe(d.rooms - 1);
+      // Raised rooms (air pockets) sit above the interior water at mean tide.
+      const raised = lay.rooms.filter((r) => r.y > 0);
+      expect(raised.length, d.id).toBe(d.raised ?? 0);
+      if (d.water && raised.length) expect(raisedHeight(d)).toBeGreaterThan(d.water.level);
+      // The spawn point is inside room 0 and not inside any collider.
+      const sp = lay.spawn;
+      const blocked = lay.ctx.colliders.some((c) => sp.x > c.box.minX && sp.x < c.box.maxX && sp.z > c.box.minZ && sp.z < c.box.maxZ && sp.y + 1 > c.box.minY && sp.y + 0.1 < c.box.maxY);
+      expect(blocked, `${d.id} spawn blocked`).toBe(false);
+      // Interiors don't overlap each other.
+      expect(lay.origin[0]).toBeGreaterThan(20000);
+    });
+  });
+
+  it('subway water follows the tide: dry at low tide, flooded at high tide', async () => {
+    const { INTERIOR } = await import('../src/data');
+    const { TIDE_MEAN, TIDE_AMP } = await import('../src/game/time');
+    const d = INTERIOR.get('sankan_metro')!;
+    const lvl = (tide: number) => d.water!.level + (tide - TIDE_MEAN) * (d.water!.tide ?? 0);
+    expect(lvl(TIDE_MEAN - TIDE_AMP)).toBeLessThan(0);
+    expect(lvl(TIDE_MEAN + TIDE_AMP)).toBeGreaterThan(3.4);
+  });
+});

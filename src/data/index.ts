@@ -19,6 +19,7 @@ import { RECIPES } from './recipes';
 import { VENDORS } from './vendors';
 import { TERMINALS } from './terminals';
 import { ZONES } from './zones';
+import { INTERIORS } from './interiors';
 import type { PerkDef, BuffDef, ModDef, RecipeDef, VendorDef, TerminalDef } from './types';
 import { COMPONENTS } from './types';
 
@@ -48,6 +49,10 @@ export const RECIPE = index(RECIPES, 'recipe');
 export const VENDOR = index(VENDORS, 'vendor');
 export const TERMINAL = index(TERMINALS, 'terminal');
 export const ZONE = index(ZONES, 'zone');
+export const INTERIOR = index(INTERIORS, 'interior');
+export { INTERIORS };
+/** Interior entered from a location (one per location). */
+export const INTERIOR_AT = new Map(INTERIORS.map((i) => [i.location, i]));
 
 export function perk(id: string): PerkDef {
   const d = PERK.get(id);
@@ -139,6 +144,12 @@ export function validateContent(): string[] {
     for (const s of loc.spawns ?? []) if (!ENEMY.has(s.enemy)) errs.push(`location ${loc.id}: missing enemy ${s.enemy}`);
     for (const c of loc.containers ?? []) if (!LOOT_TABLE.has(c.loot)) errs.push(`location ${loc.id}: missing loot ${c.loot}`);
   }
+  for (const i of INTERIORS) {
+    if (!LOCATION.has(i.location)) errs.push(`interior ${i.id}: unknown location ${i.location}`);
+    for (const c of i.containers) if (!LOOT_TABLE.has(c.loot)) errs.push(`interior ${i.id}: missing loot ${c.loot}`);
+    for (const s of i.spawns ?? []) if (!ENEMY.has(s.enemy)) errs.push(`interior ${i.id}: missing enemy ${s.enemy}`);
+  }
+  if (INTERIOR_AT.size !== INTERIORS.length) errs.push('two interiors share a location');
   for (const n of NPCS) if (!DIALOGUE.has(n.dialogue)) errs.push(`npc ${n.id}: missing dialogue ${n.dialogue}`);
   for (const d of DIALOGUES) {
     const ids = new Set(d.nodes.map((n) => n.id));

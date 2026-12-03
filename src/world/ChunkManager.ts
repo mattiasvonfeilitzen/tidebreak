@@ -117,7 +117,10 @@ export class Floater {
 
 export class ChunkManager {
   readonly root = new THREE.Group();
+  /** Everything of the outside world (hidden while the player is in an interior). */
+  readonly outside = new THREE.Group();
   private chunks = new Map<string, Chunk>();
+  private interior: Chunk | null = null;
   readonly floaters = new Map<string, Floater>();
   private queue: { cx: number; cz: number; level: 'full' | 'lod' }[] = [];
   private activeLights: THREE.PointLight[] = [];
@@ -132,7 +135,8 @@ export class ChunkManager {
     private castShadows: boolean,
   ) {
     this.root.name = 'world';
-    this.root.add(this.buildSkyline());
+    this.root.add(this.outside);
+    this.outside.add(this.buildSkyline());
   }
 
   setRadii(full: number, drawDistance: number): void {
@@ -145,8 +149,36 @@ export class ChunkManager {
     this.update(x, z, Infinity);
   }
 
+  get indoors(): boolean {
+    return this.interior !== null;
+  }
+
+  /** Show an interior scene (built by world/interior.ts) and hide the outside. */
+  enterInterior(ctx: ChunkCtx): void {
+    this.exitInterior();
+    for (const c of ctx.containers) containerMesh(ctx, c);
+    const chunk: Chunk = { cx: 0, cz: 0, level: 'full', group: new THREE.Group(), colliders: [], containers: [], interactables: [], npcs: [], lights: [], lightSpecs: [] };
+    chunk.group.name = 'interior';
+    this.realize(ctx, chunk);
+    this.root.add(chunk.group);
+    this.interior = chunk;
+    this.outside.visible = false;
+  }
+
+  exitInterior(): void {
+    if (!this.interior) return;
+    this.root.remove(this.interior.group);
+    this.disposeChunk(this.interior);
+    this.interior = null;
+    this.outside.visible = true;
+  }
+
   /** Call every frame with the camera position. */
   update(x: number, z: number, budget = 2): void {
+    if (this.interior) {
+      this.updateLights(x, z);
+      return;
+    }
     const ccx = Math.floor(x / CHUNK),
       ccz = Math.floor(z / CHUNK);
     const want = new Map<string, 'full' | 'lod'>();
@@ -283,31 +315,7 @@ export class ChunkManager {
     group.name = `chunk ${key} ${level}`;
     const chunk: Chunk = { cx, cz, level, group, colliders: [], containers: [], interactables: [], npcs: [], lights: [], lightSpecs: [] };
     if (level === 'full') {
-      for (const [k, gb] of ctx.b) {
-        if (gb.empty) continue;
-        const mesh = new THREE.Mesh(gb.build(), materialFor(k));
-        mesh.castShadow = this.castShadows && !k.startsWith('glow') && k !== 'ground';
-        mesh.receiveShadow = this.castShadows && !k.startsWith('glow');
-        mesh.matrixAutoUpdate = false;
-        mesh.updateMatrix();
-        group.add(mesh);
-      }
-      for (const c of ctx.colliders) chunk.colliders.push(this.world.add(c.box, { material: c.material }));
-      for (const c of ctx.containers) {
-        this.hooks.addContainer(c, null);
-        chunk.containers.push(c.id);
-      }
-      for (const it of ctx.interactables) {
-        this.hooks.addInteractable(it, null);
-        chunk.interactables.push(it.id);
-      }
-      for (const n of ctx.npcs) {
-        this.hooks.addNpc(n, null);
-        chunk.npcs.push(n.id);
-      }
-      for (const m of ctx.markers) this.hooks.marker(m, null);
-      chunk.lightSpecs = ctx.lights;
-      for (const f of ctx.floaters) this.ensureFloater(f);
+      this.realize(ctx, chunk);
     } else {
       // LOD: merge facades into one mesh, roofs + concrete into another, plus coarse ground.
       const facade = new GeoBuilder();
@@ -324,8 +332,38 @@ export class ChunkManager {
       for (const f of ctx.floaters) this.ensureFloater(f);
       for (const m of ctx.markers) this.hooks.marker(m, null);
     }
-    this.root.add(group);
+    this.outside.add(group);
     this.chunks.set(key, chunk);
+  }
+
+  /** Turn a generated context into meshes, colliders, containers, interactables and NPCs. */
+  private realize(ctx: ChunkCtx, chunk: Chunk): void {
+    const group = chunk.group;
+    for (const [k, gb] of ctx.b) {
+      if (gb.empty) continue;
+      const mesh = new THREE.Mesh(gb.build(), materialFor(k));
+      mesh.castShadow = this.castShadows && !k.startsWith('glow') && k !== 'ground';
+      mesh.receiveShadow = this.castShadows && !k.startsWith('glow');
+      mesh.matrixAutoUpdate = false;
+      mesh.updateMatrix();
+      group.add(mesh);
+    }
+    for (const c of ctx.colliders) chunk.colliders.push(this.world.add(c.box, { material: c.material }));
+    for (const c of ctx.containers) {
+      this.hooks.addContainer(c, null);
+      chunk.containers.push(c.id);
+    }
+    for (const it of ctx.interactables) {
+      this.hooks.addInteractable(it, null);
+      chunk.interactables.push(it.id);
+    }
+    for (const n of ctx.npcs) {
+      this.hooks.addNpc(n, null);
+      chunk.npcs.push(n.id);
+    }
+    for (const m of ctx.markers) this.hooks.marker(m, null);
+    chunk.lightSpecs = ctx.lights;
+    for (const f of ctx.floaters) this.ensureFloater(f);
   }
 
   private ensureFloater(spec: FloaterSpec): void {
@@ -385,19 +423,23 @@ export class ChunkManager {
       f.colliders.push({ local, c: this.world.add(world, { material: c.material }) });
     }
     this.floaters.set(spec.id, f);
-    this.root.add(f.group);
+    this.outside.add(f.group);
   }
 
   private unload(key: string): void {
     const ch = this.chunks.get(key);
     if (!ch) return;
-    this.root.remove(ch.group);
+    this.outside.remove(ch.group);
+    this.disposeChunk(ch);
+    this.chunks.delete(key);
+  }
+
+  private disposeChunk(ch: Chunk): void {
     ch.group.traverse((o) => (o as THREE.Mesh).geometry?.dispose());
     for (const c of ch.colliders) this.world.remove(c);
     for (const id of ch.containers) this.hooks.removeContainer(id);
     for (const id of ch.interactables) this.hooks.removeInteractable(id);
     for (const id of ch.npcs) this.hooks.removeNpc(id);
-    this.chunks.delete(key);
   }
 
   updateFloaters(level: number, t: number): void {
@@ -407,9 +449,10 @@ export class ChunkManager {
   /** Only the nearest few point lights are real lights (mobile budget). */
   private updateLights(x: number, z: number): void {
     const specs: LightSpec[] = [];
-    for (const ch of this.chunks.values()) specs.push(...ch.lightSpecs);
+    if (this.interior) specs.push(...this.interior.lightSpecs);
+    else for (const ch of this.chunks.values()) specs.push(...ch.lightSpecs);
     specs.sort((a, b) => Math.hypot(a.x - x, a.z - z) - Math.hypot(b.x - x, b.z - z));
-    const max = 4;
+    const max = this.interior ? 6 : 4;
     while (this.activeLights.length < max) {
       const l = new THREE.PointLight('#fff', 0, 10, 2);
       l.castShadow = false;
@@ -437,7 +480,7 @@ export class ChunkManager {
       if (!s) continue;
       const fl = s.flicker ? 0.8 + Math.sin(t * 13 + s.x) * 0.1 + Math.sin(t * 31 + s.z) * 0.1 : 1;
       // Physically based point lights need a much larger raw intensity than the spec values.
-      l.intensity = s.intensity * 5 * fl * (0.3 + night * 0.9);
+      l.intensity = s.intensity * 5 * fl * (this.interior ? 1.1 : 0.3 + night * 0.9);
     }
   }
 
@@ -462,6 +505,7 @@ export class ChunkManager {
   }
 
   dispose(): void {
+    this.exitInterior();
     for (const k of [...this.chunks.keys()]) this.unload(k);
     for (const f of this.floaters.values()) for (const c of f.colliders) this.world.remove(c.c);
     this.floaters.clear();

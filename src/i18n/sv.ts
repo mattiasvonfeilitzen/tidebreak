@@ -8,6 +8,7 @@ import { items, components, enemies, npcs, zones, locations, build } from './sv/
 import { quests } from './sv/quests';
 import { dlg } from './sv/dialogue';
 import { perks, buffs, mods, terminals, hackWords } from './sv/rpg';
+import { interiors } from './sv/world';
 
 export const sv = {
   items,
@@ -16,6 +17,7 @@ export const sv = {
   npcs,
   zones,
   locations,
+  interiors,
   build,
   quests,
   dlg,
@@ -296,6 +298,7 @@ export const sv = {
     lockedTerminal: '{name} – låst via terminal',
     detox: 'Avgifta (1 renat vatten)',
     elevator: 'Ta hissen',
+    read: 'Läs: {name}',
   },
   containers: { crate: 'Låda', locker: 'Skåp', chest: 'Kista', safe: 'Kassaskåp' },
   loot: { takeAll: 'Ta allt', take: 'Ta', store: 'Lägg in', empty: 'Tom.', close: 'Stäng', caps: '{n} kapsyler' },
@@ -403,6 +406,7 @@ export const sv = {
   },
   factions: { flottan: 'Fria Flottan', tidvakt: 'Tidvaktarna', konsortiet: 'Konsortiet', barn: 'Djupets Barn', rostkrok: 'Rostkrokarna' },
   dialogue: { check: '[{attr} {d}]', success: 'Lyckades', fail: 'Misslyckades', end: '[Lämna]' },
+  note: { close: 'Lägg tillbaka' },
   elevator: {
     title: 'Hiss',
     base: 'Bryggan vid vattnet',
