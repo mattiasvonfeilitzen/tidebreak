@@ -7,8 +7,22 @@ import { test, expect, type Page } from '@playwright/test';
 const shot = (page: Page, name: string) => page.screenshot({ path: `e2e/screenshots/${name}.png` });
 
 interface TbWindow {
-  __tb?: { screen: string; game: { player: { body: { x: number; y: number; z: number } }; state: { stats: { shots: number } } } | null };
+  __tb?: { screen: string; game: { realTime: number; player: { body: { x: number; y: number; z: number } }; state: { stats: { shots: number } } } | null };
 }
+
+// CI runners render WebGL in software at a few fps: use the Low preset so the
+// game advances at a usable rate (the mobile test covers Low anyway).
+test.beforeEach(async ({ page }) => {
+  await page.addInitScript(() => {
+    try {
+      const k = 'tidebreak.settings.v1';
+      const cur = JSON.parse(localStorage.getItem(k) ?? '{}') as Record<string, unknown>;
+      localStorage.setItem(k, JSON.stringify({ ...cur, quality: 'low' }));
+    } catch {
+      /* ignore */
+    }
+  });
+});
 
 test('boots, plays and saves', async ({ page }) => {
   // Software WebGL on CI runners is slow (a few fps); give the full flow room.
@@ -36,12 +50,13 @@ test('boots, plays and saves', async ({ page }) => {
   await page.click('#btn-start');
   await expect(page.locator('#hud')).toBeVisible({ timeout: 30_000 });
   await page.waitForFunction(() => (window as unknown as TbWindow).__tb?.screen === 'playing');
-  await page.waitForTimeout(800);
+  // Let a few seconds of game time pass (chunks, floaters and interactions settle).
+  await page.waitForFunction(() => ((window as unknown as TbWindow).__tb?.game?.realTime ?? 0) > 3, null, { timeout: 120_000 });
   await shot(page, '03-world');
 
   // Talk to Ilse (she stands in front of you on the raft) and accept the dive.
   // Wait for the interaction prompt first – software-rendered CI can take a while to settle.
-  await expect(page.locator('#hud .prompt')).toContainText('Ilse', { timeout: 30_000 });
+  await expect(page.locator('#hud .prompt')).toContainText('Ilse', { timeout: 90_000 });
   await page.keyboard.press('KeyE');
   await expect(page.locator('#dialogue')).toBeVisible({ timeout: 10_000 });
   await shot(page, '03b-dialogue');
