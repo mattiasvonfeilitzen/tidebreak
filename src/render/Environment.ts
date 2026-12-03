@@ -20,15 +20,15 @@ interface Key {
 
 // Hand-tuned palette: teal-grey days, burnt-orange dawns/dusks, deep blue nights.
 const KEYS: Key[] = [
-  { h: 0, zenith: '#050b14', horizon: '#14232c', fog: '#101b22', sun: '#7f9ccf', sunI: 0.25, amb: '#2a3a55', ambI: 0.55 },
+  { h: 0, zenith: '#050b14', horizon: '#14232c', fog: '#101b22', sun: '#7f9ccf', sunI: 0.3, amb: '#33456a', ambI: 0.75 },
   { h: 5, zenith: '#0e1c2c', horizon: '#3b3540', fog: '#2a2e36', sun: '#a08aa0', sunI: 0.3, amb: '#3a4055', ambI: 0.6 },
   { h: 6.5, zenith: '#2c4a63', horizon: '#e08a55', fog: '#9a7a66', sun: '#ffb070', sunI: 1.6, amb: '#6a6070', ambI: 0.85 },
   { h: 9, zenith: '#3f6f86', horizon: '#b9c2b8', fog: '#8f9e9a', sun: '#ffe6c2', sunI: 2.4, amb: '#7c8c90', ambI: 1.0 },
   { h: 13, zenith: '#3c6e88', horizon: '#c2c9bd', fog: '#97a5a0', sun: '#fff1d8', sunI: 2.7, amb: '#82939a', ambI: 1.05 },
   { h: 17, zenith: '#38617a', horizon: '#c9a882', fog: '#9a8f80', sun: '#ffd09a', sunI: 2.1, amb: '#7a7a80', ambI: 0.95 },
   { h: 19, zenith: '#26384f', horizon: '#e0703f', fog: '#8a5a48', sun: '#ff8a4a', sunI: 1.4, amb: '#5a4a55', ambI: 0.8 },
-  { h: 20.5, zenith: '#0e1a2c', horizon: '#3a2a3a', fog: '#241f28', sun: '#8a7aa8', sunI: 0.35, amb: '#2e3450', ambI: 0.6 },
-  { h: 24, zenith: '#050b14', horizon: '#14232c', fog: '#101b22', sun: '#7f9ccf', sunI: 0.25, amb: '#2a3a55', ambI: 0.55 },
+  { h: 20.5, zenith: '#0e1a2c', horizon: '#3a2a3a', fog: '#241f28', sun: '#8a7aa8', sunI: 0.4, amb: '#36405e', ambI: 0.75 },
+  { h: 24, zenith: '#050b14', horizon: '#14232c', fog: '#101b22', sun: '#7f9ccf', sunI: 0.3, amb: '#33456a', ambI: 0.75 },
 ];
 const STORM = { zenith: new THREE.Color('#2a3330'), horizon: new THREE.Color('#4d5a50'), fog: new THREE.Color('#4a564e') };
 
@@ -121,8 +121,9 @@ export class Environment {
     u.uStorm.value = st;
     u.uTime.value = realTime;
     this.sun.intensity = sunI;
-    this.hemi.intensity = ambI;
-    this.hemi.groundColor.set('#2c3a36');
+    // Hemisphere light carries the shaded sides; tuned for physically based light units.
+    this.hemi.intensity = ambI * 2.2;
+    this.hemi.groundColor.set('#4f5c55');
 
     // Shadow camera follows the player.
     const cp = camera.position;

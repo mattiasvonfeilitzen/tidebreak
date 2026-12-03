@@ -115,10 +115,16 @@ export function facadeMaterials(): THREE.MeshStandardMaterial[] {
 }
 
 const cache = new Map<string, THREE.Material>();
-function stained(key: string, make: () => THREE.MeshStandardMaterial): THREE.MeshStandardMaterial {
+/** Cached material; `stain` adds the tide-line algae stain (static city geometry only –
+ * floating and moving things ride the tide, so a world-height stain would be wrong). */
+function stained(key: string, make: () => THREE.MeshStandardMaterial, stain = true): THREE.MeshStandardMaterial {
   const hit = cache.get(key);
   if (hit) return hit as THREE.MeshStandardMaterial;
   const m = make();
+  if (!stain) {
+    cache.set(key, m);
+    return m;
+  }
   m.onBeforeCompile = (shader) => {
     addWorldY(shader);
     shader.fragmentShader = shader.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>\n${STAIN}`);
@@ -130,12 +136,12 @@ function stained(key: string, make: () => THREE.MeshStandardMaterial): THREE.Mes
 
 /** Concrete-textured, vertex-coloured (roofs, streets, piers). */
 export const concreteMaterial = () => stained('concrete', () => new THREE.MeshStandardMaterial({ map: surfaceTexture('concrete'), vertexColors: true, roughness: 0.95 }));
-export const woodMaterial = () => stained('wood', () => new THREE.MeshStandardMaterial({ map: surfaceTexture('wood'), vertexColors: true, roughness: 0.9 }));
-export const metalMaterial = () => stained('metal', () => new THREE.MeshStandardMaterial({ map: surfaceTexture('metal'), vertexColors: true, roughness: 0.6, metalness: 0.35 }));
+export const woodMaterial = () => stained('wood', () => new THREE.MeshStandardMaterial({ map: surfaceTexture('wood'), vertexColors: true, roughness: 0.9 }), false);
+export const metalMaterial = () => stained('metal', () => new THREE.MeshStandardMaterial({ map: surfaceTexture('metal'), vertexColors: true, roughness: 0.6, metalness: 0.15 }));
 /** Plain vertex-coloured flat-shaded material for props. */
-export const propMaterial = () => stained('prop', () => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, flatShading: true }));
+export const propMaterial = () => stained('prop', () => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, flatShading: true }), false);
 /** Cloth/tarp, double-sided. */
-export const clothMaterial = () => stained('cloth', () => new THREE.MeshStandardMaterial({ map: surfaceTexture('tarp'), vertexColors: true, roughness: 1, side: THREE.DoubleSide }));
+export const clothMaterial = () => stained('cloth', () => new THREE.MeshStandardMaterial({ map: surfaceTexture('tarp'), vertexColors: true, roughness: 1, side: THREE.DoubleSide }), false);
 /** Emissive bulbs/lamps (string lights, signs). */
 export function glowMaterial(color: THREE.ColorRepresentation): THREE.MeshBasicMaterial {
   const key = `glow-${new THREE.Color(color).getHexString()}`;

@@ -52,6 +52,15 @@ describe('migrations', () => {
     expect(f.game.player.pos).toEqual([5, 6, 7]);
     expect(f.game.player.hp).toBe(40);
   });
+  it('migrates v1 saves to v2 (magazines + settlement layouts)', () => {
+    const g = createNewGame({ name: 'V1' }) as unknown as { equipped: Record<string, unknown>; settlements: Record<string, unknown> };
+    delete g.equipped.mags;
+    g.settlements = { takbyn: { junk: true } };
+    const f = migrate({ format: 'tidebreak-save', version: 1, meta: { slot: 'x' }, game: g });
+    expect(f.game.equipped.mags).toEqual({});
+    expect(f.game.settlements.takbyn).toEqual({ objects: [], nextUid: 1 });
+  });
+
   it('rejects garbage and future versions', () => {
     expect(() => migrate(null)).toThrow(SaveError);
     expect(() => migrate({})).toThrow(SaveError);

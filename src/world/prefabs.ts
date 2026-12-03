@@ -328,6 +328,7 @@ const familyRaft: Prefab = (ctx, loc) => {
       // Chest
       f.containers.push({ id: 'raft_chest', loot: 'raft_chest', x: -1.6, y: 0.3, z: 2.6, yaw: 0, kind: 'chest' });
       f.markers.push({ id: 'raft_start', x: 1.5, y: 0.3, z: 0 });
+      f.npcs.push({ id: 'ilse', x: 0.8, y: 0.3, z: 1.5, yaw: Math.PI });
     },
   });
 };

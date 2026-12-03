@@ -30,7 +30,7 @@ export interface WorldHooks {
   removeContainer(id: string): void;
   addInteractable(i: ChunkCtx['interactables'][number], anchor: THREE.Object3D | null): void;
   removeInteractable(id: string): void;
-  addNpc(n: NpcSpawn): void;
+  addNpc(n: NpcSpawn, anchor: THREE.Object3D | null): void;
   removeNpc(id: string): void;
   marker(m: MarkerSpec, anchor: THREE.Object3D | null): void;
 }
@@ -262,7 +262,7 @@ export class ChunkManager {
         chunk.interactables.push(it.id);
       }
       for (const n of ctx.npcs) {
-        this.hooks.addNpc(n);
+        this.hooks.addNpc(n, null);
         chunk.npcs.push(n.id);
       }
       for (const m of ctx.markers) this.hooks.marker(m, null);
@@ -310,13 +310,38 @@ export class ChunkManager {
       f.group.add(anchor);
       this.hooks.addInteractable(it, anchor);
     }
+    for (const n of ctx.npcs) {
+      const anchor = new THREE.Object3D();
+      anchor.position.set(n.x, n.y, n.z);
+      anchor.rotation.y = n.yaw;
+      f.group.add(anchor);
+      this.hooks.addNpc(n, anchor);
+    }
     for (const m of ctx.markers) {
       const anchor = new THREE.Object3D();
       anchor.position.set(m.x, m.y, m.z);
       f.group.add(anchor);
       this.hooks.marker(m, anchor);
     }
-    for (const c of ctx.colliders) f.colliders.push({ local: { ...c.box }, c: this.world.add({ ...c.box }, { material: c.material }) });
+    // Colliders: local boxes rotated by the floater's yaw (enclosing AABB), hashed at
+    // their world XZ position once – floaters only move vertically afterwards.
+    const cs = Math.cos(spec.yaw),
+      sn = Math.sin(spec.yaw);
+    for (const c of ctx.colliders) {
+      const b = c.box;
+      const cx = (b.minX + b.maxX) / 2,
+        cz = (b.minZ + b.maxZ) / 2;
+      const hw = (b.maxX - b.minX) / 2,
+        hd = (b.maxZ - b.minZ) / 2;
+      // Three.js Y rotation: x' = x cos + z sin, z' = −x sin + z cos
+      const rx = cx * cs + cz * sn,
+        rz = -cx * sn + cz * cs;
+      const ew = hw * Math.abs(cs) + hd * Math.abs(sn),
+        ed = hw * Math.abs(sn) + hd * Math.abs(cs);
+      const local = { minX: rx - ew, maxX: rx + ew, minY: b.minY, maxY: b.maxY, minZ: rz - ed, maxZ: rz + ed };
+      const world = { minX: spec.x + local.minX, maxX: spec.x + local.maxX, minY: local.minY, maxY: local.maxY, minZ: spec.z + local.minZ, maxZ: spec.z + local.maxZ };
+      f.colliders.push({ local, c: this.world.add(world, { material: c.material }) });
+    }
     this.floaters.set(spec.id, f);
     this.root.add(f.group);
   }
@@ -369,7 +394,8 @@ export class ChunkManager {
       const s = l.userData.spec as LightSpec | null;
       if (!s) continue;
       const fl = s.flicker ? 0.8 + Math.sin(t * 13 + s.x) * 0.1 + Math.sin(t * 31 + s.z) * 0.1 : 1;
-      l.intensity = s.intensity * fl * (0.35 + night * 0.9);
+      // Physically based point lights need a much larger raw intensity than the spec values.
+      l.intensity = s.intensity * 5 * fl * (0.3 + night * 0.9);
     }
   }
 

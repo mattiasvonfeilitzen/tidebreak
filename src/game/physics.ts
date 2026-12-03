@@ -226,8 +226,11 @@ export function moveCharacter(world: CollisionWorld, m: Mover, dt: number, stepH
     m.z += (m.vz * dt) / steps;
     const q = world.query({ minX: m.x - r, minY: m.y + 0.02, minZ: m.z - r, maxX: m.x + r, maxY: m.y + m.height, maxZ: m.z + r }, tmpList);
     for (const c of q) {
-      // Step-up: a low obstacle while grounded lifts us instead of blocking.
-      if (m.grounded && c.maxY - m.y <= stepHeight && c.maxY > m.y) {
+      // Step-up: a low obstacle while grounded lifts us instead of blocking. While
+      // falling, a surface just above the feet (e.g. a raft riding a wave up into
+      // us) counts as landing rather than a wall.
+      const lift = m.grounded ? stepHeight : m.vy <= 0.5 ? 0.3 : 0;
+      if (lift > 0 && c.maxY - m.y <= lift && c.maxY > m.y) {
         const head = world.query({ minX: m.x - r, minY: c.maxY + 0.02, minZ: m.z - r, maxX: m.x + r, maxY: c.maxY + m.height, maxZ: m.z + r }, []);
         if (head.length === 0) {
           m.y = c.maxY;

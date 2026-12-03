@@ -9,7 +9,7 @@
  */
 import { createNewGame, type GameStateData } from '../state/GameState';
 
-export const SAVE_VERSION = 1;
+export const SAVE_VERSION = 2;
 
 export interface SaveMeta {
   slot: string;
@@ -55,6 +55,20 @@ export const migrations: Migration[] = [
       game: legacyGame(o.name ?? 'Bärgare', o.pos ?? [0, 2, 0], o.hp ?? 100, o.time ?? 6 * 3600),
     };
   },
+  // v1 → v2: loaded magazines per weapon and typed settlement layouts.
+  (old) => {
+    const o = old as AnySave & { game: GameStateData };
+    const g = o.game as GameStateData & { equipped: Partial<GameStateData['equipped']> };
+    g.equipped.mags ??= {};
+    g.world.containers ??= {};
+    const sets = (g.settlements ?? {}) as Record<string, unknown>;
+    for (const k of Object.keys(sets)) {
+      const v = sets[k] as Partial<{ objects: unknown[]; nextUid: number }> | null;
+      if (!v || !Array.isArray(v.objects)) sets[k] = { objects: [], nextUid: 1 };
+    }
+    g.settlements = sets as GameStateData['settlements'];
+    return { ...o, version: 2, game: g };
+  },
 ];
 
 function legacyGame(name: string, pos: [number, number, number], hp: number, time: number): GameStateData {
@@ -62,6 +76,9 @@ function legacyGame(name: string, pos: [number, number, number], hp: number, tim
   g.player.pos = pos;
   g.player.hp = hp;
   g.world.time = time;
+  // v1 shape (the v1→v2 migration adds the newer fields).
+  delete (g.equipped as Partial<GameStateData['equipped']>).mags;
+  delete (g.world as Partial<GameStateData['world']>).containers;
   return g;
 }
 

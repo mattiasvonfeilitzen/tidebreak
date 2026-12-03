@@ -192,7 +192,7 @@ export const DIALOGUES: DialogueDef[] = [
         id: 'done',
         speaker: 'nell',
         options: [
-          { id: 'give', tone: 'yes', effects: [{ take: 'canned_fish', count: 3 }, { completeObjective: { quest: 'sq_konsum', objective: 'give_nell' } }] },
+          { id: 'give', tone: 'yes', if: { item: 'canned_fish', count: 3 }, effects: [{ take: 'canned_fish', count: 3 }, { completeObjective: { quest: 'sq_konsum', objective: 'give_nell' } }] },
           { id: 'keep', tone: 'no', next: 'keep' },
         ],
       },

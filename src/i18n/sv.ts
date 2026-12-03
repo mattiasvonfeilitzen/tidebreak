@@ -121,6 +121,8 @@ export const sv = {
     interact: '[{key}] {action}',
     tap: 'Tryck',
     fps: '{n} fps',
+    detected: '[ UPPTÄCKT ]',
+    unarmed: 'Obeväpnad',
   },
   touch: {
     fire: 'Skjut',

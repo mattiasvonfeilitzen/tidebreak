@@ -86,7 +86,9 @@ export function surfaceTexture(kind: 'concrete' | 'rust' | 'wood' | 'metal' | 't
   if (hit) return hit;
   const [c, g] = canvas(256, 256);
   const rng = new Rng(kind);
-  const base: Record<typeof kind, string> = { concrete: '#8a8c86', rust: '#7b4a2e', wood: '#6e5034', metal: '#6f7a7e', tarp: '#3d6670' };
+  // Near-neutral detail textures: hue comes from vertex colours (multiplying two dark
+  // colours would crush everything to black under physically based lighting).
+  const base: Record<typeof kind, string> = { concrete: '#d8d8d2', rust: '#e0c4ae', wood: '#e6d8c4', metal: '#d8dcdd', tarp: '#e4e4e0' };
   g.fillStyle = base[kind];
   g.fillRect(0, 0, 256, 256);
   for (let i = 0; i < 2600; i++) {

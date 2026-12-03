@@ -62,6 +62,9 @@ export class PlayerController {
   private jumpBuf = 0;
   private stepAcc = 0;
   private wasInWater = false;
+  /** Active ledge climb (mantle) animation. */
+  private mantle: { t: number; dur: number; x0: number; y0: number; z0: number; x1: number; y1: number; z1: number } | null = null;
+  onMantle: (() => void) | null = null;
 
   constructor(private world: CollisionWorld) {}
 
@@ -92,6 +95,13 @@ export class PlayerController {
     const mx = this.frozen ? 0 : input.move.x;
     const my = this.frozen ? 0 : input.move.y;
 
+    if (this.mantle) {
+      this.updateMantle(dt);
+      this.waterY = waterY;
+      this.headUnder = b.y + this.eye < waterY - 0.05;
+      return;
+    }
+
     // Mode selection
     const depth = waterY - b.y;
     const inWater = depth > T.swimDepth && !b.grounded ? true : depth > T.swimDepth + 0.3;
@@ -113,6 +123,12 @@ export class PlayerController {
       fz = -cos,
       rx = cos,
       rz = -sin;
+
+    // Ledge climb: jump toward a ledge (also climbs out of the water onto rafts and piers).
+    if (!this.frozen && this.jumpBuf > 0 && this.mode !== 'dive' && this.tryMantle(fx, fz)) {
+      this.jumpBuf = 0;
+      return;
+    }
 
     this.aiming = input.down('aim');
 
@@ -213,6 +229,58 @@ export class PlayerController {
       }
     }
     this.headUnder = b.y + this.eye < waterY - 0.05;
+  }
+
+  /**
+   * Look for a climbable ledge in front: a wall at chest height and free
+   * standing room on top, within reach (higher reach from the water).
+   */
+  private tryMantle(fx: number, fz: number): boolean {
+    const b = this.body;
+    const swim = this.mode === 'swim';
+    const reach = swim ? 2.5 : 1.75;
+    const minRise = swim ? 0.3 : 0.75;
+    // Something solid ahead?
+    const ahead = this.world.raycast(b.x, b.y + (swim ? 1.2 : 0.6), b.z, fx, 0, fz, b.radius + 0.6);
+    if (!ahead && !swim) return false;
+    const px = b.x + fx * (b.radius + 0.55),
+      pz = b.z + fz * (b.radius + 0.55);
+    const top = b.y + reach;
+    const down = this.world.raycast(px, top, pz, 0, -1, 0, reach - minRise);
+    if (!down || down.ny < 0.7) return false;
+    const ledge = top - down.dist;
+    const r = b.radius * 0.9;
+    const room = this.world.query({ minX: px - r, minY: ledge + 0.05, minZ: pz - r, maxX: px + r, maxY: ledge + PLAYER_TUNING.crouchHeight, maxZ: pz + r }, []);
+    if (room.length) return false;
+    const dur = 0.28 + (ledge - b.y) * 0.12;
+    this.mantle = { t: 0, dur, x0: b.x, y0: b.y, z0: b.z, x1: px, y1: ledge + 0.02, z1: pz };
+    b.vx = b.vy = b.vz = 0;
+    this.onMantle?.();
+    return true;
+  }
+
+  private updateMantle(dt: number): void {
+    const m = this.mantle!;
+    const b = this.body;
+    m.t += dt;
+    const k = Math.min(1, m.t / m.dur);
+    // Rise first, then move forward.
+    const up = Math.min(1, k / 0.6);
+    const fwd = Math.max(0, (k - 0.35) / 0.65);
+    b.y = m.y0 + (m.y1 - m.y0) * (1 - (1 - up) * (1 - up));
+    b.x = m.x0 + (m.x1 - m.x0) * fwd;
+    b.z = m.z0 + (m.z1 - m.z0) * fwd;
+    this.landDip = Math.sin(k * Math.PI) * 0.12;
+    if (k >= 1) {
+      this.mantle = null;
+      this.mode = 'ground';
+      b.grounded = true;
+      b.vy = 0;
+    }
+  }
+
+  get mantling(): boolean {
+    return this.mantle !== null;
   }
 
   private canStand(): boolean {

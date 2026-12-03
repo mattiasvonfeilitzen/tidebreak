@@ -56,10 +56,31 @@ export interface PlayerState {
   fatigue: number;
 }
 
+/** A player-built object in a settlement (positions are world space). */
+export interface PlacedObject {
+  uid: number;
+  b: string;
+  x: number;
+  y: number;
+  z: number;
+  rot: number;
+}
+
+export interface SettlementState {
+  objects: PlacedObject[];
+  nextUid: number;
+}
+
 export interface GameStateData {
   player: PlayerState;
   inventory: ItemStack[];
-  equipped: { weapon: string | null; slots: (string | null)[]; armor: Record<string, string | null> };
+  equipped: {
+    weapon: string | null;
+    slots: (string | null)[];
+    armor: Record<string, string | null>;
+    /** Rounds currently loaded per weapon id. */
+    mags: Record<string, number>;
+  };
   caps: number;
   world: {
     /** In-game seconds since the start (day 1 06:00 = 6*3600). */
@@ -69,12 +90,14 @@ export interface GameStateData {
     discovered: string[];
     looted: string[];
     killed: string[];
+    /** Remaining contents of opened containers (rolled on first open). */
+    containers: Record<string, { items: ItemStack[]; caps: number }>;
   };
   quests: Record<string, QuestState>;
   trackedQuest: string | null;
   factions: Record<string, number>;
   companions: Record<string, { affinity: number; recruited: boolean; active: boolean }>;
-  settlements: Record<string, unknown>;
+  settlements: Record<string, SettlementState>;
   difficulty: Difficulty;
   stats: { playtime: number; kills: number; shots: number; itemsLooted: number };
 }
@@ -112,9 +135,9 @@ export function createNewGame(opts: {
       fatigue: 0,
     },
     inventory: [],
-    equipped: { weapon: null, slots: [null, null, null, null], armor: {} },
+    equipped: { weapon: null, slots: [null, null, null, null], armor: {}, mags: {} },
     caps: 25,
-    world: { time: START_TIME, seed: opts.seed ?? 2189, flags: {}, discovered: [], looted: [], killed: [] },
+    world: { time: START_TIME, seed: opts.seed ?? 2189, flags: {}, discovered: [], looted: [], killed: [], containers: {} },
     quests: {},
     trackedQuest: null,
     factions: { flottan: 0, tidvakt: 0, konsortiet: -20, barn: 0, rostkrok: -50 },

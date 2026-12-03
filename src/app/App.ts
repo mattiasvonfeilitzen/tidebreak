@@ -41,6 +41,8 @@ export class App {
   screen: Screen = 'menu';
   private overlay: HTMLElement | null = null;
   private installEvent: BeforeInstallPromptEvent | null = null;
+  /** Esc closes an in-game overlay AND drops pointer lock – don't pause for that one. */
+  private ignoreLockLoss = false;
 
   constructor(
     canvas: HTMLCanvasElement,
@@ -77,7 +79,8 @@ export class App {
     });
     document.addEventListener('pointerlockchange', () => {
       // Losing pointer lock on desktop (Esc) pauses the game.
-      if (!document.pointerLockElement && this.screen === 'playing' && this.input.lastDevice === 'keyboard') this.pause();
+      if (!document.pointerLockElement && this.screen === 'playing' && this.input.lastDevice === 'keyboard' && !this.game?.wantsCursor && !this.ignoreLockLoss) this.pause();
+      this.ignoreLockLoss = false;
     });
     document.addEventListener('visibilitychange', () => {
       if (document.hidden && this.screen === 'playing') this.pause();
@@ -118,7 +121,10 @@ export class App {
     this.gamepad.poll(dt);
     this.input.updateMove();
     if (this.screen === 'playing' && this.game) {
-      if (this.input.pressed('pause')) this.pause();
+      if (this.input.pressed('pause')) {
+        if (this.game.handleBack()) this.ignoreLockLoss = true;
+        else this.pause();
+      }
       else if (this.input.pressed('quicksave')) void this.saveTo('quick', t('save.quicksave'));
       else if (this.input.pressed('quickload')) void this.loadSlot('quick');
       this.game.update(dt);
@@ -198,7 +204,14 @@ export class App {
           button(
             t('menu.newGame'),
             () => {
-              void this.startGame(createNewGame({ name: name.value.trim() || 'Bärgare', difficulty: this.settings.data.difficulty }));
+              void this.startGame(
+                createNewGame({
+                  name: name.value.trim() || 'Bärgare',
+                  difficulty: this.settings.data.difficulty,
+                  // Balanced default spread (21 points); full character creation arrives in phase 2.
+                  attributes: { str: 3, end: 4, pre: 4, tec: 4, cha: 3, ins: 3 },
+                }),
+              );
             },
             { cls: 'primary', id: 'btn-start' },
           ),
@@ -268,6 +281,14 @@ export class App {
     loading.progress(0.5);
     await nextPaint();
     this.game = new Game(this.renderer, this.input, state, this.settings.data, this.ui);
+    const g = this.game;
+    g.events.on('saveRequested', ({ slot, label }) => void this.saveTo(slot, label, true));
+    g.events.on('died', () => void this.loadLatest());
+    g.events.on('quit', () => {
+      this.game?.dispose();
+      this.game = null;
+      void this.showMainMenu();
+    });
     loading.progress(1);
     await nextPaint();
     loading.remove();
@@ -289,11 +310,28 @@ export class App {
     }
   }
 
-  async saveTo(slot: string, label: string): Promise<boolean> {
+  /** After death: load the most recent save, or start over if there is none. */
+  async loadLatest(): Promise<void> {
+    let latest = null;
+    try {
+      latest = await this.saves.latest();
+    } catch {
+      /* storage unavailable */
+    }
+    if (latest) await this.loadSlot(latest.slot);
+    else {
+      this.game?.dispose();
+      this.game = null;
+      void this.showMainMenu();
+    }
+  }
+
+  async saveTo(slot: string, label: string, quiet = false): Promise<boolean> {
     if (!this.game || this.game.attract) return false;
+    if (this.game.state.player.hp <= 0) return false;
     try {
       await this.saves.save(slot, label, this.game.state);
-      toast(t('save.saved'), 'good');
+      toast(quiet ? t('notify.autosaved') : t('save.saved'), 'good');
       return true;
     } catch (e) {
       toast(t('save.failed', { err: (e as Error).message }), 'bad');

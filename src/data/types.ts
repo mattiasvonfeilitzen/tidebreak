@@ -224,6 +224,8 @@ export interface ObjectiveDef {
   /** Hidden until revealed (by flag). */
   hidden?: boolean;
   requiresTide?: 'low' | 'high';
+  /** Location id used for the compass/map marker when the target itself has no position. */
+  at?: string;
 }
 export interface QuestStageDef {
   /** Stage number. Stages need not be contiguous (Fallout style: 10, 20, 30). */
