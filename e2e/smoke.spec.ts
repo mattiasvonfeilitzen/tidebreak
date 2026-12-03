@@ -11,6 +11,8 @@ interface TbWindow {
 }
 
 test('boots, plays and saves', async ({ page }) => {
+  // Software WebGL on CI runners is slow (a few fps); give the full flow room.
+  test.setTimeout(360_000);
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => {
