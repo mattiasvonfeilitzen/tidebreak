@@ -84,7 +84,7 @@ input[type='text'] { font: inherit; background: rgba(0, 0, 0, 0.35); color: var(
 .loading .tip b { color: var(--accent-2); display: block; letter-spacing: 0.3em; font-size: 0.8em; margin-bottom: 0.4em; }
 
 /* ---------- toasts ---------- */
-#toasts { position: absolute; top: max(12px, env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 6px; pointer-events: none; z-index: 50; font-size: calc(15px * var(--ts)); }
+#toasts { position: absolute; top: calc(max(8px, env(safe-area-inset-top)) + 40px); left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 6px; pointer-events: none; z-index: 50; font-size: calc(15px * var(--ts)); }
 .toast { background: var(--panel); border: 1px solid var(--line); border-left: 3px solid var(--accent-2); padding: 0.45em 0.9em; border-radius: 3px; transition: opacity 0.5s, transform 0.5s; animation: toastIn 0.25s ease-out; }
 .toast.good { border-left-color: var(--good); }
 .toast.bad { border-left-color: var(--bad); }
@@ -193,6 +193,8 @@ input[type='text'] { font: inherit; background: rgba(0, 0, 0, 0.35); color: var(
 @keyframes pulse { 0%, 100% { opacity: 0.6; } 50% { opacity: 1; } }
 .fade { position: absolute; inset: 0; background: #000; opacity: 0; pointer-events: none; transition: opacity 0.6s; z-index: 30; }
 .fade.on { opacity: 1; }
+/* Touch: the right edge belongs to the thumb buttons – move the tracker left, under Vågen/Paus. */
+body[data-device='touch'] .tracker { right: auto; left: max(16px, env(safe-area-inset-left)); top: calc(max(8px, env(safe-area-inset-top)) + 66px); text-align: left; width: min(240px, 30vw); }
 @media (max-height: 480px) {
   .tracker { top: calc(max(6px, env(safe-area-inset-top)) + 40px); font-size: 0.75em; }
 }

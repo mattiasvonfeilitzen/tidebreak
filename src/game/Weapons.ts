@@ -187,6 +187,11 @@ export class WeaponSystem {
       const free = slots.indexOf(null);
       if (free >= 0) slots[free] = itemId;
     }
+    // New weapons come loaded if you carry ammo for them.
+    const def = WEAPON.get(ITEM.get(itemId)?.weapon ?? '');
+    if (def?.ammo && this.state.equipped.mags[def.id] === undefined) {
+      this.state.equipped.mags[def.id] = remove(this.state.inventory, def.ammo, def.magazine);
+    }
     if (!this.state.equipped.weapon) this.equipItem(itemId);
   }
 

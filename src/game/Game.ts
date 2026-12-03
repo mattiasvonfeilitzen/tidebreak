@@ -189,9 +189,10 @@ export class Game {
     s.world.time = 17 * HOUR;
     const level = tideLevel(s.world.time);
     // Raft deck top = water level + floater yOffset (0.35) + deck (0.3)
-    s.player.pos = [START_RAFT[0] + 2.2, level + 0.35 + 0.35 + 0.1, START_RAFT[1] - 0.6];
-    s.player.yaw = Math.PI * 0.85;
-    s.player.pitch = -0.1;
+    // Raft-local (3.2, 0.3) rotated by the raft's yaw (0.2), facing Ilse in the cabin doorway.
+    s.player.pos = [START_RAFT[0] + 3.2, level + 0.35 + 0.35 + 0.1, START_RAFT[1] - 0.34];
+    s.player.yaw = 1.77;
+    s.player.pitch = -0.08;
     add(s.inventory, 'kelp_bar', 2);
     add(s.inventory, 'clean_water', 1);
     add(s.inventory, 'tin_can', 1);

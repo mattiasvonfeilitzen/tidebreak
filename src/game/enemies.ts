@@ -349,10 +349,12 @@ export class EnemyManager {
     b.vz = damp(b.vz, vz, 8, dt);
     const px = b.x,
       pz = b.z;
-    if (swimming) {
-      const wantY = ty !== undefined ? Math.min(ty, wl - e.def.height * 0.5) : wl - e.def.height * 0.6;
+    if (swimming && ty !== undefined) {
+      // Hunting swimmers rise/dive toward their target's depth.
+      const wantY = Math.min(ty, wl - e.def.height * 0.5);
       b.vy = damp(b.vy, clamp((wantY - b.y) * 2, -3, 3), 4, dt);
-    } else b.vy -= 19 * dt;
+    } else if (swimming) b.vy = damp(b.vy, -1.5, 2, dt); // otherwise they sink back to the bottom
+    else b.vy -= 19 * dt;
     moveCharacter(this.host.world, b, dt, 0.5, groundY(b.x, b.z));
     // Stuck against a wall? Pick a sidestep.
     const moved = Math.hypot(b.x - px, b.z - pz);

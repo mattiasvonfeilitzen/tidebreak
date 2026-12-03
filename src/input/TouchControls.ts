@@ -22,6 +22,7 @@ export interface TouchButtonDef {
   hold: boolean;
 }
 
+// Fokus and grenade buttons return in phase 2 together with those systems.
 export const TOUCH_BUTTONS: TouchButtonDef[] = [
   { id: 'fire', action: 'fire', label: 'touch.fire', icon: '◉', def: { x: 0.86, y: 0.62, size: 88 }, hold: true },
   { id: 'aim', action: 'aim', label: 'touch.aim', icon: '⊕', def: { x: 0.94, y: 0.42, size: 60 }, hold: true },
@@ -29,9 +30,7 @@ export const TOUCH_BUTTONS: TouchButtonDef[] = [
   { id: 'crouch', action: 'crouch', label: 'touch.crouch', icon: '⤓', def: { x: 0.76, y: 0.86, size: 54 }, hold: false },
   { id: 'reload', action: 'reload', label: 'touch.reload', icon: '↻', def: { x: 0.76, y: 0.42, size: 50 }, hold: false },
   { id: 'interact', action: 'interact', label: 'touch.interact', icon: '✋', def: { x: 0.66, y: 0.62, size: 56 }, hold: false },
-  { id: 'focus', action: 'focus', label: 'touch.focus', icon: '◎', def: { x: 0.85, y: 0.22, size: 52 }, hold: false },
-  { id: 'weapon', action: 'weaponWheel', label: 'touch.weapon', icon: '⟳', def: { x: 0.94, y: 0.22, size: 50 }, hold: true },
-  { id: 'grenade', action: 'grenade', label: 'touch.grenade', icon: '✹', def: { x: 0.66, y: 0.84, size: 48 }, hold: false },
+  { id: 'weapon', action: 'weaponNext', label: 'touch.weapon', icon: '⟳', def: { x: 0.94, y: 0.22, size: 50 }, hold: false },
   { id: 'pip', action: 'pip', label: 'touch.pip', icon: '▤', def: { x: 0.05, y: 0.1, size: 48 }, hold: false },
   { id: 'pause', action: 'pause', label: 'menu.paused', icon: 'Ⅱ', def: { x: 0.12, y: 0.1, size: 44 }, hold: false },
 ];

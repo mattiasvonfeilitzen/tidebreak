@@ -115,6 +115,7 @@ export class Input {
   setDevice(d: Device): void {
     if (d === this.lastDevice) return;
     this.lastDevice = d;
+    document.body.dataset.device = d;
     this.onDeviceChange.forEach((f) => f(d));
   }
   onDevice(f: (d: Device) => void): () => void {

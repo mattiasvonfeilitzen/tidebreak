@@ -57,7 +57,7 @@ export const dlg = {
     intro: {
       text: 'Du kom simmande från Kransjön med en harpun och blod i ansiktet. Antingen är du plundrare eller i trubbel. Plundrare brukar inte se så ledsna ut.',
       sister: 'Konsortiet tog min syster. En transportdrönare – den flög hitåt.',
-      persuade: '[Karisma] Jag behöver hjälp, och ni behöver uppenbarligen någon som kan dyka och skjuta.',
+      persuade: 'Jag behöver hjälp, och ni behöver uppenbarligen någon som kan dyka och skjuta.',
       tourist: 'Jag är turist. Vad kostar en natt med havsutsikt?',
       who: 'Vem är du?',
     },

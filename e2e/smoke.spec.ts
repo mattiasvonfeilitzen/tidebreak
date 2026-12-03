@@ -1,7 +1,6 @@
 /**
- * Smoke test: main menu → new game → world → move → shoot → save.
- * Screenshots go to e2e/screenshots/ for visual review.
- * (The handheld "Vågen" step is added when the handheld exists, phase 1.)
+ * Smoke test: main menu → new game → talk to Ilse → Vågen (handheld) →
+ * move → shoot → save. Screenshots go to e2e/screenshots/ for visual review.
  */
 import { test, expect, type Page } from '@playwright/test';
 
@@ -38,19 +37,42 @@ test('boots, plays and saves', async ({ page }) => {
   await page.waitForTimeout(800);
   await shot(page, '03-world');
 
+  // Talk to Ilse (she stands in front of you on the raft) and accept the dive.
+  await page.keyboard.press('KeyE');
+  await expect(page.locator('#dialogue')).toBeVisible();
+  await shot(page, '03b-dialogue');
+  await page.click('#dlg-opt-0');
+  await page.click('#dlg-opt-0');
+  await expect(page.locator('#dialogue')).toHaveCount(0);
+
+  // Open the handheld (Vågen), look at the inventory and the map, close it.
+  await page.keyboard.press('Tab');
+  await expect(page.locator('#pip')).toBeVisible();
+  await page.click('#pip-tab-inventory');
+  await expect(page.locator('.inv-row[data-item="w_harpoon_gun"]')).toBeVisible();
+  await shot(page, '03c-pip-inventory');
+  await page.click('#pip-tab-map');
+  await page.waitForTimeout(200);
+  await shot(page, '03d-pip-map');
+  await page.keyboard.press('Tab');
+  await expect(page.locator('#pip')).toHaveCount(0);
+
   // Move forward
   const pos0 = await page.evaluate(() => ({ ...(window as unknown as TbWindow).__tb!.game!.player.body }));
   await page.keyboard.down('KeyW');
-  await page.waitForTimeout(900);
+  // Software-rendered CI browsers run at a few fps; the fixed-step loop caps catch-up, so hold longer.
+  await page.waitForTimeout(2000);
   await page.keyboard.up('KeyW');
   const pos1 = await page.evaluate(() => ({ ...(window as unknown as TbWindow).__tb!.game!.player.body }));
   expect(Math.hypot(pos1.x - pos0.x, pos1.z - pos0.z)).toBeGreaterThan(1);
   await shot(page, '04-moved');
 
-  // Shoot (left mouse) – the canvas receives the click even without pointer lock in headless.
+  // Shoot the (loaded) harpoon – the canvas receives the click even without pointer lock in headless.
   await page.mouse.click(640, 360);
   await page.waitForTimeout(300);
   await shot(page, '05-shoot');
+  const shots = await page.evaluate(() => (window as unknown as TbWindow).__tb!.game!.state.stats.shots);
+  expect(shots).toBeGreaterThan(0);
 
   // Save via pause menu
   await page.keyboard.press('Escape');

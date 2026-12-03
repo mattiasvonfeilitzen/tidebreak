@@ -24,3 +24,22 @@ Löpande logg över designval som fattats självständigt. Nyast sist inom varje
 | D16 | **Playwright använder SwiftShader** (`--use-angle=swiftshader`) headless. | Molnmiljön saknar GPU; röktestet ska ändå rendera WebGL. |
 | D17 | **Huvudmenyn renderar en levande "attract mode"-session** bakom menyn. | Stämning direkt, och samma renderkod testas. |
 | D18 | **Hukning är en växling (toggle)**, även på tangentbord. | Fungerar likadant på touch och tangentbord; blir inte fast i trånga utrymmen (kollar takhöjd). |
+
+## Fas 1 – Vertikal skiva
+
+| # | Beslut | Motivering |
+|---|--------|-----------|
+| D19 | **All text i `src/i18n/sv/*.ts`-moduler med härledda nycklar** (`quests.<id>.s<n>`, `dlg.<id>.<nod>.<val>`, `items.<id>.name`, `build.<id>.name`). Data i `src/data/` innehåller bara id:n. | Innehållet blir datadrivet och översättningsbart; ett test kan kontrollera att varje id har text. |
+| D20 | **Flytande objekt (flottar) har kollisionslådor i världskoordinater** (omslutande låda efter rotation) som flyttas i spatial-hashen när de rör sig. Spelaren åker med via flottens senaste höjdändring. | Behåller den billiga AABB-motorn (D5) och gör tidvattenflottar gångbara. |
+| D21 | **Procedurella texturer är nästan neutrala; färgen kommer från vertexfärger.** Tidvattensfläcken läggs bara på statisk betong/fasad/metall, inte på trä, rekvisita eller tyg. | Två mörka färger multiplicerade blev svarta i PBR-ljuset; flytande saker ska inte ha en vattenlinje. |
+| D22 | **Halvklotsljuset ×2,2 och nattens omgivningsljus höjt.** | Natten ska vara mörk men läsbar på billiga mobilskärmar. |
+| D23 | **Prata-mål avklaras bara av dialogeffekter**, inte av att dialogen öppnas. | Undviker att spelaren slutför mål genom att bara klicka bort en dialog; varje steg är explicit i data. |
+| D24 | **Uppdragsmål har ett `at`-fält** (plats) som kompassen/kartan visar när målet saknar en levande position. | Spelaren ska alltid ha en riktning, även för "samla"-mål. |
+| D25 | **Världen pausas när modaler är öppna** (Vågen, loot, dialog, sömn, död). | Mobilvänligt (man kan inte trycka och sikta samtidigt) och förlåtande; trade-off: mindre spänning än Fallouts realtids-Pip-Boy. |
+| D26 | **Sparformat v2:** `equipped.mags`, `world.containers`, `settlements{objects,nextUid}`. Migrering v1→v2. | Laddade magasin och tömda containrar måste överleva sparning. |
+| D27 | **Fiender lever i en egen manager (inte ECS)** med id `plats:grupp:n`; dödade id:n sparas så att fiender inte återuppstår. Spawn inom 115 m, avspawn bortom 190 m. | Enkelt att spara och felsöka; antalet fiender är litet. |
+| D28 | **Attributkontroll i dialog:** chans = clamp(0,5 + (attr − svårighet)·0,18; 5–95 %). Chansen visas för spelaren. | Läsbart och Fallout-likt; aldrig garanterat. |
+| D29 | **Byggläge: 2 m rutnät med kantfäste för tunna delar, 90° rotation**, validering mot överlapp/område/kostnad; borttagning ger tillbaka lösa komponenter. | Enkelt på touch, förutsägbart för spelaren. |
+| D30 | **Ammunition ges före vapnet och laddas automatiskt** när ett vapen förvärvas första gången. | Spelaren ska kunna skjuta direkt efter att ha fått harpungeväret i prologen. |
+| D31 | **På touch flyttas uppdragsspåraren till vänster** (`body[data-device]`). Toasts ligger under kompassen. | Höger kant tillhör tumknapparna. |
+

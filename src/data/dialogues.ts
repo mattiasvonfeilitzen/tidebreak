@@ -50,8 +50,8 @@ export const DIALOGUES: DialogueDef[] = [
             id: 'go',
             tone: 'yes',
             effects: [
-              { give: 'w_harpoon_gun' },
               { give: 'ammo_harpoon', count: 8 },
+              { give: 'w_harpoon_gun' },
               { give: 'w_boathook' },
               { give: 'air_canister' },
               { completeObjective: { quest: Q1, objective: 'talk_ilse' } },

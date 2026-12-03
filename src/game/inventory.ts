@@ -132,7 +132,8 @@ export function rollLoot(tableId: string, rng: Rng, luck = 0): { items: ItemStac
   const items: ItemStack[] = [];
   for (const g of t.guaranteed ?? []) add(items, g.item, rng.int(g.min, g.max));
   let rolls = rng.int(t.rolls[0], t.rolls[1]);
-  if (luck > 0 && rng.chance(Math.min(0.6, luck * 0.06))) rolls++;
+  if (luck > 0 && t.entries.length && rng.chance(Math.min(0.6, luck * 0.06))) rolls++;
+  if (!t.entries.length) rolls = 0;
   for (let i = 0; i < rolls; i++) {
     const e = rng.weighted(t.entries.map((x) => [x, x.w] as const));
     add(items, e.item, rng.int(e.min ?? 1, e.max ?? 1));

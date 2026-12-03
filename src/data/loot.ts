@@ -50,8 +50,8 @@ export const LOOT: LootTable[] = [
     rolls: [0, 0],
     entries: [],
     guaranteed: [
-      { item: 'w_pipe_pistol', min: 1, max: 1 },
       { item: 'ammo_pipe', min: 24, max: 24 },
+      { item: 'w_pipe_pistol', min: 1, max: 1 },
       { item: 'family_photo', min: 1, max: 1 },
       { item: 'salve', min: 2, max: 2 },
       { item: 'clean_water', min: 2, max: 2 },
