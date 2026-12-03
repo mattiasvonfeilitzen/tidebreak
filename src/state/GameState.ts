@@ -23,6 +23,16 @@ export interface ItemStack {
   mods?: Record<string, string>;
   condition?: number;
   legendary?: string;
+  /** Equipped instance tag: 'weapon' or an armor slot (under, outfit, head, chest, armL, armR, legL, legR). */
+  eq?: string;
+}
+
+/** Remaining contents and restock time of a merchant. */
+export interface VendorState {
+  items: ItemStack[];
+  caps: number;
+  /** Game time of the next restock. */
+  restockAt: number;
 }
 
 export interface QuestState {
@@ -54,6 +64,8 @@ export interface PlayerState {
   hunger: number;
   thirst: number;
   fatigue: number;
+  /** Active timed buffs (remaining real seconds). */
+  buffs: { id: string; t: number }[];
 }
 
 /** A player-built object in a settlement (positions are world space). */
@@ -80,6 +92,8 @@ export interface GameStateData {
     armor: Record<string, string | null>;
     /** Rounds currently loaded per weapon id. */
     mags: Record<string, number>;
+    /** Preferred grenade item id. */
+    grenade?: string;
   };
   caps: number;
   world: {
@@ -92,6 +106,9 @@ export interface GameStateData {
     killed: string[];
     /** Remaining contents of opened containers (rolled on first open). */
     containers: Record<string, { items: ItemStack[]; caps: number }>;
+    /** Unlocked locks/terminals (container or terminal ids). */
+    unlocked: string[];
+    vendors: Record<string, VendorState>;
   };
   quests: Record<string, QuestState>;
   trackedQuest: string | null;
@@ -133,11 +150,12 @@ export function createNewGame(opts: {
       hunger: 0,
       thirst: 0,
       fatigue: 0,
+      buffs: [],
     },
     inventory: [],
     equipped: { weapon: null, slots: [null, null, null, null], armor: {}, mags: {} },
     caps: 25,
-    world: { time: START_TIME, seed: opts.seed ?? 2189, flags: {}, discovered: [], looted: [], killed: [], containers: {} },
+    world: { time: START_TIME, seed: opts.seed ?? 2189, flags: {}, discovered: [], looted: [], killed: [], containers: {}, unlocked: [], vendors: {} },
     quests: {},
     trackedQuest: null,
     factions: { flottan: 0, tidvakt: 0, konsortiet: -20, barn: 0, rostkrok: -50 },

@@ -65,6 +65,28 @@ function flag(ctx: ChunkCtx, x: number, y: number, z: number, h: number, cloth: 
   ctx.box('cloth', x + 0.9, y + h - 0.7, z + 0.012, 1.8, 0.18, 0.02, { color: stripe }, false);
 }
 
+/** A crafting bench prop; the top layout hints at its kind. */
+function benchProp(ctx: ChunkCtx, x: number, y: number, z: number, kind: 'weapon' | 'armor' | 'chem' | 'electronics'): void {
+  const top: Record<typeof kind, string> = { weapon: '#4a4a44', armor: '#5a4a3a', chem: '#3a5a5a', electronics: '#33404a' };
+  ctx.box('wood', x, y, z, 2.2, 0.95, 0.9, { color: '#6b4a2e' });
+  ctx.geo('metal').box(x, y + 0.95, z, 2.2, 0.06, 0.9, { color: top[kind] });
+  if (kind === 'weapon') {
+    ctx.geo('metal').box(x - 0.5, y + 1.01, z, 0.18, 0.18, 0.4, { color: '#2a2a28' }); // vice
+    ctx.geo('metal').box(x + 0.3, y + 1.01, z - 0.1, 0.7, 0.05, 0.12, { color: '#7a7a74' }); // pipe stock
+  } else if (kind === 'armor') {
+    ctx.geo('metal').cylinder(x + 0.5, y + 1.01, z, 0.18, 0.22, 0.25, 6, '#3a3a36'); // anvil-ish
+    ctx.geo('cloth').box(x - 0.4, y + 1.01, z, 0.6, 0.05, 0.5, { color: '#5a4a3a' });
+  } else if (kind === 'chem') {
+    for (let i = 0; i < 4; i++) ctx.geo('glowCyan').cylinder(x - 0.6 + i * 0.35, y + 1.01, z - 0.1, 0.06, 0.06, 0.22, 6, '#fff');
+    ctx.geo('metal').cylinder(x + 0.6, y + 1.01, z, 0.15, 0.15, 0.35, 8, '#6a6a60');
+  } else {
+    ctx.geo('metal').box(x - 0.3, y + 1.01, z, 0.5, 0.35, 0.35, { color: '#3a3f44' });
+    ctx.geo('glowCyan').box(x - 0.3, y + 1.1, z + 0.18, 0.36, 0.2, 0.01);
+    ctx.geo('prop').box(x + 0.5, y + 1.01, z, 0.4, 0.04, 0.3, { color: '#2a6a3a' }); // circuit board
+  }
+  ctx.box('wood', x, y + 0.95, z - 0.47, 2.2, 1.0, 0.06, { color: '#5b4330' }, false); // pegboard
+}
+
 // ---------------------------------------------------------------- prefabs
 
 const takbyn: Prefab = (ctx, loc) => {
@@ -93,6 +115,17 @@ const takbyn: Prefab = (ctx, loc) => {
   ctx.box('metal', x - 9, y + 0.95, z + 5.7, 2.2, 0.6, 0.08, { color: '#4a4a44' }, false);
   ctx.geo('prop').box(x - 9.6, y + 0.95, z + 6.1, 0.4, 0.2, 0.3, { color: '#b03a2a' }); // red toolbox
   ctx.interactables.push({ id: 'takbyn_workbench', kind: 'workshop', x: x - 9, y: y + 0.9, z: z + 6, data: { settlement: 'takbyn' } });
+  // Crafting benches along the south edge (weapon, armor, chemistry, electronics)
+  benchProp(ctx, x - 5.5, y, z + 12.6, 'weapon');
+  benchProp(ctx, x - 9.5, y, z + 12.6, 'armor');
+  benchProp(ctx, x + 9, y, z + 2.4, 'chem');
+  benchProp(ctx, x + 8, y, z - 5.4, 'electronics');
+  ctx.interactables.push({ id: 'takbyn_bench_weapon', kind: 'bench', x: x - 5.5, y: y + 1, z: z + 12.6, data: 'weapon' });
+  ctx.interactables.push({ id: 'takbyn_bench_armor', kind: 'bench', x: x - 9.5, y: y + 1, z: z + 12.6, data: 'armor' });
+  ctx.interactables.push({ id: 'takbyn_bench_chem', kind: 'bench', x: x + 9, y: y + 1, z: z + 2.4, data: 'chem' });
+  ctx.interactables.push({ id: 'takbyn_bench_electronics', kind: 'bench', x: x + 8, y: y + 1, z: z - 5.4, data: 'electronics' });
+  // The cooking drum doubles as the kitchen.
+  ctx.interactables.push({ id: 'takbyn_kitchen', kind: 'bench', x: x + 1, y: y + 1.1, z: z - 2, data: 'kitchen' });
   // Cooking drum + benches
   barrel(ctx, x + 1, y, z - 2, '#5a3a2a');
   ctx.box('wood', x + 1, y, z - 4, 2.6, 0.45, 0.5, { color: '#7a5a3a' });
@@ -126,6 +159,14 @@ const takbyn: Prefab = (ctx, loc) => {
   ctx.npcs.push({ id: 'hedda', x: x - 8, y, z: z - 7, yaw: Math.PI });
   ctx.npcs.push({ id: 'tomas', x: x + 1, y, z: z - 3, yaw: 0 });
   ctx.npcs.push({ id: 'nell', x: x - 1, y, z: z + 7.6, yaw: 0 });
+  // Bosse's stall: awning, counter, crates of goods.
+  const sx = x + 3.5;
+  ctx.box('wood', sx, y, z + 5.2, 3, 1.0, 0.8, { color: '#6b4a2e' });
+  ctx.geo('cloth').box(sx, y + 2.4, z + 5.8, 3.4, 0.08, 2.0, { color: '#b0602a' });
+  for (const [px, pz] of [[-1.6, -0.2], [1.6, -0.2], [-1.6, 1.8], [1.6, 1.8]] as const) ctx.box('wood', sx + px, y, z + 5 + pz, 0.12, 2.4, 0.12, { color: '#5b4330' }, false);
+  ctx.geo('prop').box(sx - 0.7, y + 1.0, z + 5.2, 0.5, 0.3, 0.4, { color: '#3a6a4a' });
+  ctx.geo('prop').box(sx + 0.6, y + 1.0, z + 5.1, 0.35, 0.45, 0.35, { color: '#8a3a2a' });
+  ctx.npcs.push({ id: 'bosse', x: sx, y, z: z + 6.4, yaw: 0 });
   ctx.markers.push({ id: 'takbyn_center', x, y, z });
 };
 

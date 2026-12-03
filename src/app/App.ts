@@ -18,6 +18,7 @@ import { isMobile, isTouchDevice, enterFullscreen } from '../core/platform';
 import { SaveSystem } from '../save/SaveSystem';
 import { Game } from '../game/Game';
 import { createNewGame, type GameStateData } from '../state/GameState';
+import { charCreateScreen } from '../ui/charCreate';
 import { audio } from '../audio/AudioEngine';
 import { setLocale, t } from '../i18n';
 import { h, button, clear, toast, uiHooks } from '../ui/dom';
@@ -186,39 +187,19 @@ export class App {
     });
   }
 
-  /** Minimal new-game form (full character creation arrives with the RPG systems). */
+  /** Character creation (name, appearance, 21 attribute points). */
   private showNewGame(): void {
-    const name = h('input', { type: 'text', value: 'Bärgare', maxlength: '20', id: 'new-name' });
-    const el = h(
-      'div',
-      { class: 'screen dim', id: 'new-game' },
-      h(
-        'div',
-        { class: 'panel dialog', style: 'width:min(460px,94vw)' },
-        h('h2', null, t('menu.newGame')),
-        name,
-        h(
-          'div',
-          { class: 'dialog-foot' },
-          button(t('menu.back'), () => this.showMainMenu()),
-          button(
-            t('menu.newGame'),
-            () => {
-              void this.startGame(
-                createNewGame({
-                  name: name.value.trim() || 'Bärgare',
-                  difficulty: this.settings.data.difficulty,
-                  // Balanced default spread (21 points); full character creation arrives in phase 2.
-                  attributes: { str: 3, end: 4, pre: 4, tec: 4, cha: 3, ins: 3 },
-                }),
-              );
-            },
-            { cls: 'primary', id: 'btn-start' },
-          ),
-        ),
-      ),
+    const box = h('div');
+    this.setOverlay(box);
+    charCreateScreen(
+      box,
+      this.settings.data.difficulty,
+      (r) => {
+        this.settings.set('difficulty', r.difficulty);
+        void this.startGame(createNewGame({ name: r.name, difficulty: r.difficulty, attributes: r.attributes, appearance: r.appearance }));
+      },
+      () => this.showMainMenu(),
     );
-    this.setOverlay(el);
   }
 
   private showSlots(mode: 'load' | 'save', back: () => void): void {

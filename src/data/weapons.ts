@@ -20,7 +20,7 @@ export const WEAPONS: WeaponDef[] = [
     focusCost: 20,
     model: 'pipe_pistol',
     sound: 'pistol',
-    slots: ['receiver', 'barrel', 'grip', 'magazine', 'sight'],
+    slots: ['receiver', 'barrel', 'grip', 'magazine', 'sight', 'muzzle'],
     scale: 'pre',
   },
   {

@@ -9,7 +9,7 @@
  */
 import { createNewGame, type GameStateData } from '../state/GameState';
 
-export const SAVE_VERSION = 2;
+export const SAVE_VERSION = 3;
 
 export interface SaveMeta {
   slot: string;
@@ -69,6 +69,27 @@ export const migrations: Migration[] = [
     g.settlements = sets as GameStateData['settlements'];
     return { ...o, version: 2, game: g };
   },
+  // v2 → v3 (phase 2 RPG systems): buffs, vendors, unlocked locks, and the
+  // equipped weapon becomes a tagged inventory stack (so mods follow the instance).
+  (old) => {
+    const o = old as AnySave & { game: GameStateData };
+    const g = o.game;
+    g.player.buffs ??= [];
+    g.world.unlocked ??= [];
+    g.world.vendors ??= {};
+    g.equipped.armor = {};
+    const w = g.equipped.weapon;
+    if (w) {
+      const st = g.inventory.find((x) => x.id === w);
+      if (st) {
+        if (st.count > 1) {
+          st.count--;
+          g.inventory.push({ id: w, count: 1, eq: 'weapon' });
+        } else st.eq = 'weapon';
+      }
+    }
+    return { ...o, version: 3, game: g };
+  },
 ];
 
 function legacyGame(name: string, pos: [number, number, number], hp: number, time: number): GameStateData {
@@ -79,6 +100,9 @@ function legacyGame(name: string, pos: [number, number, number], hp: number, tim
   // v1 shape (the v1→v2 migration adds the newer fields).
   delete (g.equipped as Partial<GameStateData['equipped']>).mags;
   delete (g.world as Partial<GameStateData['world']>).containers;
+  delete (g.world as Partial<GameStateData['world']>).unlocked;
+  delete (g.world as Partial<GameStateData['world']>).vendors;
+  delete (g.player as Partial<GameStateData['player']>).buffs;
   return g;
 }
 

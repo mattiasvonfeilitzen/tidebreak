@@ -45,8 +45,14 @@ test('boots, plays and saves', async ({ page }) => {
   await page.click('#btn-settings-back');
 
   // New game
+  // Character creation: move a point from Styrka to Instinkt (still 21 in total).
   await page.click('#btn-new');
   await page.fill('#new-name', 'Testdykare');
+  await page.click('#cc-str-dec');
+  await expect(page.locator('#btn-start')).toBeDisabled();
+  await page.click('#cc-ins-inc');
+  await expect(page.locator('#btn-start')).toBeEnabled();
+  await shot(page, '02b-create');
   await page.click('#btn-start');
   await expect(page.locator('#hud')).toBeVisible({ timeout: 30_000 });
   await page.waitForFunction(() => (window as unknown as TbWindow).__tb?.screen === 'playing');
@@ -90,6 +96,10 @@ test('boots, plays and saves', async ({ page }) => {
   await page.click('#pip-tab-map');
   await page.waitForTimeout(200);
   await shot(page, '03d-pip-map');
+  await page.click('#pip-tab-status');
+  await page.click('#pip-st-perks');
+  await expect(page.locator('.perk-board .perk')).toHaveCount(36);
+  await shot(page, '03e-pip-perks');
   await page.keyboard.press('Tab');
   await expect(page.locator('#pip')).toHaveCount(0);
 

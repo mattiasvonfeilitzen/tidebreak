@@ -40,6 +40,8 @@ export interface EnemyHost {
   tracer(from: THREE.Vector3, to: THREE.Vector3): void;
   fireBolt(from: THREE.Vector3, dir: THREE.Vector3, speed: number, dmg: number, type: EnemyDef['attack']['type']): void;
   onKilled(e: Enemy): void;
+  /** A limb was crippled (HUD feedback). */
+  onCrippled?(e: Enemy, part: BodyPart): void;
   playerLevel: number;
   effects: { sparks(p: THREE.Vector3, n: THREE.Vector3): void; ichor(p: THREE.Vector3, c?: string): void; blood(p: THREE.Vector3): void; splash(p: THREE.Vector3, s?: number): void; smoke(p: THREE.Vector3): void; bubbles(p: THREE.Vector3, n?: number): void };
 }
@@ -78,6 +80,22 @@ export class Enemy {
   caps = 0;
   /** Event-spawned enemies start in combat and ignore leash. */
   aggressive = false;
+  /** Limb condition 0..1 (≤ 0 = crippled): head → blurred sight, arm → weak attacks, leg → slow. */
+  limbs = { head: 1, arm: 1, leg: 1 };
+  /** Seconds left stunned (EMP vs machines). */
+  stunT = 0;
+
+  /** Speed multiplier from crippled legs. */
+  get speedMul(): number {
+    return this.limbs.leg <= 0 ? 0.45 : 1;
+  }
+  /** Attack damage multiplier (variant × crippled arms). */
+  get attackMul(): number {
+    return this.dmgMul * (this.limbs.arm <= 0 ? 0.6 : 1);
+  }
+  get sightMul(): number {
+    return this.limbs.head <= 0 ? 0.55 : 1;
+  }
 
   constructor(
     readonly id: string,
@@ -218,10 +236,15 @@ export class EnemyManager {
     return side > e.def.radius * 0.7 ? 'arm' : 'torso';
   }
 
-  /** Apply damage; returns true if it killed. */
-  damage(e: Enemy, amount: number, from: THREE.Vector3, hitPoint: THREE.Vector3): boolean {
+  /** Apply damage; returns true if it killed. `part` also wears down that limb. */
+  damage(e: Enemy, amount: number, from: THREE.Vector3, hitPoint: THREE.Vector3, part?: BodyPart, limbMul = 1): boolean {
     if (!e.alive) return false;
     e.hp -= amount;
+    if (part && part !== 'torso') {
+      const before = e.limbs[part];
+      e.limbs[part] -= (amount / (e.maxHp * 0.4)) * limbMul;
+      if (before > 0 && e.limbs[part] <= 0) this.host.onCrippled?.(e, part);
+    }
     e.hitFlash = 0.12;
     e.lastKnown.copy(from);
     e.awareness = 1;
@@ -276,7 +299,7 @@ export class EnemyManager {
     const pUnder = p.eyeY < this.host.waterLevel - 0.2;
     const eUnder = eye.y < this.host.waterLevel;
     if (pUnder !== eUnder && !e.def.swims) vis *= 0.25;
-    if (dist > e.def.sight * vis) return false;
+    if (dist > e.def.sight * e.sightMul * vis) return false;
     if (dist > 2.5) {
       const ang = Math.abs(wrapAngle(Math.atan2(dx, dz) - e.yaw));
       const fov = e.state === 'combat' || e.state === 'search' ? Math.PI * 1.6 : e.def.fov;
@@ -286,8 +309,23 @@ export class EnemyManager {
     return !hit || hit.dist > dist - 0.4;
   }
 
+  /** Stun an enemy (EMP): machines drop out of the fight for a moment. */
+  stun(e: Enemy, seconds: number): void {
+    if (!e.alive) return;
+    e.stunT = Math.max(e.stunT, seconds);
+    e.awareness = 1;
+  }
+
   private think(e: Enemy, dt: number): void {
     const p = this.host.player;
+    if (e.stunT > 0) {
+      e.stunT -= dt;
+      e.body.vx *= 0.9;
+      e.body.vz *= 0.9;
+      if (Math.random() < dt * 6) this.host.effects.sparks(e.center.clone(), tmpV2.set(0, 1, 0));
+      if (e.stunT <= 0 && e.state !== 'combat') this.setState(e, 'combat');
+      return;
+    }
     e.stateT += dt;
     e.attackCd -= dt;
     e.thinkT -= dt;
@@ -370,7 +408,7 @@ export class EnemyManager {
     const p = this.host.player;
     const b = e.body;
     const dist = Math.hypot(p.x - b.x, p.z - b.z);
-    const sp = e.def.speed;
+    const sp = e.def.speed * e.speedMul;
     if (e.state === 'ambush') {
       b.vx = b.vz = 0;
       b.vy -= 19 * dt;
@@ -384,7 +422,7 @@ export class EnemyManager {
           const dy = Math.abs(p.y - b.y);
           if (dist < e.def.attack.range + 0.6 && dy < 1.8 && !p.dead) {
             const a = e.def.attack;
-            this.host.hitPlayer(a.damage * e.dmgMul, a.type, e.center.clone(), a.toxin);
+            this.host.hitPlayer(a.damage * e.attackMul, a.type, e.center.clone(), a.toxin);
           }
           e.attackCd = 1 / e.def.attack.rate;
         }
@@ -414,7 +452,7 @@ export class EnemyManager {
     const dx = p.x - b.x,
       dz = p.z - b.z;
     const dist = Math.hypot(dx, dz);
-    const sp = e.def.speed;
+    const sp = e.def.speed * e.speedMul;
     if (e.state === 'combat') {
       // Keep preferred range, strafe; leash to home unless aggressive.
       const pref = 12;
@@ -463,7 +501,7 @@ export class EnemyManager {
     const target = new THREE.Vector3(p.x, p.eyeY - 0.35, p.z);
     sfx.shot('pistol', muzzle, 0.8);
     if (Math.random() < hitChance) {
-      this.host.hitPlayer(a.damage * e.dmgMul, a.type, muzzle);
+      this.host.hitPlayer(a.damage * e.attackMul, a.type, muzzle);
       this.host.tracer(muzzle, target);
     } else {
       const miss = target.clone().add(new THREE.Vector3((Math.random() - 0.5) * 2.4, (Math.random() - 0.3) * 1.6, (Math.random() - 0.5) * 2.4));
@@ -500,7 +538,7 @@ export class EnemyManager {
         dir.x += (Math.random() - 0.5) * sp * 2;
         dir.y += (Math.random() - 0.5) * sp * 2;
         dir.z += (Math.random() - 0.5) * sp * 2;
-        this.host.fireBolt(from, dir.normalize(), 24, e.def.attack.damage * e.dmgMul, e.def.attack.type);
+        this.host.fireBolt(from, dir.normalize(), 24, e.def.attack.damage * e.attackMul, e.def.attack.type);
         sfx.shot('energy', from, 0.6);
         e.attackCd = 1 / e.def.attack.rate + Math.random() * 0.5;
       }
@@ -512,7 +550,7 @@ export class EnemyManager {
       else e.yaw = dampAngle(e.yaw, Math.atan2(tx - b.x, tz - b.z), 2, dt);
     }
     ty = Math.max(ty, floor + 2);
-    const sp = e.def.speed;
+    const sp = e.def.speed * e.speedMul;
     const dx = tx - b.x,
       dy = ty - b.y,
       dz = tz - b.z;

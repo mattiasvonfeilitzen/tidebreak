@@ -36,6 +36,7 @@ export const LOCATIONS: LocationDef[] = [
     radius: 40,
     prefab: 'takbyn',
     fastTravel: true,
+    terminals: [{ id: 'takbyn_ledger', offset: [-6.6, 0, -10.8], yaw: 0 }],
   },
   {
     id: 'rust_lookout',
@@ -46,9 +47,10 @@ export const LOCATIONS: LocationDef[] = [
     prefab: 'raider_roof',
     spawns: [{ enemy: 'raider', count: 4, radius: 9, tag: 'lookout' }],
     containers: [
-      { loot: 'locker', offset: [6, 0, -6], kind: 'locker' },
+      { loot: 'locker', offset: [6, 0, -6], kind: 'locker', locked: 0 },
       { loot: 'crate', offset: [-7, 0, 5], kind: 'crate' },
     ],
+    terminals: [{ id: 'lookout_radio', offset: [3, 0, -7], yaw: 0 }],
   },
   {
     id: 'crab_flats',
@@ -68,7 +70,8 @@ export const LOCATIONS: LocationDef[] = [
     radius: 50,
     prefab: 'drone_mast',
     spawns: [{ enemy: 'scout_drone', count: 3, radius: 14, tag: 'mast' }],
-    containers: [{ loot: 'locker', offset: [-5, 0, 4], kind: 'safe' }],
+    containers: [{ loot: 'mast_safe', offset: [-5, 0, 4], kind: 'safe', locked: 2, terminal: 'relay_mast' }],
+    terminals: [{ id: 'relay_mast', offset: [-2, 0, 4.5], yaw: Math.PI }],
   },
   {
     id: 'sunken_konsum',
@@ -79,9 +82,10 @@ export const LOCATIONS: LocationDef[] = [
     prefab: 'sunken_store',
     requiresTide: 'low',
     containers: [
-      { loot: 'konsum_safe', offset: [0, 0, -6], kind: 'safe', requiresTide: 'low' },
+      { loot: 'konsum_safe', offset: [0, 0, -6], kind: 'safe', requiresTide: 'low', locked: 1, terminal: 'konsum_office' },
       { loot: 'locker', offset: [5, 0, 2], kind: 'locker' },
     ],
+    terminals: [{ id: 'konsum_office', offset: [-4, 0, -6], yaw: 0 }],
     spawns: [{ enemy: 'mudcrab', count: 2, radius: 6, tag: 'konsum' }],
   },
   { id: 'kranen', zone: 'kransjon', kind: 'landmark', pos: [krx, 0, krz], radius: 40, prefab: 'crane' },

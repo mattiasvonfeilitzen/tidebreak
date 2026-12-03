@@ -7,7 +7,7 @@
 import * as THREE from 'three';
 import type { CollisionWorld } from './physics';
 
-export type InteractKind = 'container' | 'corpse' | 'npc' | 'bed' | 'workshop' | 'pickup' | 'placed';
+export type InteractKind = 'container' | 'corpse' | 'npc' | 'bed' | 'workshop' | 'pickup' | 'placed' | 'terminal' | 'bench' | 'detox';
 
 export interface Interactable {
   id: string;

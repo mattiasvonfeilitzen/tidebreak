@@ -20,6 +20,12 @@ export const BUILDABLES: BuildableDef[] = [
   { id: 'sleeping_bag', category: 'furniture', size: [0.9, 0.2, 2], cost: { cloth: 3 }, model: 'sleeping_bag', snap: 0, provides: { beds: 1 }, interact: 'bed' },
   { id: 'chair', category: 'furniture', size: [0.6, 0.9, 0.6], cost: { wood: 2 }, model: 'chair', snap: 0, provides: { happiness: 0.5 } },
   { id: 'table', category: 'furniture', size: [1.6, 0.8, 0.9], cost: { wood: 4 }, model: 'table', snap: 0, provides: { happiness: 0.5 } },
+  { id: 'workbench_weapon', category: 'furniture', size: [2.2, 1, 0.9], cost: { wood: 5, steel: 6, glue: 2 }, model: 'bench_weapon', snap: 0, interact: 'workbench', bench: 'weapon' },
+  { id: 'workbench_armor', category: 'furniture', size: [2.2, 1, 0.9], cost: { wood: 5, steel: 6, cloth: 3 }, model: 'bench_armor', snap: 0, interact: 'workbench', bench: 'armor' },
+  { id: 'workbench_chem', category: 'furniture', size: [2.2, 1, 0.9], cost: { wood: 4, steel: 3, glass: 4 }, model: 'bench_chem', snap: 0, interact: 'workbench', bench: 'chem' },
+  { id: 'workbench_electronics', category: 'furniture', size: [2.2, 1, 0.9], cost: { wood: 4, steel: 3, copper: 4, circuitry: 2 }, model: 'bench_electronics', snap: 0, interact: 'workbench', bench: 'electronics' },
+  { id: 'cooking_station', category: 'furniture', size: [1, 0.9, 1], cost: { steel: 3, wood: 2 }, model: 'cooking_station', snap: 0, interact: 'workbench', bench: 'kitchen', provides: { happiness: 0.25 } },
+  { id: 'detox_station', category: 'water', size: [1.2, 1.8, 1], cost: { steel: 5, glass: 3, copper: 2, circuitry: 1, rubber: 2 }, model: 'detox_station', snap: 0, interact: 'detox', power: 1 },
   { id: 'storage_crate', category: 'furniture', size: [1, 0.8, 1], cost: { wood: 3, steel: 1 }, model: 'storage_crate', snap: 0 },
   // Resources
   { id: 'rain_collector', category: 'water', size: [1.4, 1.6, 1.4], cost: { plastic: 3, cloth: 2, wood: 2 }, model: 'rain_collector', snap: 0, provides: { water: 1 } },

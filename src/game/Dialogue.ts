@@ -5,7 +5,7 @@
  */
 import type { DialogueDef, DialogueNode, DialogueOption } from '../data/types';
 import { dialogue as dialogueDef } from '../data';
-import type { GameStateData } from '../state/GameState';
+import type { AttributeId, GameStateData } from '../state/GameState';
 import { applyEffects, evalCondition, type RulesEvents } from './rules';
 import { clamp } from '../core/math';
 
@@ -33,6 +33,8 @@ export class DialogueRunner {
     private s: GameStateData,
     private ev: RulesEvents,
     private rand: () => number = Math.random,
+    /** Effective attribute for checks (apparel/perks/Charmör); defaults to the base value. */
+    private attr: (a: AttributeId) => number = (a) => s.player.attributes[a],
   ) {
     this.def = dialogueDef(id);
     this.goto(this.def.start);
@@ -63,7 +65,7 @@ export class DialogueRunner {
       .map((opt) => ({
         opt,
         labelKey: `dlg.${this.def.id}.${n.id}.${opt.id}`,
-        chance: opt.check ? checkChance(this.s.player.attributes[opt.check.attr], opt.check.difficulty) : null,
+        chance: opt.check ? checkChance(this.attr(opt.check.attr), opt.check.difficulty) : null,
       }));
     return { npc: this.npc, speaker: n.speaker ?? this.npc, textKey: `dlg.${this.def.id}.${n.id}.text`, options };
   }

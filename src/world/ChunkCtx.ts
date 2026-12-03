@@ -19,6 +19,8 @@ export interface ContainerSpec {
   kind: 'crate' | 'locker' | 'chest' | 'safe';
   locked?: number;
   requiresTide?: 'low' | 'high';
+  /** Terminal that can unlock this container. */
+  terminal?: string;
 }
 
 export interface LightSpec {

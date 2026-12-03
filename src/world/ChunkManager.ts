@@ -201,8 +201,15 @@ export class ChunkManager {
       if (lx < x0 || lx >= x0 + CHUNK || lz < z0 || lz >= z0 + CHUNK) continue;
       if (loc.prefab) PREFABS[loc.prefab]?.(ctx, loc);
       loc.containers?.forEach((c, n) =>
-        ctx.containers.push({ id: `${loc.id}:c${n}`, loot: c.loot, x: lx + c.offset[0], y: loc.pos[1] + c.offset[1], z: lz + c.offset[2], yaw: 0, kind: c.kind ?? 'crate', locked: c.locked, requiresTide: c.requiresTide }),
+        ctx.containers.push({ id: `${loc.id}:c${n}`, loot: c.loot, x: lx + c.offset[0], y: loc.pos[1] + c.offset[1], z: lz + c.offset[2], yaw: 0, kind: c.kind ?? 'crate', locked: c.locked, requiresTide: c.requiresTide, terminal: c.terminal }),
       );
+      for (const tm of loc.terminals ?? []) {
+        const tx = lx + tm.offset[0],
+          ty = loc.pos[1] + tm.offset[1],
+          tz = lz + tm.offset[2];
+        terminalMesh(ctx, tx, ty, tz, tm.yaw ?? 0);
+        ctx.interactables.push({ id: `term:${tm.id}`, kind: 'terminal', x: tx, y: ty + 1.2, z: tz, data: tm.id });
+      }
     }
     // Containers get a simple mesh
     for (const c of ctx.containers) containerMesh(ctx, c);
@@ -446,6 +453,21 @@ function appendBuilder(target: GeoBuilder, src: GeoBuilder): void {
   target.col.push(...src.col);
   const idx = (src as unknown as { idx: number[] }).idx;
   (target as unknown as { idx: number[] }).idx.push(...idx.map((i) => i + base));
+}
+
+/** A salvaged desk terminal: stand, chunky CRT with a cyan glowing screen. */
+function terminalMesh(ctx: ChunkCtx, x: number, y: number, z: number, yaw: number): void {
+  const c = Math.cos(yaw),
+    sn = Math.sin(yaw);
+  // local (lx,lz) → world; screen faces local +Z
+  const at = (lx: number, lz: number): [number, number] => [x + lx * c + lz * sn, z - lx * sn + lz * c];
+  ctx.box('metal', x, y, z, 0.9, 0.85, 0.6, { color: '#3d4448', rotY: yaw });
+  const [mx, mz] = at(0, -0.05);
+  ctx.geo('metal').box(mx, y + 0.85, mz, 0.7, 0.55, 0.5, { color: '#4b5458', rotY: yaw });
+  const [sx, sz] = at(0, 0.21);
+  ctx.geo('glowCyan').box(sx, y + 0.93, sz, 0.52, 0.38, 0.02, { rotY: yaw });
+  const [kx, kz] = at(0, 0.24);
+  ctx.geo('prop').box(kx, y + 0.85, kz, 0.6, 0.04, 0.16, { color: '#2a2e30', rotY: yaw });
 }
 
 /** Visual for a loot container. */

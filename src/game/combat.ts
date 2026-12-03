@@ -42,8 +42,8 @@ export function enemyDamage(base: number, type: DamageType, armor: number, diffi
 }
 
 /** Toxin reduces max HP one-for-one (Fallout radiation style), never below 10. */
-export function maxHp(endurance: number, level: number, toxin: number): { base: number; effective: number } {
-  const base = 80 + endurance * 5 + (level - 1) * (2.5 + endurance * 0.5);
+export function maxHp(endurance: number, level: number, toxin: number, bonus = 0): { base: number; effective: number } {
+  const base = 80 + endurance * 5 + (level - 1) * (2.5 + endurance * 0.5) + bonus;
   return { base, effective: Math.max(10, base - toxin) };
 }
 
