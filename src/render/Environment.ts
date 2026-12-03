@@ -1,0 +1,146 @@
+/**
+ * Atmosphere: sun/moon light, ambient, fog and sky colours keyed by time of
+ * day, plus storm blending. One place to tune the look of the world.
+ */
+import * as THREE from 'three';
+import { Sky } from './Sky';
+import type { Water } from './Water';
+import { hourOf } from '../game/time';
+
+interface Key {
+  h: number;
+  zenith: string;
+  horizon: string;
+  fog: string;
+  sun: string;
+  sunI: number;
+  amb: string;
+  ambI: number;
+}
+
+// Hand-tuned palette: teal-grey days, burnt-orange dawns/dusks, deep blue nights.
+const KEYS: Key[] = [
+  { h: 0, zenith: '#050b14', horizon: '#14232c', fog: '#101b22', sun: '#7f9ccf', sunI: 0.25, amb: '#2a3a55', ambI: 0.55 },
+  { h: 5, zenith: '#0e1c2c', horizon: '#3b3540', fog: '#2a2e36', sun: '#a08aa0', sunI: 0.3, amb: '#3a4055', ambI: 0.6 },
+  { h: 6.5, zenith: '#2c4a63', horizon: '#e08a55', fog: '#9a7a66', sun: '#ffb070', sunI: 1.6, amb: '#6a6070', ambI: 0.85 },
+  { h: 9, zenith: '#3f6f86', horizon: '#b9c2b8', fog: '#8f9e9a', sun: '#ffe6c2', sunI: 2.4, amb: '#7c8c90', ambI: 1.0 },
+  { h: 13, zenith: '#3c6e88', horizon: '#c2c9bd', fog: '#97a5a0', sun: '#fff1d8', sunI: 2.7, amb: '#82939a', ambI: 1.05 },
+  { h: 17, zenith: '#38617a', horizon: '#c9a882', fog: '#9a8f80', sun: '#ffd09a', sunI: 2.1, amb: '#7a7a80', ambI: 0.95 },
+  { h: 19, zenith: '#26384f', horizon: '#e0703f', fog: '#8a5a48', sun: '#ff8a4a', sunI: 1.4, amb: '#5a4a55', ambI: 0.8 },
+  { h: 20.5, zenith: '#0e1a2c', horizon: '#3a2a3a', fog: '#241f28', sun: '#8a7aa8', sunI: 0.35, amb: '#2e3450', ambI: 0.6 },
+  { h: 24, zenith: '#050b14', horizon: '#14232c', fog: '#101b22', sun: '#7f9ccf', sunI: 0.25, amb: '#2a3a55', ambI: 0.55 },
+];
+const STORM = { zenith: new THREE.Color('#2a3330'), horizon: new THREE.Color('#4d5a50'), fog: new THREE.Color('#4a564e') };
+
+const tmpA = new THREE.Color(),
+  tmpB = new THREE.Color();
+function lerpColor(a: string, b: string, t: number, out: THREE.Color): THREE.Color {
+  tmpA.set(a);
+  tmpB.set(b);
+  return out.copy(tmpA).lerp(tmpB, t);
+}
+
+export class Environment {
+  readonly sky = new Sky();
+  readonly sun: THREE.DirectionalLight;
+  readonly hemi: THREE.HemisphereLight;
+  readonly fog: THREE.FogExp2;
+  /** 0..1 storm intensity (Saltstorm). */
+  storm = 0;
+  /** Underwater view override. */
+  underwater = false;
+  fogBase = 0.0042;
+  readonly sunDir = new THREE.Vector3();
+  private fogColor = new THREE.Color();
+  nightFactor = 0;
+
+  constructor(private scene: THREE.Scene) {
+    this.sun = new THREE.DirectionalLight('#ffe0b0', 2.4);
+    this.sun.castShadow = true;
+    this.sun.shadow.camera.near = 1;
+    this.sun.shadow.camera.far = 260;
+    const s = 60;
+    Object.assign(this.sun.shadow.camera, { left: -s, right: s, top: s, bottom: -s });
+    this.sun.shadow.bias = -0.0006;
+    this.sun.shadow.normalBias = 0.04;
+    this.hemi = new THREE.HemisphereLight('#8aa0a8', '#2a3a30', 0.7);
+    this.fog = new THREE.FogExp2('#8f9e9a', this.fogBase);
+    scene.fog = this.fog;
+    scene.add(this.sun, this.sun.target, this.hemi, this.sky.mesh);
+  }
+
+  setShadowMapSize(size: number): void {
+    this.sun.shadow.mapSize.set(size, size);
+    this.sun.shadow.map?.dispose();
+    this.sun.shadow.map = null;
+  }
+
+  update(time: number, camera: THREE.Camera, water: Water | null, realTime: number): void {
+    const h = hourOf(time);
+    let i = 0;
+    while (i < KEYS.length - 2 && KEYS[i + 1]!.h <= h) i++;
+    const a = KEYS[i]!,
+      b = KEYS[i + 1]!;
+    const t = (h - a.h) / (b.h - a.h);
+    const u = this.sky.uniforms;
+    lerpColor(a.zenith, b.zenith, t, u.uZenith.value);
+    lerpColor(a.horizon, b.horizon, t, u.uHorizon.value);
+    lerpColor(a.fog, b.fog, t, this.fogColor);
+    lerpColor(a.sun, b.sun, t, this.sun.color);
+    lerpColor(a.amb, b.amb, t, this.hemi.color);
+    let sunI = a.sunI + (b.sunI - a.sunI) * t;
+    let ambI = a.ambI + (b.ambI - a.ambI) * t;
+
+    // Sun travels east→west; below the horizon we light with a "moon" from the opposite side.
+    const ang = ((h - 6) / 24) * Math.PI * 2;
+    const elev = Math.sin(ang);
+    this.sunDir.set(Math.cos(ang) * 0.8, Math.max(0.12, Math.abs(elev)), -0.45).normalize();
+    if (elev < 0) this.sunDir.x *= -1;
+    this.nightFactor = THREE.MathUtils.clamp(-elev * 3 + 0.2, 0, 1);
+
+    // Storm blend
+    const st = this.storm;
+    if (st > 0) {
+      u.uZenith.value.lerp(STORM.zenith, st * 0.8);
+      u.uHorizon.value.lerp(STORM.horizon, st * 0.8);
+      this.fogColor.lerp(STORM.fog, st * 0.7);
+      sunI *= 1 - st * 0.65;
+      ambI *= 1 - st * 0.2;
+    }
+    this.fog.density = this.fogBase * (1 + st * 3.5);
+    if (this.underwater) {
+      this.fogColor.set('#0b2b2a').multiplyScalar(0.4 + sunI * 0.2);
+      this.fog.density = 0.045;
+    }
+    this.fog.color.copy(this.fogColor);
+    this.scene.background = this.fogColor;
+    u.uFog.value.copy(this.fogColor);
+    u.uSunDir.value.copy(this.sunDir);
+    u.uSunColor.value.copy(this.sun.color);
+    u.uNight.value = this.nightFactor;
+    u.uStorm.value = st;
+    u.uTime.value = realTime;
+    this.sun.intensity = sunI;
+    this.hemi.intensity = ambI;
+    this.hemi.groundColor.set('#2c3a36');
+
+    // Shadow camera follows the player.
+    const cp = camera.position;
+    this.sun.position.set(cp.x + this.sunDir.x * 120, cp.y + this.sunDir.y * 120, cp.z + this.sunDir.z * 120);
+    this.sun.target.position.set(cp.x, cp.y, cp.z);
+    this.sky.follow(camera);
+    this.sky.mesh.visible = !this.underwater;
+
+    if (water) {
+      const wu = water.uniforms;
+      (wu.uSkyZenith!.value as THREE.Color).copy(u.uZenith.value);
+      (wu.uSkyHorizon!.value as THREE.Color).copy(u.uHorizon.value);
+      (wu.uSunDir!.value as THREE.Vector3).copy(this.sunDir);
+      (wu.uSunColor!.value as THREE.Color).copy(this.sun.color).multiplyScalar(Math.min(1, sunI / 2.4));
+      (wu.uFogColor!.value as THREE.Color).copy(this.fogColor);
+      wu.uFogDensity!.value = this.fog.density;
+      wu.uTime!.value = realTime;
+      wu.uWaveScale!.value = 1 + st * 1.6;
+    }
+  }
+}
