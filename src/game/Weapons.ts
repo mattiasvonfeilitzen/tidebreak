@@ -66,7 +66,7 @@ export interface CombatHost {
   readonly headUnder: boolean;
   shake(amount: number): void;
   /** A thrown grenade went off. */
-  explode(pos: THREE.Vector3, info: ThrownInfo): void;
+  explode(pos: THREE.Vector3, info: ThrownInfo, source?: 'player' | 'enemy'): void;
   /** The player stands or swims in water (electric weapons bite back). */
   readonly feetWet: boolean;
   /** Sonar pulse: reveal enemies within `radius` metres. */
@@ -610,6 +610,22 @@ export class WeaponSystem {
     return true;
   }
 
+  /**
+   * An enemy lobs a grenade (bombers, the Captain) or a mortar rocket (the
+   * mech) in a ballistic arc that lands near `to`. It bounces and goes off
+   * when the fuse runs out, just like the player's own.
+   */
+  lob(from: THREE.Vector3, to: THREE.Vector3, info: ThrownInfo): void {
+    const g = 9.8;
+    const flat = Math.hypot(to.x - from.x, to.z - from.z);
+    const tFlight = clamp(flat / 13, 0.7, 2.2);
+    const vel = new THREE.Vector3((to.x - from.x) / tFlight, (to.y - from.y) / tFlight + 0.5 * g * tFlight, (to.z - from.z) / tFlight);
+    const mesh = new THREE.Mesh(this.grenadeGeo, this.grenadeMat);
+    mesh.position.copy(from);
+    this.projectileGroup.add(mesh);
+    this.projectiles.push({ pos: from.clone(), vel, gravity: g, dmg: info.damage, type: info.type, owner: 'enemy', weapon: null, mesh, life: tFlight + 0.45, stuck: false, grenade: { ...info, fuse: tFlight + 0.45 } });
+  }
+
   spawnProjectile(pos: THREE.Vector3, vel: THREE.Vector3, gravity: number, dmg: number, type: DamageType, owner: 'player' | 'enemy', weapon: WeaponDef | null): void {
     const bolt = owner === 'player' ? (weapon?.bolt ?? 'harpoon') : null;
     const mesh =
@@ -633,7 +649,7 @@ export class WeaponSystem {
       const p = this.projectiles[i]!;
       p.life -= dt;
       if (p.life <= 0) {
-        if (p.grenade) host.explode(p.pos.clone(), p.grenade);
+        if (p.grenade) host.explode(p.pos.clone(), p.grenade, p.owner);
         this.projectileGroup.remove(p.mesh);
         this.projectiles.splice(i, 1);
         continue;

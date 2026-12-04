@@ -390,6 +390,7 @@ export const sv = {
   containers: { crate: 'Låda', locker: 'Skåp', chest: 'Kista', safe: 'Kassaskåp' },
   loot: { takeAll: 'Ta allt', take: 'Ta', store: 'Lägg in', empty: 'Tom.', close: 'Stäng', caps: '{n} kapsyler' },
   notify: {
+    legendaryKill: 'Legendarisk {name} fälld. Den bar på något.',
     encounterSea: 'En motor på avstånd. Någon har sett dig.',
     encounterLand: 'Något rör sig i vattnet runt husen.',
     encounterFlotsam: 'Drivgods guppar förbi. Någons förlust.',

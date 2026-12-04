@@ -37,7 +37,7 @@ export interface HudData {
   tideRising: boolean;
   questTitle: string;
   objectives: { text: string; done: boolean; optional: boolean }[];
-  enemy: { name: string; hp: number; level: string } | null;
+  enemy: { name: string; hp: number; level: string; boss?: boolean; legendary?: boolean } | null;
   detection: number;
   combat: boolean;
   crosshairEnemy: boolean;
@@ -257,6 +257,8 @@ export class Hud {
     if (d.enemy) {
       this.set(this.enemyName, 'ename', `${d.enemy.name}${d.enemy.level ? ` <small>${d.enemy.level}</small>` : ''}`, true);
       this.width(this.enemyFill, 'efill', d.enemy.hp);
+      this.cls(this.enemyEl, 'eboss', 'boss', !!d.enemy.boss);
+      this.cls(this.enemyEl, 'eleg', 'legendary', !!d.enemy.legendary);
     }
     // Stealth meter
     const det = d.combat ? 'combat' : d.detection > 0.05 ? 'aware' : 'hidden';

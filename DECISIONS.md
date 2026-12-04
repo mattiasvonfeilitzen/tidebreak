@@ -82,3 +82,16 @@ Löpande logg över designval som fattats självständigt. Nyast sist inom varje
 | D57 | **Slumpmöten släpper aldrig gående fiender på slumpade tak**: bara simmare, flygare och båtar; räder kommer med båt. Ett fientligt möte i taget, försvinner bortom 220 m, aldrig i fristäder. Dödade mötesfiender sparas inte. | Gående fiender på slumpade positioner fastnade eller hamnade i vattnet; möten ska inte fylla sparfilen. |
 | D58 | **Snabbresa kostar speltid** (0,8 m/s till fots, 3,5 m/s med båt) och spärras i strid, inomhus och vid övervikt till fots (inte ombord – lastrummet bär). Ombord följer båten med och förtöjer i fritt vatten med fri himmel minst 22 m från platsen. | Tidvattnet gör tid till en resurs; båten ska alltid finnas där spelaren är. |
 | D59 | **Säkert dykdjup 18 m (+ Djupdykare)**; under det skadar trycket. Djupet mörknar dimman; pannlampan lyser upp en ljuskägla och tonar dimman. | Djupet blir ett tydligt progressionshinder som perks och utrustning låser upp. |
+
+
+## Fas 4 – Innehåll
+
+| # | Beslut | Motivering |
+|---|--------|-----------|
+| D60 | **Unika vapen är vanliga vapendefinitioner med en inbyggd legendarisk effekt** (`unique(id, bas, effekt, ändringar)`) och delar basvapnets moddar. | Inga specialfall i strid eller verkstad; unika känns som ett bättre exemplar av något man känner igen. |
+| D61 | **Legendariska effekter ligger på föremålsstacken** (`ItemStack.legendary`), inte på föremålstypen; sådana stackar slås aldrig ihop. | Samma jaktgevär kan finnas vanligt och "Tidvattnets"; lagras i sparfilen utan nya föremål. |
+| D62 | **Fiendetyperna delas upp i arketyper** (`ai`): närstrid, avstånd, bombare, boss, drönare, kamikaze, torn, båt, orm/svärm, vattenrobot, mek. Nya typer är data + modell; beteendet återanvänds. | 20 fiendetyper utan 20 AI:er. |
+| D63 | **Legendariska fiender slås deterministiskt per spawn-id** (4 % från nivå 5, upp till 10 %), aldrig bossar: ×3 HP, ×1,3 skada, guldring, släpper ett vapen eller en rustningsdel med slumpad legendarisk effekt (värdetak 80 + 30/nivå) plus kapsyler. | Samma plats ger samma utfall vid omladdning; belöningen skalar med spelaren. |
+| D64 | **Fienders sprängladdningar** (bombare, Kaptenen, mekens raketer, pösare och kamikazedrönare vid död) går genom spelarens explosionskod med källan `enemy`: spelarens perks gäller inte, egna sidan tar halv skada, spelaren full. | En explosionskod; fiender kan skada varandra, vilket ger taktik. |
+| D65 | **Story-bossar (Leviatan, mek) väntar på en världsflagga** (`requires` på spawn-gruppen); Kaptenen sitter i Rostbuktens fästning från start. | Huvudstoryn styr när de stora striderna händer; Kaptenen är en valfri tidig utmaning. |
+| D66 | **Tidvaktare placeras inte som fiender i världen.** De dyker upp via uppdrag och anseende (fas 4c/4d). | Fraktionen ska gå att bli vän med; fasta fiendeläger skulle motsäga det. |

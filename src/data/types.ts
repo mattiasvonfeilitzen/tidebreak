@@ -185,7 +185,7 @@ export interface LegendaryDef {
 }
 
 export type EnemyKind = 'human' | 'creature' | 'machine';
-export type AiArchetype = 'melee' | 'ranged' | 'drone' | 'turret' | 'swarm' | 'bomber' | 'ambusher' | 'boss' | 'boat' | 'serpent';
+export type AiArchetype = 'melee' | 'ranged' | 'drone' | 'turret' | 'swarm' | 'bomber' | 'ambusher' | 'boss' | 'boat' | 'serpent' | 'kamikaze' | 'aquabot' | 'mech';
 
 export interface EnemyDef {
   id: string;
@@ -199,7 +199,28 @@ export interface EnemyDef {
   weakness?: Partial<Record<DamageType, number>>;
   speed: number;
   /** Attack definition. */
-  attack: { damage: number; type: DamageType; range: number; rate: number; spread?: number; projectile?: boolean; toxin?: number };
+  attack: {
+    damage: number;
+    type: DamageType;
+    range: number;
+    rate: number;
+    spread?: number;
+    projectile?: boolean;
+    toxin?: number;
+    /** Shot sound (sfx.shot kind) and tracer colour for ranged attackers. */
+    sound?: string;
+    tracer?: string;
+    /** Melee/lunge windup in seconds. */
+    windup?: number;
+  };
+  /** Thrown or lobbed explosives (bombers, bosses): damage, radius, seconds between throws. */
+  lob?: { damage: number; radius: number; every: number; type?: DamageType; toxin?: boolean };
+  /** Blows up on death (bloaters, kamikaze drones). */
+  burst?: { damage: number; radius: number; type: DamageType; toxin?: boolean };
+  /** Boss: no flee, own health bar label, never legendary. */
+  boss?: boolean;
+  /** Model scale (bosses and big variants). */
+  scale?: number;
   sight: number;
   fov: number;
   hearing: number;
@@ -388,7 +409,8 @@ export interface LocationDef {
   /** Prefab id built at this location by the world generator. */
   prefab?: string;
   /** Spawn groups placed here. */
-  spawns?: { enemy: string; count: number; radius?: number; tag?: string; level?: number }[];
+  /** `requires`: a world flag that must be set (story bosses wait for their quest). */
+  spawns?: { enemy: string; count: number; radius?: number; tag?: string; level?: number; requires?: string }[];
   containers?: { loot: string; offset: [number, number, number]; locked?: number; requiresTide?: 'low' | 'high'; kind?: 'crate' | 'locker' | 'chest' | 'safe'; terminal?: string }[];
   /** Terminals placed here (offset from pos). */
   terminals?: { id: string; offset: [number, number, number]; yaw?: number }[];

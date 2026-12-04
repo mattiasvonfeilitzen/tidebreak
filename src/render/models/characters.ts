@@ -22,6 +22,12 @@ const OUTFITS: Record<string, { top: string; bottom: string; acc: string }> = {
   farmer: { top: '#5a7a3a', bottom: '#5a4a3a', acc: '#c8b890' },
   raider: { top: '#5a3a2a', bottom: '#2a2620', acc: '#8a2a1a' },
   player: { top: '#3a4a4a', bottom: '#2a2a2a', acc: '#e0a030' },
+  brute: { top: '#4a2a22', bottom: '#2a2420', acc: '#6a6a64' },
+  bomber: { top: '#6a5a3a', bottom: '#2a2620', acc: '#c8a030' },
+  captain: { top: '#2a2a3a', bottom: '#1e1e22', acc: '#c8a040' },
+  tidewatch: { top: '#3a4a5a', bottom: '#2a3038', acc: '#b8c0c8' },
+  consortium: { top: '#e2e6e8', bottom: '#b8c0c4', acc: '#c83a2a' },
+  deepchild: { top: '#2a4a44', bottom: '#1e2e2a', acc: '#8ac0a0' },
 };
 
 export interface HumanOpts {

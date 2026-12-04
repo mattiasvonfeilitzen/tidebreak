@@ -52,6 +52,7 @@ export const TERMINAL = index(TERMINALS, 'terminal');
 export const ZONE = index(ZONES, 'zone');
 export const INTERIOR = index(INTERIORS, 'interior');
 export { INTERIORS, LEGENDARIES };
+export const ITEMS_LIST = ITEMS;
 export const LEGENDARY = index(LEGENDARIES, 'legendary');
 /** Interior entered from a location (one per location). */
 export const INTERIOR_AT = new Map(INTERIORS.map((i) => [i.location, i]));

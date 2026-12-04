@@ -39,7 +39,7 @@ import { ITEM, LOCATION, NPC, ENEMY, item as itemDef, TERMINAL, BUFF, VENDOR, PE
 import type { InteriorDef } from '../data/types';
 import { buildInterior, type InteriorLayout } from '../world/interior';
 import type { DamageType, WeaponDef, LocationDef, ThrownInfo, BenchId, RecipeDef } from '../data/types';
-import { add, count, remove, rollLoot, weight, carryCapacity, scrap } from './inventory';
+import { add, count, remove, rollLoot, weight, carryCapacity, scrap, legendaryDrop } from './inventory';
 import { playerDamage, enemyDamage, maxHp, xpForLevel, focusHitChance, applyArmor, type BodyPart } from './combat';
 import { derive, stat, toxinMul, critChance, damageBonus, speechCharisma, oxygenCapacity, focusMax, focusRegen, takePerk, raiseAttribute, skillRank, type Derived } from './stats';
 import { equipWeaponStack, wear, takeOff } from './equipment';
@@ -418,7 +418,9 @@ export class Game {
         return self.state.player.level;
       },
       hitPlayer: (dmg, type, from, toxin) => this.damagePlayer(dmg, type, from, 'enemy', toxin),
-      tracer: (a, b) => this.effects.tracer(a, b),
+      tracer: (a, b, c) => this.effects.tracer(a, b, c),
+      lob: (from, to, info) => this.weapons.lob(from, to, info),
+      shake: (a) => (this.shakeAmt = Math.min(0.8, this.shakeAmt + a)),
       get storm() {
         return self.env.storm;
       },
@@ -464,7 +466,7 @@ export class Game {
         return self.player.headUnder;
       },
       shake: (a) => (this.shakeAmt = Math.min(0.6, this.shakeAmt + a)),
-      explode: (pos, info) => this.explode(pos, info),
+      explode: (pos, info, source) => this.explode(pos, info, false, source),
       get feetWet() {
         return self.waterLevel > self.player.body.y + 0.15;
       },
@@ -641,7 +643,7 @@ export class Game {
 
   /** Grenade / explosive detonation: radial damage with falloff and cover. */
   /** `small`: a legendary on-hit blast – quieter, and never hurts the player. */
-  private explode(pos: THREE.Vector3, info: ThrownInfo, small = false): void {
+  private explode(pos: THREE.Vector3, info: ThrownInfo, small = false, source: 'player' | 'enemy' = 'player'): void {
     const s = this.state;
     const emp = info.effect === 'emp';
     const under = pos.y < this.waterLevel;
@@ -653,8 +655,10 @@ export class Game {
     if (small) sfx.impact('metal', pos);
     else sfx.explosion(pos, emp);
     this.enemies.noise(pos, small ? 15 : 45);
+    const hostile = source === 'enemy';
     const bonus = 1 + damageBonus(this.d, 'thrown', info.type);
-    const mul = DIFFICULTY[s.difficulty].dmgDealt * bonus;
+    // Enemy explosives hurt their own side less, and the player's perks don't apply.
+    const mul = hostile ? 0.5 : DIFFICULTY[s.difficulty].dmgDealt * bonus;
     for (const e of [...this.enemies.list]) {
       if (!e.alive) continue;
       const c = e.center.clone();
@@ -672,8 +676,9 @@ export class Game {
           this.enemies.stun(e, 4 * fall + 1.5);
         } else dmg *= 0.25;
       }
-      dmg = applyArmor(dmg, (e.def.armor[info.type] ?? 0) * (1 - Math.min(0.9, stat(this.d, 'armorPen'))));
+      dmg = applyArmor(dmg, (e.def.armor[info.type] ?? 0) * (hostile ? 1 : 1 - Math.min(0.9, stat(this.d, 'armorPen'))));
       const killed = this.enemies.damage(e, dmg, pos, c, 'leg', 0.6);
+      if (hostile) continue;
       this.hud?.hitMarker(killed);
       this.targetEnemy = { e, t: 3 };
     }
@@ -685,7 +690,7 @@ export class Game {
     this.shakeAmt = Math.min(0.8, this.shakeAmt + Math.max(0, 1 - pd / 30) * 0.7);
     if (pd < info.radius && !emp) {
       const fall = 1 - (pd / info.radius) * 0.7;
-      this.damagePlayer(info.damage * fall * 0.6, info.type, pos, 'enemy');
+      this.damagePlayer(info.damage * fall * (hostile ? 1 : 0.6), info.type, pos, 'enemy');
     }
     if (info.effect === 'toxin' && pd < info.radius) this.addToxin(10 * toxinMul(this.d));
   }
@@ -696,9 +701,21 @@ export class Game {
     if (!e.id.startsWith('event:') && !e.id.startsWith('enc:')) s.world.killed.push(e.id);
     addXp(s, e.def.xp * (e.variant === 'young' || e.variant === 'scum' ? 0.8 : 1), this.quests.rulesEvents);
     this.quests.onKill(e.tag);
-    const loot = rollLoot(e.def.loot, new Rng(hashString(e.id) ^ s.world.seed), this.d.attrs.ins + stat(this.d, 'loot') * 3);
+    const rng = new Rng(hashString(e.id) ^ s.world.seed);
+    const loot = rollLoot(e.def.loot, rng, this.d.attrs.ins + stat(this.d, 'loot') * 3);
     e.loot = loot.items;
     e.caps = loot.caps;
+    if (e.legendary) {
+      const drop = legendaryDrop(rng, s.player.level);
+      if (drop) e.loot.push(drop);
+      e.caps += 30 + s.player.level * 4;
+      this.notify(t('notify.legendaryKill', { name: tr(`enemies.${e.def.id}.name`) }), 'good');
+    }
+    // Bloaters and kamikaze drones go off when they die.
+    if (e.def.burst) {
+      const bu = e.def.burst;
+      this.explode(e.center.clone(), { damage: bu.damage * e.dmgMul, type: bu.type, radius: bu.radius, fuse: 0, effect: bu.toxin ? 'toxin' : 'frag' }, false, 'enemy');
+    }
     const id = `corpse:${e.id}`;
     this.interactions.add({ id, kind: 'corpse', pos: new THREE.Vector3(), anchor: e.model.root, data: e });
     // Corpse interaction point a bit above the root.
@@ -765,6 +782,7 @@ export class Game {
     const level = Math.min(band[1], Math.max(band[0], s.player.level));
     loc.spawns!.forEach((sp, gi) => {
       const def = ENEMY.get(sp.enemy)!;
+      if (sp.requires && !s.world.flags[sp.requires]) return;
       for (let n = 0; n < sp.count; n++) {
         const id = `${loc.id}:${gi}:${n}`;
         if (s.world.killed.includes(id)) continue;
@@ -2484,7 +2502,9 @@ export class Game {
     const eye = new THREE.Vector3(bx, pc.eyeY, bz);
     const aimed = this.enemies.raycast(eye, this.viewDir(), 70);
     if (aimed) this.targetEnemy = { e: aimed.enemy, t: Math.max(this.targetEnemy?.t ?? 0, 0.6) };
-    const te = this.targetEnemy?.e;
+    // A boss in the fight keeps its bar up even when it isn't the last thing you hit.
+    const boss = this.enemies.list.find((e) => e.alive && e.def.boss && e.state === 'combat' && Math.hypot(e.body.x - this.player.body.x, e.body.z - this.player.body.z) < 90);
+    const te = this.targetEnemy?.e?.alive ? this.targetEnemy.e : boss;
     const det = this.enemies.detection;
     const time = s.world.time;
     const lvlXp = xpForLevel(p.level),
@@ -2512,7 +2532,7 @@ export class Game {
         tideRising: tideRising(time),
         questTitle: tracked ? tr(`quests.${tracked}.title`) : '',
         objectives,
-        enemy: te && te.alive ? { name: tr(`enemies.${te.def.id}.name`), hp: te.hp / te.maxHp, level: te.variant ? tr(`enemies.variant.${te.variant}`) : '' } : null,
+        enemy: te && te.alive ? { name: (te.legendary ? `★ ${tr('legendary.tag')} ` : '') + tr(`enemies.${te.def.id}.name`), hp: te.hp / te.maxHp, level: te.variant ? tr(`enemies.variant.${te.variant}`) : '', boss: !!te.def.boss, legendary: te.legendary } : null,
         detection: det.level,
         combat: det.combat,
         crosshairEnemy: !!aimed,

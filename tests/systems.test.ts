@@ -2,7 +2,8 @@ import { describe, it, expect } from 'vitest';
 import { stepWeather, stormAt } from '../src/game/weather';
 import { newWeather, createNewGame } from '../src/state/GameState';
 import { HOUR } from '../src/game/time';
-import { ZONE } from '../src/data';
+import { ZONE, ENEMY } from '../src/data';
+import { ZONES } from '../src/data/zones';
 import { pickEncounter, spawnable, levelBand, inHaven } from '../src/game/encounters';
 import { Rng } from '../src/core/Rng';
 import { travelTargets, travelBlock, travelSeconds } from '../src/game/travel';
@@ -70,10 +71,13 @@ describe('random encounters', () => {
 
   it('zone encounters only use swimmers, fliers or boats (never walkers on random roofs)', () => {
     const rng = new Rng(2);
-    for (let i = 0; i < 300; i++) {
-      const p = pickEncounter({ atSea: false, zone: ZONE.get('kransjon')!, level: 3, storm: 0 }, rng);
-      if (p?.kind === 'hostile') expect(['mudcrab', 'scout_drone', 'raider_skiff']).toContain(p.enemy);
-    }
+    for (const zone of ZONES)
+      for (let i = 0; i < 200; i++) {
+        const p = pickEncounter({ atSea: false, zone, level: 3, storm: 0 }, rng);
+        if (p?.kind !== 'hostile') continue;
+        const def = ENEMY.get(p.enemy)!;
+        expect(p.enemy === 'raider_skiff' || !!def.swims || !!def.flies, `${zone.id}: ${p.enemy}`).toBe(true);
+      }
   });
 
   it('checks the water for boats and serpents', () => {

@@ -3,7 +3,7 @@
  * trivially unit-testable and shared by player, containers and vendors.
  */
 import type { GameStateData, ItemStack } from '../state/GameState';
-import { ITEM, item, lootTable } from '../data';
+import { ITEM, ITEMS_LIST, LEGENDARIES, item, lootTable } from '../data';
 import type { Component } from '../data/types';
 import type { Rng } from '../core/Rng';
 import { derive, carryCapacityOf } from './stats';
@@ -144,4 +144,19 @@ export function rollLoot(tableId: string, rng: Rng, luck = 0): { items: ItemStac
   }
   const caps = t.caps ? rng.int(t.caps[0], t.caps[1]) : 0;
   return { items, caps };
+}
+
+/**
+ * The drop from a legendary enemy: a weapon (60 %) or an armor piece with a
+ * random legendary effect of the matching kind. Better gear unlocks with the
+ * player's level (item value ≤ 80 + 30 per level). Uniques are never rolled.
+ */
+export function legendaryDrop(rng: Rng, level: number): ItemStack | null {
+  const weapon = rng.chance(0.6);
+  const cap = 80 + level * 30;
+  const pool = ITEMS_LIST.filter((it) => (weapon ? !!it.weapon && !it.weapon.startsWith('u_') && it.weapon !== 'fists' : !!it.apparel && ['head', 'chest', 'arm', 'leg'].includes(it.apparel.slot)) && !it.questItem && it.value <= cap);
+  const effects = LEGENDARIES.filter((l) => l.kind === (weapon ? 'weapon' : 'armor'));
+  if (!pool.length || !effects.length) return null;
+  const it = rng.pick(pool);
+  return { id: it.id, count: 1, legendary: rng.pick(effects).id };
 }
