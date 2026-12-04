@@ -7,7 +7,7 @@
  */
 import type { GameStateData } from '../state/GameState';
 import type { ObjectiveDef, QuestStageDef } from '../data/types';
-import { QUEST, quest as questDef } from '../data';
+import { QUEST, DIALOGUES, quest as questDef } from '../data';
 import { applyEffects, evalCondition, resolveVar, type RulesEvents } from './rules';
 import { count } from './inventory';
 import { tidePhase } from './time';
@@ -158,12 +158,12 @@ export class QuestEngine {
   }
 
   // ---------------------------------------------------------------- notifications
-  private bump(kind: ObjectiveDef['kind'], target: string, n = 1): void {
+  private bump(kind: ObjectiveDef['kind'], target: string, n = 1, skip?: Set<string>): void {
     for (const id of this.active()) {
       const st = this.stageDef(id);
       const q = this.s.quests[id]!;
       for (const o of st?.objectives ?? []) {
-        if (o.kind !== kind || o.target !== target || q.done.includes(o.id)) continue;
+        if (o.kind !== kind || o.target !== target || q.done.includes(o.id) || skip?.has(`${id}/${o.id}`)) continue;
         if (o.requiresTide && tidePhase(this.s.world.time) !== o.requiresTide && kind !== 'collect') continue;
         const key = `q:${id}:${o.id}`;
         const v = ((this.s.world.flags[key] as number) || 0) + n;
@@ -177,8 +177,9 @@ export class QuestEngine {
     this.bump('kill', tag);
   }
   onTalk(npc: string): void {
-    // Talk objectives complete via dialogue effects; plain talk completes if no effect does.
-    this.bump('talk', npc);
+    // A talk objective that some dialogue choice completes explicitly waits for that
+    // choice; any other talk objective completes when the conversation ends.
+    this.bump('talk', npc, 1, explicitTalk());
   }
   onInteract(id: string): void {
     this.bump('interact', id);
@@ -205,4 +206,16 @@ export class QuestEngine {
       }
     }
   }
+}
+
+let explicit: Set<string> | null = null;
+/** "quest/objective" pairs that a dialogue effect completes explicitly. */
+function explicitTalk(): Set<string> {
+  if (explicit) return explicit;
+  explicit = new Set();
+  for (const d of DIALOGUES)
+    for (const n of d.nodes)
+      for (const e of [...(n.effects ?? []), ...n.options.flatMap((o) => o.effects ?? [])])
+        if ('completeObjective' in e) explicit.add(`${e.completeObjective.quest}/${e.completeObjective.objective}`);
+  return explicit;
 }
