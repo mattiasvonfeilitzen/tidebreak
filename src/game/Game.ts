@@ -263,6 +263,7 @@ export class Game {
     this.quests = new QuestEngine(state, this.questEvents(), this.rulesEvents());
     this.chunks = new ChunkManager(this.collision, this.worldHooks(), renderer.preset.shadows);
     this.chunks.setRadii(renderer.preset.chunkRadius, renderer.preset.drawDistance);
+    this.chunks.frameMs = renderer.preset.streamMs;
     this.scene.add(this.chunks.root);
     this.settlements = new Settlements(
       this.collision,
@@ -3383,6 +3384,8 @@ export class Game {
     this.camera.far = this.renderer.preset.drawDistance + 300;
     this.env.setShadowMapSize(this.renderer.preset.shadowMapSize);
     this.chunks.setRadii(this.renderer.preset.chunkRadius, this.renderer.preset.drawDistance);
+    this.water.setSegments(this.renderer.preset.waterSegments);
+    this.chunks.frameMs = this.renderer.preset.streamMs;
     this.effects.budget = this.renderer.preset.particles;
     this.precip.budget = Math.min(1, this.renderer.preset.particles);
     this.camera.updateProjectionMatrix();

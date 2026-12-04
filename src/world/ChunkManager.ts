@@ -127,6 +127,8 @@ export class ChunkManager {
   private activeLights: THREE.PointLight[] = [];
   fullRadius = 3;
   lodRadius = 7;
+  /** Milliseconds a frame may spend building chunks (beyond the first one). */
+  frameMs = 6;
   /** Generated chunk count since start (debug overlay). */
   generated = 0;
 
@@ -204,11 +206,16 @@ export class ChunkManager {
     }
     const pri = (q: { cx: number; cz: number; level: string }) => Math.hypot(q.cx - ccx, q.cz - ccz) + (q.level === 'full' ? 0 : 100);
     this.queue.sort((a, b) => pri(a) - pri(b));
+    // Stream nearest first: at least one chunk a frame, then more while the
+    // frame's time budget lasts (a far LOD chunk costs about as much to build
+    // as a near one, so counting them cheaper caused hitches on the move).
+    const t0 = performance.now();
     let n = 0;
     while (this.queue.length && n < budget) {
       const q = this.queue.shift()!;
       this.load(q.cx, q.cz, q.level);
       n += q.level === 'full' ? 1 : 0.34;
+      if (performance.now() - t0 > this.frameMs) break;
     }
     this.updateLights(x, z);
   }

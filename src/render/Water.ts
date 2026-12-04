@@ -34,11 +34,12 @@ export class Water {
   readonly mesh: THREE.Mesh;
   readonly uniforms: Record<string, THREE.IUniform>;
   private size: number;
+  private segments: number;
 
   constructor(segments: number, size = 700) {
     this.size = size;
-    const geo = new THREE.PlaneGeometry(size, size, segments, segments);
-    geo.rotateX(-Math.PI / 2);
+    this.segments = segments;
+    const geo = Water.grid(size, segments);
     const waveUniform = WAVES.map(([dx, dz, len, amp]) => {
       const l = Math.hypot(dx, dz);
       return new THREE.Vector4(dx / l, dz / l, (Math.PI * 2) / len, amp);
@@ -153,6 +154,20 @@ export class Water {
     this.mesh = new THREE.Mesh(geo, mat);
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = 5;
+  }
+
+  private static grid(size: number, segments: number): THREE.BufferGeometry {
+    const geo = new THREE.PlaneGeometry(size, size, segments, segments);
+    geo.rotateX(-Math.PI / 2);
+    return geo;
+  }
+
+  /** Rebuild the surface grid when the quality preset changes. */
+  setSegments(segments: number): void {
+    if (segments === this.segments) return;
+    this.segments = segments;
+    this.mesh.geometry.dispose();
+    this.mesh.geometry = Water.grid(this.size, segments);
   }
 
   /** Snap the grid to the camera (in whole cells, to avoid vertex swimming). */

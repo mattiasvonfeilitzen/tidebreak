@@ -15,17 +15,19 @@ export interface QualityPreset {
   waterSegments: number;
   particles: number;
   reflections: boolean;
+  /** Milliseconds per frame for streaming the world in. */
+  streamMs: number;
 }
 
 export function qualityPreset(q: Quality, dpr: number): QualityPreset {
   switch (q) {
     case 'low':
-      return { pixelRatio: Math.min(dpr, 1) * 0.8, shadows: false, shadowMapSize: 512, drawDistance: 260, chunkRadius: 2, waterSegments: 64, particles: 0.4, reflections: false };
+      return { pixelRatio: Math.min(dpr, 1) * 0.8, shadows: false, shadowMapSize: 512, drawDistance: 260, chunkRadius: 2, waterSegments: 64, particles: 0.4, reflections: false, streamMs: 3 };
     case 'medium':
-      return { pixelRatio: Math.min(dpr, 1.5), shadows: true, shadowMapSize: 1024, drawDistance: 420, chunkRadius: 3, waterSegments: 128, particles: 0.7, reflections: true };
+      return { pixelRatio: Math.min(dpr, 1.5), shadows: true, shadowMapSize: 1024, drawDistance: 420, chunkRadius: 3, waterSegments: 128, particles: 0.7, reflections: true, streamMs: 5 };
     case 'high':
     default:
-      return { pixelRatio: Math.min(dpr, 2), shadows: true, shadowMapSize: 2048, drawDistance: 600, chunkRadius: 4, waterSegments: 192, particles: 1, reflections: true };
+      return { pixelRatio: Math.min(dpr, 2), shadows: true, shadowMapSize: 2048, drawDistance: 600, chunkRadius: 4, waterSegments: 192, particles: 1, reflections: true, streamMs: 6 };
   }
 }
 
