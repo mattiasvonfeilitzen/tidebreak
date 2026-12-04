@@ -4,6 +4,7 @@
  * Lägg till nya språk genom att skapa en fil som exporterar Partial<typeof sv>
  * och registrera den i i18n/index.ts.
  */
+import { debugText } from './sv/debug';
 import { items, components, enemies, npcs, zones, locations, build } from './sv/items';
 import { quests } from './sv/quests';
 import { storyText } from './sv/story';
@@ -147,6 +148,7 @@ export const sv = {
     unarmed: 'Obeväpnad',
     hull: 'SKROV',
     core: 'KÄRNA',
+    wheelHint: 'Välj vapen · Z eller Esc stänger',
     tip: 'TIPS',
     storm: '⛈ Saltstorm',
     knots: '{n} kn',
@@ -563,6 +565,7 @@ export const sv = {
   settlement: settlementsText,
   suit: suitText,
   tips: tipsText,
+  debug: debugText,
   settlementUi: {
     tab: 'Byar',
     none: 'Du har inga bosättningar än. Takbyn räknar med dig.',
@@ -647,15 +650,6 @@ export const sv = {
     menu: 'Huvudmenyn',
   },
   compass: { n: 'N', e: 'Ö', s: 'S', w: 'V' },
-  tutorial: {
-    move: 'WASD för att gå · Mus för att se dig omkring · Mellanslag hoppar',
-    moveTouch: 'Vänster tumme: gå · Dra på höger sida: titta',
-    dive: 'I vattnet: håll C/Huka för att dyka, Mellanslag för att stiga. Håll koll på syret.',
-    interact: '[E] / Använd för att prata, plocka upp och öppna',
-    pip: '[Tab/I] / Vågen öppnar din handdator: förråd, dagbok, karta och tidvatten.',
-    shoot: 'Vänsterklick skjuter · Högerklick siktar · R laddar om · 1–4 byter vapen',
-    build: 'Använd verkstadsbänken för att bygga. Material tas från din packning.',
-  },
 };
 
 /** Recursively widen literal types to string so translations can differ. */

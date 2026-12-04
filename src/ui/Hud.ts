@@ -80,6 +80,8 @@ export class Hud {
   private compassStrip: HTMLElement;
   private compassMarks: HTMLElement;
   private clockEl: HTMLElement;
+  /** Called on three quick taps on the clock (opens the debug panel). */
+  onSecret: (() => void) | null = null;
   private tideEl: HTMLElement;
   private questEl: HTMLElement;
   private enemyEl: HTMLElement;
@@ -130,6 +132,16 @@ export class Hud {
     this.clockEl = h('div', { class: 'clock' });
     this.tideEl = h('div', { class: 'tide' });
     const timeBox = h('div', { class: 'timebox' }, this.clockEl, this.tideEl);
+    // Hidden way into the debug panel on touch screens: three quick taps on the clock.
+    let taps: number[] = [];
+    timeBox.addEventListener('pointerdown', () => {
+      const now = performance.now();
+      taps = [...taps.filter((x) => now - x < 1200), now];
+      if (taps.length >= 3) {
+        taps = [];
+        this.onSecret?.();
+      }
+    });
     this.questEl = h('div', { class: 'tracker' });
     this.enemyFill = h('div', { class: 'fill' });
     this.enemyName = h('div', { class: 'ename' });

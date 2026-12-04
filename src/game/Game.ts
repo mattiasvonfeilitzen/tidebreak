@@ -35,7 +35,7 @@ import { addXp, applyEffects, resolveVar, type RulesEvents } from './rules';
 import { DialogueRunner } from './Dialogue';
 import { Settlements, BuildMode, SETTLEMENTS } from './Settlement';
 import { LOCATIONS } from '../data/locations';
-import { ITEM, LOCATION, NPC, ENEMY, item as itemDef, TERMINAL, BUFF, VENDOR, PERK, ZONE, INTERIOR, INTERIORS, LEGENDARY, FACTION, COMPANION, QUEST, DIALOGUE, PLACEMENTS, SETTLEMENT } from '../data';
+import { ITEM, LOCATION, NPC, ENEMY, item as itemDef, TERMINAL, BUFF, VENDOR, PERK, ZONE, INTERIOR, INTERIORS, LEGENDARY, FACTION, COMPANION, QUEST, DIALOGUE, PLACEMENTS, SETTLEMENT, ITEMS_LIST } from '../data';
 import { hostileTo, changeRep, factionDiscount, ATTACK_PENALTY, KILL_PENALTY } from './factions';
 import { Companions, type CompanionHost } from './Companions';
 import { recruit as recruitCompanion, dismiss as dismissCompanion, companionState } from './affinity';
@@ -48,6 +48,8 @@ import { ORCA_MODS } from '../data/companions';
 import { Placements, type PlacementHost, findSpot } from './Placements';
 import { simulate, ensure as settlementState, isOwned, resolveAttack, collectCaps, tideRate as tideRateAt, findSettler, settlerLook, assignJob, routes as settlementRoutes, caravanAt, dockPos, moveSettler, repairAll, giveRequest, settleConflict, CALM_DIFFICULTY } from './settlementSim';
 import { SettlerUi, eventText, type SettlementUiHost } from '../ui/settlementUi';
+import { DebugUi, type DebugHost } from '../ui/debugUi';
+import { WeaponWheel } from '../ui/weaponWheel';
 import { SuitUi } from '../ui/suitUi';
 import { suitFrameModel } from '../render/models/suit';
 import { caravanBarge } from '../render/models/boat';
@@ -110,9 +112,9 @@ interface ElevatorData {
   index: number;
 }
 
-type Modal = 'none' | 'suit' | 'settler' | 'pip' | 'dialogue' | 'loot' | 'sleep' | 'death' | 'bench' | 'trade' | 'hack' | 'lock' | 'note' | 'storage' | 'yard' | 'epilogue';
+type Modal = 'none' | 'wheel' | 'debug' | 'suit' | 'settler' | 'pip' | 'dialogue' | 'loot' | 'sleep' | 'death' | 'bench' | 'trade' | 'hack' | 'lock' | 'note' | 'storage' | 'yard' | 'epilogue';
 /** Modals that pause the world (everything except the death screen's slow fall). */
-const FROZEN: readonly Modal[] = ['pip', 'loot', 'sleep', 'dialogue', 'death', 'bench', 'trade', 'hack', 'lock', 'note', 'storage', 'yard'];
+const FROZEN: readonly Modal[] = ['wheel', 'debug', 'pip', 'loot', 'sleep', 'dialogue', 'death', 'bench', 'trade', 'hack', 'lock', 'note', 'storage', 'yard'];
 
 /** Fokus-läge: Focus points per queued shot (before perks). */
 const FOCUS_COST = 22;
@@ -166,6 +168,10 @@ export class Game {
   private spawnTimer = 0;
   private questTimer = 0;
   private modal: Modal = 'none';
+  private debugUi: DebugUi | null = null;
+  private wheel: WeaponWheel | null = null;
+  /** Debug: no damage, oxygen or toxin. */
+  private god = false;
   private pip: Pip | null = null;
   private dialogueUi: DialogueUi | null = null;
   private dialogue: DialogueRunner | null = null;
@@ -306,6 +312,7 @@ export class Game {
     this.wirePlayer();
     if (uiRoot) {
       this.hud = new Hud(uiRoot);
+      this.hud.onSecret = () => this.openDebug();
       this.fadeEl = h('div', { class: 'fade passive' });
       uiRoot.appendChild(this.fadeEl);
       this.ambience.start();
@@ -765,6 +772,7 @@ export class Game {
   }
 
   private addToxin(n: number): void {
+    if (this.god && n > 0) return;
     const p = this.state.player;
     const before = p.toxin;
     p.toxin = clamp(p.toxin + n, 0, this.maxHp().base - 10);
@@ -774,7 +782,7 @@ export class Game {
 
   private damagePlayer(amount: number, type: DamageType, from: THREE.Vector3 | null, source: 'enemy' | 'fall' | 'drown', toxin = 0): void {
     const s = this.state;
-    if (s.player.hp <= 0 || this.attract) return;
+    if (s.player.hp <= 0 || this.attract || this.god) return;
     if (source === 'enemy') amount = this.boats.absorb(amount);
     const dmg = source === 'enemy' ? enemyDamage(amount, type, this.d.dr[type], s.difficulty, this.player.depth > 0.4) : amount;
     s.player.hp -= dmg;
@@ -1472,6 +1480,96 @@ export class Game {
   }
 
   /** Talking to a settler opens their panel. */
+  /** The weapon wheel: carried weapons in a ring; the world waits. */
+  private openWheel(): void {
+    if (!this.uiRoot) return;
+    this.modal = 'wheel';
+    this.input.exitPointerLock();
+    this.wheel = new WeaponWheel(this.uiRoot, {
+      state: this.state,
+      equip: (id) => {
+        if (id !== (this.state.equipped.weapon ?? null)) this.weapons.equipItem(id);
+      },
+      close: () => this.closeModal(),
+    });
+  }
+
+  /** The debug panel (F9 or three taps on the clock). */
+  private openDebug(): void {
+    if (!this.uiRoot || this.modal !== 'none') return;
+    const s = this.state;
+    this.modal = 'debug';
+    this.input.exitPointerLock();
+    const host: DebugHost = {
+      state: s,
+      god: this.god,
+      setGod: (on) => (this.god = host.god = on),
+      teleport: (id) => void this.debugTeleport(id),
+      give: (id, n) => {
+        const lower = id.toLowerCase();
+        const item = ITEM.has(id) ? id : ITEMS_LIST.find((it) => tr(`items.${it.id}.name`).toLowerCase() === lower)?.id;
+        if (!item) {
+          this.notify(t('debug.noItem'), 'bad');
+          return false;
+        }
+        add(s.inventory, item, n);
+        this.notify(t('debug.given', { n, item: tr(`items.${item}.name`) }), 'good');
+        return true;
+      },
+      caps: (n) => (s.caps += n),
+      xp: (n) => addXp(s, n, this.quests.rulesEvents),
+      heal: () => {
+        const p = s.player;
+        p.toxin = 0;
+        p.hp = this.maxHp().effective;
+        p.oxygen = 1;
+        for (const k of Object.keys(p.limbs) as (keyof typeof p.limbs)[]) p.limbs[k] = 1;
+      },
+      skipTo: (kind) => {
+        s.world.time += timeUntilTide(s.world.time, kind);
+        this.waterLevel = this.computeWater();
+      },
+      advance: (h) => {
+        s.world.time += h * HOUR;
+        this.waterLevel = this.computeWater();
+      },
+      storm: (on) => {
+        const w = s.world.weather;
+        w.storm = w.target = on ? 0.95 : 0;
+        this.env.storm = w.storm;
+      },
+      stormy: () => this.env.storm > 0.5,
+      setStage: (q, n) => {
+        if (!s.quests[q]) this.quests.start(q);
+        const st = s.quests[q]!;
+        st.status = 'active';
+        this.quests.setStage(q, n);
+        this.notify(t('debug.stageSet', { q: tr(`quests.${q}.title`), n }), 'quest');
+      },
+      complete: (q) => {
+        if (!s.quests[q]) this.quests.start(q);
+        this.quests.complete(q);
+      },
+      close: () => this.closeModal(),
+    };
+    this.debugUi = new DebugUi(this.uiRoot, host);
+  }
+
+  /** Debug teleport: no travel time, no blocks, and out of any interior first. */
+  private async debugTeleport(id: string): Promise<void> {
+    const loc = LOCATION.get(id);
+    if (!loc) return;
+    this.closeModal();
+    if (this.interiorDef) await this.leaveInterior();
+    if (this.boats.driving) this.boats.disembark?.();
+    this.encounters.clear();
+    this.chunks.preload(loc.pos[0], loc.pos[2]);
+    const p = this.landingNear(loc);
+    this.player.setPosition(p[0], p[1], p[2]);
+    if (!this.state.world.discovered.includes(id)) this.state.world.discovered.push(id);
+    this.notify(t('debug.moved', { loc: tr(`locations.${id}.name`) }));
+  }
+
   private openSettler(id: string): void {
     const f = findSettler(this.state, id);
     if (!f || !this.uiRoot) return;
@@ -1647,6 +1745,21 @@ export class Game {
     // Ride floaters.
     for (const f of this.chunks.floaters.values()) if (f.owns(b.ground)) b.y += f.lastDy;
     if (!this.interiorDef && !frozenWorld) this.encounters.update(wdt, this.realTime);
+    if (this.input.pressed('weaponWheel')) {
+      if (this.modal === 'wheel') this.closeModal();
+      else if (this.modal === 'none' && !this.build.active && !this.focus && !this.boats.driving && s.player.hp > 0) this.openWheel();
+    }
+    if (this.modal === 'wheel' && this.wheel) {
+      const inp = this.input;
+      if (inp.pressed('menuLeft') || inp.pressed('menuUp')) this.wheel.step(-1);
+      else if (inp.pressed('menuRight') || inp.pressed('menuDown')) this.wheel.step(1);
+      else if (inp.pressed('menuAccept')) this.wheel.accept();
+      else if (inp.pressed('menuBack')) this.closeModal();
+    }
+    if (this.input.pressed('debug')) {
+      if (this.modal === 'debug') this.closeModal();
+      else if (this.modal === 'none') this.openDebug();
+    }
     if (this.input.pressed('suit') && this.modal === 'none' && !this.build.active && s.suit?.wearing) this.exitSuit();
     if (this.input.pressed('light') && this.modal === 'none' && !this.build.active) {
       this.lampOn = !this.lampOn;
@@ -1775,7 +1888,7 @@ export class Game {
     // Oxygen (a crippled torso can't hold its breath as long)
     const cap = oxygenCapacity(d) * (p.limbs.torso <= 0 ? 0.7 : 1);
     if (this.player.headUnder) {
-      p.oxygen = Math.max(0, p.oxygen - dt / cap);
+      if (!this.god) p.oxygen = Math.max(0, p.oxygen - dt / cap);
       if (Math.random() < dt * 0.7) this.effects.bubbles(new THREE.Vector3(this.player.body.x, this.player.eyeY, this.player.body.z), 3);
       if (p.oxygen <= 0) {
         this.drownTick -= dt;
@@ -3142,6 +3255,10 @@ export class Game {
     this.noteUi = null;
     this.suitUi?.remove();
     this.suitUi = null;
+    this.debugUi?.remove();
+    this.debugUi = null;
+    this.wheel?.remove();
+    this.wheel = null;
     if (this.settlerUi) {
       const n = this.npcs.get(this.settlerUi.id);
       if (n) n.talking = false;
