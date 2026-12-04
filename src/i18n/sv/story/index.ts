@@ -4,9 +4,10 @@ import { text as factions } from './factions';
 import { text as sideA } from './sideA';
 import { text as sideB } from './sideB';
 import { text as radiant } from './radiant';
+import { text as settlements } from './settlements';
 
 type Text = { quests: object; dlg: object; npcs: object; items: object; story: object; endings?: object };
-const mods: Text[] = [main, factions, sideA, sideB, radiant];
+const mods: Text[] = [main, factions, sideA, sideB, radiant, settlements];
 // endings.extra is shared: every module may add its own epilogue lines there.
 const merge = (k: keyof Text) => {
   const out = Object.assign({}, ...mods.map((m) => m[k] ?? {})) as Record<string, unknown>;

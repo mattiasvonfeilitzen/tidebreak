@@ -10,11 +10,11 @@
  * grid for structural parts and 90° rotations. Placement is validated
  * against the settlement area, overlaps and available components.
  */
-import { perkStats } from './stats';
+import { stats as simStats, tideRate, hasSpec, type SettlementStats } from './settlementSim';
 import * as THREE from 'three';
-import type { BuildableDef } from '../data/types';
+import type { BuildableDef, SettlementDef } from '../data/types';
 import { BUILDABLES } from '../data/buildables';
-import { BUILDABLE, LOCATION } from '../data';
+import { BUILDABLE, LOCATION, SETTLEMENT_DEFS } from '../data';
 import { ChunkCtx, type MatKey } from '../world/ChunkCtx';
 import { drawBuildable } from '../render/models/buildables';
 import type { CollisionWorld, Collider } from './physics';
@@ -24,18 +24,9 @@ import { canAffordShared, payShared } from './boatLogic';
 import { facadeMaterials, concreteMaterial, woodMaterial, metalMaterial, propMaterial, clothMaterial, glowMaterial } from '../render/materials';
 import { rayGround } from './Weapons';
 
-export interface SettlementArea {
-  id: string;
-  /** Location providing the centre. */
-  location: string;
-  /** Half-size of the square build area (m). */
-  half: number;
-  /** Lowest/highest build height relative to the location y. */
-  minY: number;
-  maxY: number;
-}
-
-export const SETTLEMENTS: SettlementArea[] = [{ id: 'takbyn', location: 'takbyn', half: 15.5, minY: -1, maxY: 8 }];
+export type SettlementArea = SettlementDef;
+/** Every settlement (data/settlements.ts); the player owns those whose claim holds. */
+export const SETTLEMENTS: SettlementArea[] = SETTLEMENT_DEFS;
 
 export function matFor(k: MatKey): THREE.Material {
   switch (k) {
@@ -69,14 +60,7 @@ interface Built {
   lights: THREE.PointLight[];
 }
 
-export interface SettlementStats {
-  food: number;
-  water: number;
-  power: number;
-  defense: number;
-  beds: number;
-  happiness: number;
-}
+export type { SettlementStats };
 
 export interface SettlementHooks {
   /** A placed object you can use (bed, workbench, detox station). */
@@ -184,28 +168,9 @@ export class Settlements {
     return this.built.get(sid)?.get(uid)?.group ?? null;
   }
 
+  /** Production, needs and happiness (game/settlementSim.ts). */
   stats(sid: string): SettlementStats {
-    const s: SettlementStats = { food: 0, water: 0, power: 0, defense: 0, beds: 0, happiness: 0 };
-    let happy = 0;
-    let powerNeed = 0;
-    for (const o of this.data(sid).objects) {
-      const d = BUILDABLE.get(o.b);
-      if (!d) continue;
-      const p = d.provides ?? {};
-      s.food += p.food ?? 0;
-      s.water += p.water ?? 0;
-      s.power += p.power ?? 0;
-      s.defense += p.defense ?? 0;
-      s.beds += p.beds ?? 0;
-      happy += p.happiness ?? 0;
-      powerNeed += d.power ?? 0;
-    }
-    // Three existing settlers live in Takbyn; happiness reacts to their needs being met.
-    const settlers = 3;
-    const need = (have: number) => Math.min(1, have / settlers);
-    s.happiness = Math.round(Math.min(100, 30 + need(s.food) * 20 + need(s.water) * 20 + need(s.beds) * 15 + Math.min(15, happy * 3) - (powerNeed > s.power ? 10 : 0) + (perkStats(this.state).settlerHappiness ?? 0)));
-    s.food = Math.round(s.food * 10) / 10;
-    return s;
+    return simStats(this.state, sid, { tideRate: tideRate(this.state.world.time) });
   }
 
   inArea(sid: string, x: number, y: number, z: number): boolean {
@@ -229,7 +194,7 @@ export class BuildMode {
   rot = 0;
   removing = false;
   valid = false;
-  reason: 'ok' | 'outside' | 'blocked' | 'cost' | 'none' = 'none';
+  reason: 'ok' | 'outside' | 'blocked' | 'cost' | 'spec' | 'none' = 'none';
   readonly ghost = new THREE.Group();
   private ghostMat = new THREE.MeshBasicMaterial({ color: '#40ff80', transparent: true, opacity: 0.38, depthWrite: false });
   private ghostFor = '';
@@ -344,6 +309,7 @@ export class BuildMode {
     this.reason = 'ok';
     if (!this.settlements.inArea(this.sid, p.x, p.y, p.z)) this.reason = 'outside';
     else if (this.overlaps(p)) this.reason = 'blocked';
+    else if (def.needsSpec && !hasSpec(this.state, def.needsSpec)) this.reason = 'spec';
     else if (!canAffordShared(this.state, def.cost)) this.reason = 'cost';
     this.valid = this.reason === 'ok';
     this.ghostMat.color.set(this.valid ? '#40ff80' : '#ff5040');

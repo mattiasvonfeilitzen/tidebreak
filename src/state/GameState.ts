@@ -4,6 +4,7 @@
  * are rebuilt from it. Systems read and mutate this object directly.
  */
 import type { Difficulty } from '../core/Settings';
+import type { SettlerJob, SettlerSpec, SettlerTrait } from '../data/types';
 
 export type AttributeId = 'str' | 'end' | 'pre' | 'tec' | 'cha' | 'ins';
 export const ATTRIBUTES: readonly AttributeId[] = ['str', 'end', 'pre', 'tec', 'cha', 'ins'];
@@ -97,9 +98,52 @@ export interface PlacedObject {
   rot: number;
 }
 
+/** A generated settler (residents from story NPCs are not stored here). */
+export interface SettlerState {
+  id: string;
+  name: string;
+  /** Model/look seed. */
+  seed: number;
+  traits: [SettlerTrait, SettlerTrait];
+  spec: SettlerSpec;
+  job: SettlerJob;
+  /** Trade route partner (job 'route'). */
+  route?: string;
+  happiness: number;
+  /** Hours spent unhappy (< 20) in a row; they leave after a while. */
+  sulk?: number;
+}
+
+export interface SettlementEvent {
+  t: number;
+  key: string;
+  params?: Record<string, string | number>;
+}
+
 export interface SettlementState {
   objects: PlacedObject[];
   nextUid: number;
+  // ---- simulation (game/settlementSim.ts); optional so older saves load as-is
+  settlers?: SettlerState[];
+  /** Stockpiles (units: one settler-day). */
+  food?: number;
+  water?: number;
+  /** Caps earned by shops, collected when the player comes by. */
+  caps?: number;
+  /** Mean settler happiness 0–100. */
+  happiness?: number;
+  /** World time of the last simulated hour. */
+  lastTick?: number;
+  /** Placed objects broken by raids or storms (uids); they produce nothing until repaired. */
+  damaged?: number[];
+  /** An attack under way while the player is there. */
+  attack?: { kind: 'raid' | 'creatures'; strength: number; until: number };
+  /** A settler's request for an item. */
+  request?: { settler: string; item: string; count: number; until: number };
+  /** Settlers at odds with each other (ids), until talked down or time passes. */
+  conflict?: { a: string; b: string; until: number };
+  /** Recent events, newest last (shown in the Pip). */
+  log?: SettlementEvent[];
 }
 
 /** Boat upgrade tracks (level 0 = stock). */

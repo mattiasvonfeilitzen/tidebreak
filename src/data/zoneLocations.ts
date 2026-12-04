@@ -515,4 +515,50 @@ export const ZONE_LOCATIONS: LocationDef[] = [
       { enemy: 'deepneck', count: 1, radius: 10, tag: 'stormwreck' },
     ],
   },
+  // ------------------------------------------------------------ Settlements (phase 5, docs/SETTLEMENTS.md)
+  // Each prefab has a flat deck at pos[1] centred on pos (the build area) and a workshop bench.
+  {
+    // A grounded work pontoon on a drowned motorway bridge, in open water between Kransjön and Sänkan.
+    id: 'pontonen',
+    zone: 'kransjon',
+    kind: 'settlement',
+    pos: [360, 3, 320],
+    radius: 35,
+    prefab: 'settlement_pontoon',
+    span: 48,
+    fastTravel: true,
+  },
+  {
+    // Tanker at anchor in open water west of Rostbukten; the build area is the foredeck.
+    id: 'sigrid',
+    zone: 'rostbukten',
+    kind: 'settlement',
+    pos: [-1130, 5, -430],
+    radius: 45,
+    prefab: 'settlement_tanker',
+    span: 56,
+    fastTravel: true,
+  },
+  {
+    // Water tower on a Kelpskogen block; the build area is the flat top of the tank.
+    id: 'vattentornet',
+    zone: 'kelpskogen',
+    kind: 'settlement',
+    pos: roof(6, 17, 22),
+    radius: 35,
+    prefab: 'water_tower',
+    span: 20,
+    fastTravel: true,
+  },
+  {
+    // Observation deck on top of a Glasrevet tower (late game); a lift runs up from the waterline.
+    id: 'observationsdacket',
+    zone: 'glasrevet',
+    kind: 'settlement',
+    pos: roof(18, -16, 68),
+    radius: 40,
+    prefab: 'observation_deck',
+    span: 24,
+    fastTravel: true,
+  },
 ];

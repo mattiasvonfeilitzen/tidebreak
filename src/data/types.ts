@@ -682,6 +682,18 @@ export interface BuildableDef {
   snap: number;
   /** Settlement resources provided. */
   provides?: Partial<Record<'food' | 'water' | 'power' | 'defense' | 'beds' | 'happiness', number>>;
+  /**
+   * Needs a settler working it to produce (game/settlementSim.ts): crops ('food'),
+   * guard posts/turret operators ('defense'), stalls ('shop'), clinic beds ('clinic').
+   * Objects without `work` produce on their own (purifiers, turrets, generators).
+   */
+  work?: SettlerJob;
+  /** Power output scales with how fast the tide is changing (tidal turbine). */
+  tidal?: boolean;
+  /** Recruitment radio: settlers arrive while beds are free. */
+  beacon?: boolean;
+  /** Only buildable when a settler with this specialisation lives in the settlement. */
+  needsSpec?: SettlerSpec;
   /** Power required to operate. */
   power?: number;
   /** Can be placed on water (floats). */
@@ -692,4 +704,45 @@ export interface BuildableDef {
   /** Crafting bench type (interact 'workbench'). */
   bench?: BenchId;
   requiresPerk?: { id: string; rank: number };
+}
+
+// ---------------------------------------------------------------- settlements
+export type SettlerSpec = 'technician' | 'farmer' | 'guard' | 'trader' | 'doctor' | 'smuggler';
+export type SettlerTrait =
+  | 'diligent'
+  | 'lazy'
+  | 'suspicious'
+  | 'cheerful'
+  | 'gloomy'
+  | 'quarrelsome'
+  | 'brave'
+  | 'timid'
+  | 'generous'
+  | 'stingy'
+  | 'curious'
+  | 'seasick';
+/** What a settler does all day. 'route' = runs the caravan on a trade route. */
+export type SettlerJob = 'idle' | 'food' | 'water' | 'defense' | 'shop' | 'clinic' | 'route';
+
+export interface SettlementDef {
+  id: string;
+  /** Location giving the centre (its pos) and the name (locations.<id>.name). */
+  location: string;
+  /** Half-size of the square build area (m). */
+  half: number;
+  /** Lowest/highest build height relative to the location y. */
+  minY: number;
+  maxY: number;
+  /** Becomes the player's settlement when this holds (none: from the start). */
+  claim?: Condition;
+  /** Story NPCs who live there and count as settlers (Takbyn's villagers). */
+  residents?: string[];
+  /** Most settlers it can hold, beds permitting. */
+  maxSettlers: number;
+  /** 0–1: how often raids and flood-tide creatures come. */
+  danger: number;
+  /** Where caravan boats moor, offset from the location (in open water). */
+  dock: [number, number, number];
+  /** Where generated settlers stand around (offsets from the location). */
+  spots: [number, number, number][];
 }

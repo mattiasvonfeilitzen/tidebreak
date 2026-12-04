@@ -35,7 +35,7 @@ import { addXp, applyEffects, resolveVar, type RulesEvents } from './rules';
 import { DialogueRunner } from './Dialogue';
 import { Settlements, BuildMode, SETTLEMENTS } from './Settlement';
 import { LOCATIONS } from '../data/locations';
-import { ITEM, LOCATION, NPC, ENEMY, item as itemDef, TERMINAL, BUFF, VENDOR, PERK, ZONE, INTERIOR, INTERIORS, LEGENDARY, FACTION, COMPANION, QUEST, DIALOGUE, PLACEMENTS } from '../data';
+import { ITEM, LOCATION, NPC, ENEMY, item as itemDef, TERMINAL, BUFF, VENDOR, PERK, ZONE, INTERIOR, INTERIORS, LEGENDARY, FACTION, COMPANION, QUEST, DIALOGUE, PLACEMENTS, SETTLEMENT } from '../data';
 import { hostileTo, changeRep, factionDiscount, ATTACK_PENALTY, KILL_PENALTY } from './factions';
 import { Companions, type CompanionHost } from './Companions';
 import { recruit as recruitCompanion, dismiss as dismissCompanion, companionState } from './affinity';
@@ -45,7 +45,8 @@ import type { NpcSpawn } from '../world/ChunkCtx';
 import { buildInterior, type InteriorLayout } from '../world/interior';
 import type { DamageType, WeaponDef, LocationDef, ThrownInfo, BenchId, RecipeDef } from '../data/types';
 import { ORCA_MODS } from '../data/companions';
-import { Placements, type PlacementHost } from './Placements';
+import { Placements, type PlacementHost, findSpot } from './Placements';
+import { simulate, ensure as settlementState, isOwned, resolveAttack, collectCaps, tideRate as tideRateAt } from './settlementSim';
 import { chosenEnding, epilogueSlides } from './endings';
 import { pickRadiant, resetRadiant, radiantReward, questParams } from './radiant';
 import { COMPANION_QUEST_AT } from '../data/companions';
@@ -1066,6 +1067,98 @@ export class Game {
     );
   }
 
+  // ================================================================ settlements
+  private settleTimer = 0;
+  /** Attackers on the settlement the player is defending. */
+  private defending: { sid: string; prefix: string } | null = null;
+
+  /** Is the player at this settlement (outdoors, within reach of it)? */
+  private atSettlement(sid: string): boolean {
+    const d = SETTLEMENT.get(sid);
+    const loc = d && LOCATION.get(d.location);
+    if (!loc || this.interiorDef) return false;
+    const b = this.player.body;
+    return Math.hypot(b.x - loc.pos[0], b.z - loc.pos[2]) < d.half + 90;
+  }
+
+  /** Run the settlements' clock, announce what happened and stage attacks the player is there for. */
+  private updateSettlements(dt: number): void {
+    this.settleTimer -= dt;
+    if (this.settleTimer > 0) return;
+    this.settleTimer = 1;
+    const s = this.state;
+    const storm = this.env.storm;
+    const events = simulate(s, (time) => ({ tideRate: tideRateAt(time), storm }), (sid) => this.atSettlement(sid));
+    for (const { sid, e } of events) {
+      const bad = /lost|incoming|hungry|thirsty|leave|damage|conflict\.start/.test(e.key);
+      const quiet = e.key === 'caravan.arrived' || e.key === 'conflict.resolved';
+      if (!quiet) this.notify(this.settlementText(e.key, e.params), bad ? 'bad' : e.key.endsWith('won') ? 'good' : 'info');
+      if (e.key.endsWith('.incoming')) this.stageAttack(sid);
+    }
+    // An attack that ended in the simulation (player left, time ran out): clear its attackers.
+    if (this.defending && !settlementState(s, this.defending.sid).attack) {
+      for (const e of [...this.enemies.list]) if (e.id.startsWith(this.defending.prefix) && e.alive) this.removeEnemy(e);
+      this.defending = null;
+    }
+    // Every attacker down: the player won it.
+    if (this.defending && !this.enemies.list.some((e) => e.alive && e.id.startsWith(this.defending!.prefix))) {
+      const sid = this.defending.sid;
+      const a = settlementState(s, sid).attack;
+      this.defending = null;
+      if (a) {
+        const e = resolveAttack(s, sid, new Rng(s.world.seed ^ Math.floor(s.world.time)), a.kind, a.strength, true);
+        this.notify(this.settlementText(e.key, e.params), 'good');
+        addXp(s, 40 + a.strength * 5, this.quests.rulesEvents);
+        this.repChange('flottan', 2);
+      }
+    }
+    // Shop takings go to the player when they are there.
+    for (const d of SETTLEMENT.values()) {
+      if (!isOwned(s, d.id) || (settlementState(s, d.id).caps ?? 0) < 5 || !this.atSettlement(d.id)) continue;
+      const n = collectCaps(s, d.id);
+      this.notify(t('settlementUi.collected', { n, s: tr(`locations.${d.location}.name`) }), 'good');
+    }
+  }
+
+  /** Text for a settlement event (names of places and items filled in). */
+  settlementText(key: string, params: Record<string, string | number> = {}): string {
+    const p: Record<string, string | number> = { ...params };
+    if (typeof p.s === 'string') p.s = tr(`locations.${p.s}.name`);
+    if (typeof p.m === 'string' && LOCATION.has(p.m)) p.m = tr(`locations.${p.m}.name`);
+    if (typeof p.item === 'string') p.item = ITEM.has(p.item) ? tr(`items.${p.item}.name`) : tr(`build.${p.item}.name`);
+    return tr(`settlement.events.${key}`, p);
+  }
+
+  /** Raiders or creatures come for a settlement while the player is there. */
+  private stageAttack(sid: string): void {
+    const s = this.state;
+    const d = SETTLEMENT.get(sid)!;
+    const loc = LOCATION.get(d.location)!;
+    const a = settlementState(s, sid).attack;
+    if (!a) return;
+    const zone = ZONE.get(loc.zone);
+    const kind = a.kind === 'raid' ? 'human' : 'creature';
+    const pool = (zone?.enemies ?? []).map((x) => ENEMY.get(x.id)).filter((e) => e && e.kind === kind && e.ai !== 'boss');
+    const def = pool.length ? pool[0]! : ENEMY.get(a.kind === 'raid' ? 'raider' : 'mudcrab')!;
+    const n = Math.max(2, Math.min(7, Math.round(a.strength / 4)));
+    const prefix = `defend:${sid}:${Math.floor(s.world.time)}:`;
+    const rng = new Rng(hashString(prefix));
+    const lvl = Math.max(s.player.level, zone?.levelRange[0] ?? 1);
+    for (let i = 0; i < n; i++) {
+      const ang = rng.range(0, Math.PI * 2);
+      const r = d.half + 10 + rng.range(0, 8);
+      const x = loc.pos[0] + Math.cos(ang) * r,
+        z = loc.pos[2] + Math.sin(ang) * r;
+      const e = pool.length ? rng.pick(pool)! : def;
+      // Swimmers and boats come by water; walkers need something to stand on.
+      const spot = findSpot(this.collision, x, loc.pos[1], z, { radius: 10, depth: 30 });
+      const pos = spot ?? new THREE.Vector3(x, this.waterLevel - 0.5, z);
+      if (e.flies) pos.y = Math.max(pos.y, this.waterLevel) + 4;
+      this.enemies.spawn(e.id, `${prefix}${i}`, `defend:${sid}`, pos, lvl);
+    }
+    this.defending = { sid, prefix };
+  }
+
   /** Hour, storm and tide for NPC schedules. */
   private scheduleEnv(): ScheduleEnv {
     const now = this.state.world.time;
@@ -1239,6 +1332,7 @@ export class Game {
         this.updateSpawns();
       }
       this.placements.update(dt);
+      this.updateSettlements(dt);
       this.questTimer -= dt;
       if (this.questTimer <= 0 && !this.interiorDef) {
         this.questTimer = 0.4;
@@ -2016,6 +2110,7 @@ export class Game {
   /** Settlement workshops: build mode or the shared cargo hold. */
   private openWorkshopMenu(sid: string): void {
     if (!this.uiRoot) return;
+    if (!isOwned(this.state, sid)) return this.notify(t('settlementUi.notYours'), 'bad');
     this.modal = 'sleep';
     this.input.exitPointerLock();
     this.sleepUi = new SleepUi(
@@ -2348,7 +2443,7 @@ export class Game {
         act: () => this.buildAct(),
         exit: () => this.exitBuild(),
       },
-      t('buildUi.title', { s: tr(`locations.${sid}.name`) }),
+      t('buildUi.title', { s: tr(`locations.${SETTLEMENT.get(sid)?.location ?? sid}.name`) }),
     );
     this.refreshBuildUi();
   }

@@ -9,8 +9,9 @@ import { story as factions } from './factions';
 import { story as sideA } from './sideA';
 import { story as sideB } from './sideB';
 import { story as radiant } from './radiant';
+import { story as settlements } from './settlements';
 
-export const STORY: StoryModule[] = [main, factions, sideA, sideB, radiant];
+export const STORY: StoryModule[] = [main, factions, sideA, sideB, radiant, settlements];
 const all = <K extends keyof StoryModule>(k: K): StoryModule[K] => STORY.flatMap((m) => m[k] as never[]) as StoryModule[K];
 export const STORY_QUESTS = all('quests');
 export const STORY_DIALOGUES = all('dialogues');
