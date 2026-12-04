@@ -1680,7 +1680,7 @@ const placements: PlacementDef[] = [
   { id: 'sq_saltmarknad_kropp', kind: 'object', look: 'body', at: 'kransjon_market', offset: [9, 0, 2], dialogue: 'sq_saltmarknad_kropp', repeat: true, if: active(SM) },
   { id: 'sq_saltmarknad_liggare', kind: 'note', at: 'kransjon_market', offset: [8, 0, 4], if: { quest: SM }, effects: [{ setFlag: 'sq_saltmarknad_l_liggare' }] },
   { id: 'sq_saltmarknad_prov', kind: 'item', item: 'sq_saltmarknad_saltprov', at: 'kransjon_market', offset: [10, 0, 4], if: active(SM) },
-  { id: 'sq_saltmarknad_kniv', kind: 'object', look: 'relic', at: 'kransjon_market', offset: [11, -2, 0], dialogue: 'sq_saltmarknad_kniv', repeat: true, if: all(active(SM), not(flag('sq_saltmarknad_l_kniv'))) },
+  { id: 'sq_saltmarknad_kniv', kind: 'object', look: 'relic', at: 'kransjon_market', offset: [11, 0, 0], dialogue: 'sq_saltmarknad_kniv', repeat: true, if: all(active(SM), not(flag('sq_saltmarknad_l_kniv'))) },
   { id: 'sq_saltmarknad_kvitto', kind: 'note', at: 'rust_lookout', offset: [2, 0, 3], if: { quest: SM }, effects: [{ setFlag: 'sq_saltmarknad_l_alibi' }] },
   { id: 'sq_saltmarknad_hamnd', kind: 'enemy', enemy: 'raider', count: 4, tag: 'sq_saltmarknad_hamnd', at: 'kransjon_market', offset: [14, 0, 10], if: at(SM, 20) },
   // sq_pumpen
@@ -1692,9 +1692,9 @@ const placements: PlacementDef[] = [
   { id: 'sq_pumpen_hamnd', kind: 'enemy', enemy: 'raider', count: 4, tag: 'sq_pumpen_hamnd', at: 'sankan_pumphouse', offset: [8, 0, 6], if: at(PU, 30) },
   // sq_kranen
   { id: 'sq_kranen_kurt', kind: 'npc', npc: 'sq_kranen_kurt', at: 'takbyn', offset: [-8, 0, 4] },
-  { id: 'sq_kranen_valter', kind: 'npc', npc: 'sq_kranen_valter', at: 'kranen', offset: [3, 0, 3] },
-  { id: 'sq_kranen_burkar', kind: 'note', look: 'crate', at: 'kranen', offset: [-2, 0, 4], if: { quest: KR }, effects: [{ setFlag: 'sq_kranen_l_burkar' }] },
-  { id: 'sq_kranen_brev', kind: 'note', at: 'kranen', offset: [1, 0, 1], if: { quest: KR }, effects: [{ setFlag: 'sq_kranen_l_brev' }] },
+  { id: 'sq_kranen_valter', kind: 'npc', npc: 'sq_kranen_valter', at: 'kranen', offset: [-6, 5.4, 6] },
+  { id: 'sq_kranen_burkar', kind: 'note', look: 'crate', at: 'kranen', offset: [-10, 5.4, 9], if: { quest: KR }, effects: [{ setFlag: 'sq_kranen_l_burkar' }] },
+  { id: 'sq_kranen_brev', kind: 'note', at: 'kranen', offset: [-5, 5.4, 10], if: { quest: KR }, effects: [{ setFlag: 'sq_kranen_l_brev' }] },
   // sq_flykting
   { id: 'sq_flykting_affisch', kind: 'note', look: 'board', at: 'kransjon_market', offset: [8, 0, -6] },
   {

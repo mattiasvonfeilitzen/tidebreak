@@ -9,7 +9,8 @@ import * as THREE from 'three';
 import type { PlacementDef } from '../data/types';
 import { LOCATION, INTERIOR, ENEMY, ZONE } from '../data';
 import type { GameStateData } from '../state/GameState';
-import type { CollisionWorld } from './physics';
+import type { CollisionWorld, Collider } from './physics';
+import { TIDE_MEAN, TIDE_AMP } from './time';
 import type { InteriorLayout } from '../world/interior';
 import { evalCondition, resolveVar } from './rules';
 import { groundY } from '../world/City';
@@ -38,20 +39,23 @@ interface Live {
   def: PlacementDef;
   obj?: THREE.Object3D;
   pos: THREE.Vector3;
+  /** Pontoon put out in open water for this placement (mesh + colliders). */
+  raft?: { obj: THREE.Object3D; colliders: Collider[] };
 }
 
 const tmpBox = { minX: 0, minY: 0, minZ: 0, maxX: 0, maxY: 0, maxZ: 0 };
 
 /** Nearest free spot (floor with ~1.7 m of headroom) around (x, y, z). */
-export function findSpot(world: CollisionWorld, x: number, y: number, z: number, opts: { radius?: number; dry?: number } = {}): THREE.Vector3 | null {
+export function findSpot(world: CollisionWorld, x: number, y: number, z: number, opts: { radius?: number; dry?: number; depth?: number; head?: number } = {}): THREE.Vector3 | null {
   const R = opts.radius ?? 8;
+  const depth = opts.depth ?? 8;
   for (let r = 0; r <= R; r += r < 2 ? 1 : 1.5) {
     const n = r === 0 ? 1 : Math.max(8, Math.round(r * 5));
     for (let k = 0; k < n; k++) {
       const a = (k / n) * Math.PI * 2 + r;
       const px = x + Math.cos(a) * r,
         pz = z + Math.sin(a) * r;
-      const hit = world.raycast(px, y + 2.5, pz, 0, -1, 0, 8);
+      const hit = world.raycast(px, y + 2.5, pz, 0, -1, 0, depth);
       if (!hit) continue;
       const fy = y + 2.5 - hit.dist;
       if (opts.dry !== undefined && fy < opts.dry) continue;
@@ -60,7 +64,7 @@ export function findSpot(world: CollisionWorld, x: number, y: number, z: number,
       tmpBox.minZ = pz - 0.35;
       tmpBox.maxZ = pz + 0.35;
       tmpBox.minY = fy + 0.15;
-      tmpBox.maxY = fy + 1.7;
+      tmpBox.maxY = fy + (opts.head ?? 1.7);
       if (world.query(tmpBox).length) continue;
       return new THREE.Vector3(px, fy, pz);
     }
@@ -206,7 +210,9 @@ export class Placements {
     const x = loc.pos[0] + o[0],
       z = loc.pos[2] + o[2];
     const y = (loc.onGround ? groundY(x, z) : loc.pos[1]) + o[1];
-    return findSpot(w, x, y, z, { radius: 10, dry });
+    // Near the anchor first; then wider (NPCs: the nearest dry deck) and, for things, deeper (wrecks, seabed).
+    const head = p.kind === 'npc' ? 1.7 : 0.6;
+    return findSpot(w, x, y, z, { radius: 10, dry, head }) ?? findSpot(w, x, y, z, { radius: 24, dry, head, depth: dry === undefined ? 60 : 12 });
   }
 
   private spawn(p: PlacementDef, at: string): boolean {
@@ -229,15 +235,24 @@ export class Placements {
       this.live.set(p.id, { def: p, pos: center });
       return true;
     }
-    const pos = this.spot(p, at);
+    let pos = this.spot(p, at);
+    let raft: Live['raft'];
+    if (!pos && !this.host.interior()) {
+      // Open water with nothing to stand on: put out a pontoon.
+      raft = this.pontoon(p, at) ?? undefined;
+      pos = raft ? raft.obj.userData.deck : null;
+    }
     if (!pos) return false;
     // Things placed off to the side face the place's centre (boards, NPCs); the rest lie at random.
     const anchor = p.offset && (p.offset[0] || p.offset[2]) ? LOCATION.get(at)?.pos : undefined;
     const yaw = anchor ? Math.atan2(anchor[0] - pos.x, anchor[2] - pos.z) : new Rng(hashString(p.id)).range(0, Math.PI * 2);
     if (p.kind === 'npc') {
-      if (!p.npc || !h.addNpc(p.npc, pos.x, pos.y, pos.z, yaw)) return false;
+      if (!p.npc || !h.addNpc(p.npc, pos.x, pos.y, pos.z, yaw)) {
+        if (raft) this.dropRaft(raft);
+        return false;
+      }
       if (p.dialogue) this.dialogues.set(p.npc, p.dialogue);
-      this.live.set(p.id, { def: p, pos });
+      this.live.set(p.id, { def: p, pos, raft });
       return true;
     }
     const obj = propModel(p.kind === 'object' ? p.look : p.kind === 'note' ? (p.look ?? 'note') : 'item');
@@ -245,7 +260,7 @@ export class Placements {
     obj.rotation.y = yaw;
     h.group.add(obj);
     h.addUse(p, pos.clone().add(new THREE.Vector3(0, p.kind === 'note' && !p.look ? 0.3 : 0.7, 0)));
-    this.live.set(p.id, { def: p, obj, pos });
+    this.live.set(p.id, { def: p, obj, pos, raft });
     return true;
   }
 
@@ -253,6 +268,7 @@ export class Placements {
     const l = this.live.get(id);
     if (!l) return;
     this.live.delete(id);
+    if (l.raft) this.dropRaft(l.raft);
     const p = l.def;
     if (p.kind === 'enemy') this.host.removeEnemies(`pl:${p.id}:`);
     else if (p.kind === 'npc' && p.npc) {
@@ -262,6 +278,68 @@ export class Placements {
       l.obj?.removeFromParent();
       this.host.removeUse(p.id);
     }
+  }
+
+  /**
+   * A lashed pontoon of drums and crates at the placement's anchor: a deck that
+   * stays dry at high tide, with two steps on its south side that a swimmer can
+   * climb at any tide (reach 2.5 m from the water, 1.75 m on foot).
+   */
+  private pontoon(p: PlacementDef, at: string): Live['raft'] | null {
+    const loc = LOCATION.get(at);
+    if (!loc) return null;
+    const o = p.offset ?? [0, 0, 0];
+    const bottom = TIDE_MEAN - TIDE_AMP - 0.8;
+    const deck = TIDE_MEAN + TIDE_AMP + 0.25;
+    const steps = [deck - 1.65, deck - 3.3];
+    const w = this.host.world;
+    // Try the anchor, then a few nearby spots, with the steps on either side.
+    let x = 0,
+      z = 0,
+      parts: [number, number, number, number, number][] | null = null;
+    search: for (const [dx, dz] of [[0, 0], [5, 0], [-5, 0], [0, 5], [0, -5], [8, 8], [-8, -8], [8, -8], [-8, 8]] as const) {
+      for (const flip of [1, -1]) {
+        const cand: [number, number, number, number, number][] = [
+          // x0, z0, x1, z1, top (local; steps on the +z side, or -z when flipped)
+          [-1.6, -1.6, 1.6, 1.6, deck],
+          [-1.0, flip > 0 ? 1.6 : -2.6, 1.0, flip > 0 ? 2.6 : -1.6, steps[0]!],
+          [-1.0, flip > 0 ? 2.6 : -3.6, 1.0, flip > 0 ? 3.6 : -2.6, steps[1]!],
+        ];
+        x = loc.pos[0] + o[0] + dx;
+        z = loc.pos[2] + o[2] + dz;
+        // Only the space above each walking surface must be free; a wreck below the surface is fine.
+        if (cand.every(([x0, z0, x1, z1, top]) => !w.query({ minX: x + x0, minY: top + 0.05, minZ: z + z0, maxX: x + x1, maxY: deck + 2, maxZ: z + z1 }).length)) {
+          parts = cand;
+          break search;
+        }
+      }
+    }
+    if (!parts) return null;
+    const g = new THREE.Group();
+    const colliders: Collider[] = [];
+    const drum = ['#6a3a2a', '#2a4a5a', '#5a5a4a'];
+    parts.forEach(([x0, z0, x1, z1, top], i) => {
+      colliders.push(w.add({ minX: x + x0, minY: bottom, minZ: z + z0, maxX: x + x1, maxY: top, maxZ: z + z1 }, { material: 'wood' }));
+      const cx = (x0 + x1) / 2,
+        cz = (z0 + z1) / 2;
+      // Drum stack below, planks on top.
+      box(g, x1 - x0 - 0.3, top - 0.15 - bottom, z1 - z0 - 0.3, cx, bottom, cz, drum[i % 3]!);
+      box(g, x1 - x0, 0.15, z1 - z0, cx, top - 0.15, cz, '#7a5a3a');
+    });
+    // Railing on the side away from the steps.
+    const rz = parts[1]![1] > 0 ? -1.5 : 1.5;
+    box(g, 0.1, 1.1, 0.1, -1.5, deck, rz, '#4a3a2a');
+    box(g, 0.1, 1.1, 0.1, 1.5, deck, rz, '#4a3a2a');
+    box(g, 3.1, 0.08, 0.08, 0, deck + 1.0, rz, '#4a3a2a');
+    g.position.set(x, 0, z);
+    g.userData.deck = new THREE.Vector3(x, deck, z);
+    this.host.group.add(g);
+    return { obj: g, colliders };
+  }
+
+  private dropRaft(r: NonNullable<Live['raft']>): void {
+    r.obj.removeFromParent();
+    for (const c of r.colliders) this.host.world.remove(c);
   }
 
   /** Enemy level: the zone's band around the player's level. */

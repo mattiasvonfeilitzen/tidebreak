@@ -12,8 +12,8 @@ Läs också `DECISIONS.md` och `docs/GAME_DESIGN.md` (originaluppdraget).
 | 1 – Vertikal skiva | ✅ Spelbar |
 | 2 – RPG-system | ✅ Klar |
 | 3 – Värld | ✅ Klar |
-| 4 – Innehåll | ⏳ Nästa |
-| 5 – Bosättningar | ☐ |
+| 4 – Innehåll | ✅ Klar |
+| 5 – Bosättningar | ⏳ Nästa |
 | 6 – Polish | ☐ |
 | 7 – Leverans | ☐ |
 
@@ -80,14 +80,38 @@ Läs också `DECISIONS.md` och `docs/GAME_DESIGN.md` (originaluppdraget).
 - Perkeffekter som nu verkar: `safeDepth` (Djupdykare), `boatSpeed`/`boatArmor` (Sjöbjörn).
 - Tester: 99 enhetstester (+ båtdata, uppgraderingar, delad lagring, bärgning, båtfysik, väder, slumpmöten, snabbresa). Röktestet kör båten, går in i och ut ur en interiör och snabbreser med båten från kartan.
 
+## Fas 4 – klart (Innehåll)
+- **Arsenalen (4a):** 17 vapentyper (närstrid, pistoler, gevär, hagel, harpuner, energi, kastvapen och minor) med moddar, unika vapen och legendariska effekter på föremålsstacken. Sonar som verktyg.
+- **Fienderna (4b):** fiendetyper i elva arketyper (närstrid, avstånd, bombare, drönare, kamikaze, torn, båt, orm och svärm, vattenrobot, mek, boss). Bossarna är Kaptenen, Leviatan och meken. Legendariska varianter (4–10 % från nivå 5) släpper vapen eller rustning med legendarisk effekt.
+- **Fraktioner och kompanjoner (4c):** anseende i fyra band, där rivaler påverkar varandra och fientliga fraktioner skjuter. Kompanjonerna Rost, Vera Sund, ORCA-7 och Maren kan ta order (följ, gå dit, anfall, vänta, gå hem), har gillande med förmån vid 75 och lämnar en vid −50. ORCA-7 kan uppgraderas. NPC:erna i Takbyn har scheman (sover, äter, arbetar, söker skydd vid storm) och Veras tanker är en snabbresepunkt.
+- **Storyn (4d), 48 uppdrag:**
+  - **Huvudstory i tio uppdrag (mq01–mq10):** prologen, Sänkans drönarvrak, Vera, HALCYON-labbet och pappas loggar, sex vägar in i Arken, vändningen med Ilse, valet av sida, bossen och EBB. Fem slut: fyra per fraktion och ett hemligt med Ilse, som kräver tillräckligt band med henne och pappas bakdörr.
+  - **Fyra fraktionslinjer** med tre uppdrag var, där det tredje låser sidan. Dessutom en muta till Rostkrokarna.
+  - **14 sidouppdrag** med flera utfall var (mordgåta på marknaden, hiss-AI:n, pumpen, orkidén, ubåten, kören, krabbkungen …).
+  - **Fyra kompanjonsuppdrag**, som öppnas vid gillande 40.
+  - **Fem radiantjobb** från anslagstavlan i Takbyn: plats efter nivå, belöning efter nivå.
+  - **Miljöberättande:** tolv HALCYON-band och 40 anteckningar och lappar.
+- **Storymotorn:**
+  - Placeringar sätter in NPC:er, föremål, objekt, anteckningar och fiender när villkor gäller.
+  - Mål kan vara flaggor, kan peka på `$variabler` och kan ha egna effekter.
+  - Pratmål väntar på dialogens val.
+  - Fiender kan ha en dödsflagga (Kaptenen).
+  - Där inget går att stå på i öppet vatten läggs en ponton ut, med steg som går att klättra upp på vid alla tidvatten.
+- **Epilogen:** ett bildspel med slutet (med villkorade bilder), Takbyn efter antal byggda objekt, en rad per kompanjon, 106 utfallsrader från uppdragen och banden. Efteråt kan man spela vidare.
+- **Omfattning:** 92 dialoger, 59 NPC:er, 173 placeringar. `tests/story.test.ts` validerar varje referens och text. Kontraktet för innehåll står i `docs/STORY.md`.
+- **Tester:** 144 enhetstester. Placeringssvepet (alla 60 platser i webbläsaren) hittar en plats för varje placering.
+
 ## Återstår (nästa steg)
-- Fas 4: huvudstory, sidouppdrag, fraktioner, kamrater, fler fiendetyper (i dag fem: lerkrabba, räder, spaningsdrönare, rostkroksekor, tångorm) och fler handlare (i dag bara Bosse).
-- Perkeffekter som väntar på senare system: `coreDrain` (Kärnfysiker – energikärnor/dräkt i fas 4), `companionDmg` (Föregångare – kamrater i fas 4), `settlementSupply` (Kvartermästare – försörjningslinjer i fas 5).
-- Vapenhjul: touch-knappen "Vapen" och mushjulet växlar till nästa vapen; ett riktigt hjul kommer senare.
-- Regn/stänk-partiklar under storm saknas (stormen syns som dimma, ljus och vågor).
-- Engelska texter för fas 3 saknas delvis (faller tillbaka på svenska).
+- **Fas 5 – bosättningar:** fler bosättningar, försörjningslinjer (`settlementSupply`, Kvartermästare), försvar och räder mot bosättningar. Epilogen räknar redan Takbyns byggda objekt.
+- **Perkeffekt som väntar:** `coreDrain` (Kärnfysiker), till energikärnor och dräkt.
+- **Vapenhjul:** touch-knappen "Vapen" och mushjulet växlar till nästa vapen; ett riktigt hjul kommer senare.
+- **Storm:** regn- och stänkpartiklar saknas.
+- **Engelska texter:** saknas för fas 3–4 (spelet faller tillbaka på svenska).
 
 ## Kända buggar / begränsningar
+- **Dialogformatet:** det har ingen villkorad text i en och samma nod; varianter är separata noder via `redirect`. Våld mot en NPC mitt i ett samtal görs genom att NPC:n försvinner och fiender placeras ut.
+- **Kompanjonsuppdragens scener** förutsätter att kompanjonen är med; annars visas en kort "hen borde vara här"-rad.
+- **Profeten Hild** står vid kapellet och, medan cq_maren pågår, även i kryptan (två scener, aldrig synliga samtidigt).
 - **Prestanda:** LOD-ringen laddar många chunkar (≈350 på Hög); 80–250 draw calls. Ska batchas/instansieras i fas 6. Headless-testet (SwiftShader) kör ~5 fps och säger inget om riktig prestanda.
 - Kollision är bara axelparallella lådor – roterade objekt får en omslutande låda (lite osynlig kant runt snedställda flottar).
 - Världen fryses (tid, fiender) när Vågen, loot, dialog, sömn, bänkar, handel, hackning eller dyrkning är öppna – medvetet val (se DECISIONS D25).

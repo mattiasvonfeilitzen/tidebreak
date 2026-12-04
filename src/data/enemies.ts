@@ -178,6 +178,7 @@ export const ENEMIES: EnemyDef[] = [
   },
   {
     id: 'raider_captain',
+    deathFlag: 'kaptenen_dod',
     kind: 'human',
     ai: 'boss',
     model: 'raider_captain',

@@ -896,7 +896,9 @@ export class Game {
     this.companions.react(e.def.kind === 'human' ? (e.provoked || !hostileTo(s, e.def) ? 'kill_innocent' : 'kill_human') : e.def.kind === 'machine' ? 'kill_machine' : 'kill_creature');
     if (!e.id.startsWith('event:') && !e.id.startsWith('enc:')) s.world.killed.push(e.id);
     addXp(s, e.def.xp * (e.variant === 'young' || e.variant === 'scum' ? 0.8 : 1), this.quests.rulesEvents);
+    if (e.def.deathFlag) s.world.flags[e.def.deathFlag] = true;
     this.quests.onKill(e.tag);
+    this.quests.onFlag();
     const rng = new Rng(hashString(e.id) ^ s.world.seed);
     const loot = rollLoot(e.def.loot, rng, this.d.attrs.ins + stat(this.d, 'loot') * 3);
     e.loot = loot.items;
@@ -1592,6 +1594,11 @@ export class Game {
       }
     }
     if (obj.kind === 'goto') return this.resolvePos(obj.target);
+    if (obj.kind === 'interact') {
+      // A story object that is in the world: point at it, not at the place's centre.
+      const l = this.placements.live.get(obj.target);
+      if (l) return [l.pos.x, l.pos.y, l.pos.z];
+    }
     if (obj.at) return this.resolvePos(obj.at);
     return null;
   }

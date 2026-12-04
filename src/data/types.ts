@@ -189,6 +189,8 @@ export type AiArchetype = 'melee' | 'ranged' | 'drone' | 'turret' | 'swarm' | 'b
 
 export interface EnemyDef {
   id: string;
+  /** World flag set when one dies (story bosses: the story remembers who is gone). */
+  deathFlag?: string;
   kind: EnemyKind;
   ai: AiArchetype;
   /** Visual model id (render/models/enemies). */

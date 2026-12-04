@@ -591,7 +591,7 @@ export const story: StoryModule = {
     { id: 'mq05_bakdorr', kind: 'object', look: 'console', at: 'halcyon_lab', dialogue: 'mq05_bakdorr', repeat: true, if: { quest: Q5 } },
     { id: 'mq05_pappas_band', kind: 'note', look: 'tape', at: 'halcyon_lab', if: { quest: Q5 }, effects: [{ setFlag: 'mq05_pappas_kod' }] },
     // mq06 – ways into Arken
-    { id: 'mq06_radio', kind: 'object', look: 'radio', at: 'arken_ark', offset: [-6, 0, 8], dialogue: 'mq06_radio', repeat: true, if: { quest: Q6, status: 'active' } },
+    { id: 'mq06_radio', kind: 'object', look: 'radio', at: 'arken_ark', offset: [0, 0, 88], dialogue: 'mq06_radio', repeat: true, if: { quest: Q6, status: 'active' } },
     { id: 'mq06_portkonsol', kind: 'object', look: 'console', at: 'arken_pier', offset: [3, 0, -2], dialogue: 'mq06_portkonsol', repeat: true, if: { quest: Q6, status: 'active' } },
     // mq07 – Ilse inside the checkpoint, until the finale takes her down to the engine
     { id: 'mq07_ilse', kind: 'npc', npc: 'ilse', at: 'arken_checkpoint', dialogue: 'mq07_ilse', if: all({ flag: 'ark_access' }, { not: { quest: Q9 } }) },

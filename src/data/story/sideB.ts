@@ -605,7 +605,7 @@ const dialogues: DialogueDef[] = [
         speaker: 'sq_ubaten_lind',
         options: [
           { id: 'vem', tone: 'question', next: 'vem' },
-          { id: 'sok', tone: 'neutral', check: { attr: 'per', difficulty: 6, fail: 'sok_fel' }, next: 'sok_ok' },
+          { id: 'sok', tone: 'neutral', check: { attr: 'pre', difficulty: 6, fail: 'sok_fel' }, next: 'sok_ok' },
           { id: 'plan', tone: 'yes', next: 'plan' },
         ],
       },
@@ -1495,19 +1495,19 @@ const dialogues: DialogueDef[] = [
     ],
   },
   {
-    id: 'cq_maren_agda',
+    id: 'cq_maren_profet',
     start: 'start',
     nodes: [
       {
         id: 'start',
-        speaker: 'cq_maren_agda',
+        speaker: 'fl_barn_profet',
         redirect: [{ if: not({ companion: 'maren', is: 'active' }), to: 'utan' }],
         options: [
           { id: 'konfrontera', tone: 'no', if: all(active(MAREN), not(done(MAREN))), next: 'konfront' },
           { id: 'bye', tone: 'neutral' },
         ],
       },
-      { id: 'utan', speaker: 'cq_maren_agda', options: [{ id: 'bye', tone: 'neutral' }] },
+      { id: 'utan', speaker: 'fl_barn_profet', options: [{ id: 'bye', tone: 'neutral' }] },
       {
         id: 'konfront',
         speaker: 'maren',
@@ -1519,12 +1519,12 @@ const dialogues: DialogueDef[] = [
       },
       {
         id: 'viker',
-        speaker: 'cq_maren_agda',
+        speaker: 'fl_barn_profet',
         effects: [outcome(MAREN, 'konfrontation'), { faction: { id: 'barn', delta: -15 } }, { affinity: { id: 'maren', delta: 20 } }, { xp: 300 }],
         options: [{ id: 'vidare', tone: 'neutral', next: 'viker2' }],
       },
       { id: 'viker2', speaker: 'maren', options: [{ id: 'bye', tone: 'neutral' }] },
-      { id: 'vrede', speaker: 'cq_maren_agda', effects: [{ setFlag: 'cq_maren_strid' }], options: [{ id: 'bye', tone: 'neutral' }] },
+      { id: 'vrede', speaker: 'fl_barn_profet', effects: [{ setFlag: 'cq_maren_strid' }], options: [{ id: 'bye', tone: 'neutral' }] },
     ],
   },
   {
@@ -1572,7 +1572,6 @@ const npcs: NpcDef[] = [
   npc('sq_krabbkung_tilda', 'flottan', 'f', 4, 1, 1, 'fisher', 0.75),
   npc('cq_rost_kaptenen', 'rostkrok', 'm', 1, 3, 4, 'captain', 1.06),
   npc('cq_maren_ylva', 'barn', 'f', 0, 2, 3, 'deepchild', 0.8),
-  npc('cq_maren_agda', 'barn', 'f', 1, 3, 4, 'deepchild'),
 ];
 
 // ---------------------------------------------------------------- items
@@ -1701,7 +1700,7 @@ const placements: PlacementDef[] = [
 
   // cq_maren
   { id: 'cq_maren_ylva', kind: 'npc', npc: 'cq_maren_ylva', at: 'kelp_crypt', if: all(active(MAREN), not(done(MAREN))) },
-  { id: 'cq_maren_agda', kind: 'npc', npc: 'cq_maren_agda', at: 'kelp_crypt', if: all(active(MAREN), not(flag('cq_maren_strid'))) },
+  { id: 'cq_maren_profet', kind: 'npc', npc: 'fl_barn_profet', dialogue: 'cq_maren_profet', at: 'kelp_crypt', if: all(active(MAREN), not(flag('cq_maren_strid'))) },
   {
     id: 'cq_maren_trumma',
     kind: 'object',
@@ -1714,7 +1713,7 @@ const placements: PlacementDef[] = [
   { id: 'cq_maren_trogna', kind: 'enemy', enemy: 'deep_child', count: 4, tag: 'cq_maren_trogna', level: 13, at: 'kelp_crypt', if: all(flag('cq_maren_strid'), active(MAREN)) },
 
   // HALCYON tapes – one or more per zone
-  tape(1, 'kranen', [3, 0, 2]),
+  tape(1, 'kranen', [-11, 5.4, 4]), // on the warehouse roof under the crane
   tape(2, 'drone_mast', [-4, 0, 3]),
   tape(3, 'glas_offices', [0, 0, 0]),
   tape(4, 'glas_helipad', [5, 0, -3]),
