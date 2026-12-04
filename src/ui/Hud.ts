@@ -88,6 +88,9 @@ export class Hud {
   private detectEl: HTMLElement;
   private dmgEl: HTMLElement;
   private vignette: HTMLElement;
+  private tipEl: HTMLElement;
+  private tipText: HTMLElement;
+  private tipT = 0;
   private cache = new Map<string, string>();
   private dmgArcs: { el: HTMLElement; t: number }[] = [];
 
@@ -134,10 +137,13 @@ export class Hud {
     this.detectEl = h('div', { class: 'detect' });
     this.dmgEl = h('div', { class: 'dmg-ring' });
     this.vignette = h('div', { class: 'vignette' });
+    this.tipText = h('span', null);
+    this.tipEl = h('div', { class: 'hud-tip hidden', id: 'hud-tip' }, h('b', null, t('hud.tip')), this.tipText);
     this.el = h(
       'div',
       { class: 'hud passive', id: 'hud' },
       this.vignette,
+      this.tipEl,
       this.helmet,
       this.dmgEl,
       compass,
@@ -161,6 +167,17 @@ export class Hud {
 
   setFps(n: number | null): void {
     this.set(this.fps, 'fps', n === null ? '' : t('hud.fps', { n: Math.round(n) }));
+  }
+
+  /** A tip shown for a while (null hides it). */
+  tip(text: string | null, seconds = 9): void {
+    this.tipT = text ? seconds : 0;
+    this.tipText.textContent = text ?? '';
+    this.tipEl.classList.toggle('hidden', !text);
+  }
+
+  get tipShowing(): boolean {
+    return this.tipT > 0;
   }
 
   /** Context prompt, e.g. "[E] Plocka upp Rörpistol". Pass '' to hide. */
@@ -208,6 +225,10 @@ export class Hud {
   }
 
   update(d: HudData, dt: number): void {
+    if (this.tipT > 0) {
+      this.tipT -= dt;
+      if (this.tipT <= 0) this.tipEl.classList.add('hidden');
+    }
     // Vitals
     this.width(this.hpBar.fill, 'hp', d.hp / d.hpBase);
     this.width(this.hpBar.extra, 'tox', 1 - d.hpMax / d.hpBase);

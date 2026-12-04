@@ -239,6 +239,8 @@ export function settingsScreen(root: HTMLElement, store: SettingsStore, opts: { 
         ),
       ),
       row(t('settings.aimAssist'), slider(s.aimAssist, 0, 1, 0.05, (v) => store.set('aimAssist', v), pct)),
+      row(t('settings.shake'), slider(s.shake, 0, 1, 0.05, (v) => store.set('shake', v), pct)),
+      row(t('settings.tips'), toggle(s.tips, (v) => store.set('tips', v), onOff)),
     ],
   };
   const show = (tab: Tab) => {

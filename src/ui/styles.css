@@ -463,3 +463,10 @@ canvas.map { cursor: crosshair; }
 .suit-slot .acts { display: flex; flex-wrap: wrap; gap: 0.25em; justify-content: flex-end; }
 .suit-slot .mods { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 0.25em; }
 @media (max-width: 640px) { .suit-slot { grid-template-columns: 1fr; } .suit-slot .acts { justify-content: flex-start; } }
+
+/* First-time tips */
+.hud-tip { position: absolute; left: max(16px, env(safe-area-inset-left)); top: 34%; max-width: min(340px, 70vw); background: var(--panel); border: 1px solid var(--line); border-left: 3px solid var(--accent); padding: 0.55em 0.85em; font-size: calc(14px * var(--ts)); line-height: 1.45; pointer-events: none; transition: opacity 0.4s; animation: toastIn 0.3s ease-out; }
+.hud-tip b { display: block; color: var(--accent); letter-spacing: 0.25em; font-size: 0.75em; margin-bottom: 0.25em; }
+.hud-tip.hidden { display: none; }
+/* Notices drop below open panels instead of covering their headers. */
+body:has(.screen.dim, .pip-screen) #toasts { top: auto; bottom: calc(max(8px, env(safe-area-inset-bottom)) + 12px); }

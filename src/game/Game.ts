@@ -72,6 +72,7 @@ import { Rng, hashString } from '../core/Rng';
 import { clamp, damp } from '../core/math';
 import { t, tr, tList, registerStrings } from '../i18n';
 import { settlementsText } from '../i18n/sv/settlements';
+import { tipsText, type TipId } from '../i18n/sv/tips';
 import { toast, h } from '../ui/dom';
 import { Pip, itemName, type PipTab } from '../ui/Pip';
 import { DialogueUi, LootUi, BuildUi, SleepUi, DeathUi, NoteUi } from '../ui/panels';
@@ -179,6 +180,9 @@ export class Game {
   /** Where the frame waits before it is found. */
   private suitHome: THREE.Vector3 | null = null;
   private suitWarn = 100;
+  /** Tips waiting for the current one to fade. */
+  private tipQueue: TipId[] = [];
+  private tipTimer = 0;
   /** Caravan barges moored at docks near the player: route key → model. */
   private caravans = new Map<string, THREE.Group>();
   /** Settlers standing in the world: settler id → settlement id. */
@@ -800,7 +804,10 @@ export class Game {
     }
     const before = p.limbs[limb];
     p.limbs[limb] = clamp(before - dmg / (this.maxHp().base * 0.35), 0, 1);
-    if (before > 0 && p.limbs[limb] <= 0) this.notify(t('notify.youCrippled', { part: t(`perksUi.limb.${limb}`).toLowerCase() }), 'bad');
+    if (before > 0 && p.limbs[limb] <= 0) {
+      this.notify(t('notify.youCrippled', { part: t(`perksUi.limb.${limb}`).toLowerCase() }), 'bad');
+      this.tip('crippled');
+    }
   }
 
   private sonarUntil = 0;
@@ -1148,6 +1155,41 @@ export class Game {
       const n = collectCaps(s, d.id);
       this.notify(t('settlementUi.collected', { n, s: tr(`locations.${d.location}.name`) }), 'good');
     }
+  }
+
+  // ================================================================ tips
+  /** Queue a first-time tip (each is shown once per save, if tips are on). */
+  tip(id: TipId): void {
+    const f = this.state.world.flags;
+    if (!this.settings.tips || f[`tip:${id}`] || this.tipQueue.includes(id)) return;
+    this.tipQueue.push(id);
+  }
+
+  /** Watch for the situations tips explain, and show the next one when the HUD is free. */
+  private updateTips(dt: number): void {
+    const s = this.state;
+    const p = s.player;
+    if (this.realTime > 1.5) this.tip('move');
+    if (this.realTime > 45) this.tip('pip');
+    if (this.realTime > 240) this.tip('tide');
+    if (this.player.depth > 1) this.tip('dive');
+    if (this.enemies.detection.combat) {
+      this.tip('shoot');
+      if (p.level >= 2) this.tip('focus');
+    }
+    if (p.toxin > 10) this.tip('toxin');
+    if (p.perkPoints > 0) this.tip('perk');
+    if (s.suit) this.tip('suit');
+    if (Object.values(s.companions).some((c) => c.active)) this.tip('companion');
+    if (Object.values(s.settlements).some((x) => (x.settlers?.length ?? 0) > 0)) this.tip('settlement');
+    this.tipTimer -= dt;
+    if (this.tipTimer > 0 || !this.hud || this.modal !== 'none' || this.hud.tipShowing) return;
+    const id = this.tipQueue.shift();
+    if (!id) return;
+    s.world.flags[`tip:${id}`] = true;
+    const x = tipsText[id] as { key: string; touch?: string };
+    this.hud.tip(tr(`tips.${id}.${this.input.lastDevice === 'touch' && x.touch ? 'touch' : 'key'}`));
+    this.tipTimer = 11;
   }
 
   // ================================================================ djuphavsdräkten
@@ -1638,6 +1680,7 @@ export class Game {
       this.updateSettlements(dt);
       this.updateSuit(dt);
       this.updateCaravans();
+      this.updateTips(dt);
       this.questTimer -= dt;
       if (this.questTimer <= 0 && !this.interiorDef) {
         this.questTimer = 0.4;
@@ -2072,6 +2115,7 @@ export class Game {
     this.focused = this.interactions.pick(eye, dir, this.collision);
     if (!this.hud) return;
     if (this.focused) {
+      if (this.realTime > 10) this.tip(this.focused.kind === 'boat' ? 'boat' : this.focused.kind === 'workshop' ? 'build' : 'interact');
       const { text, disabled } = this.interactLabel(this.focused);
       const key = this.input.lastDevice === 'touch' ? t('touch.interact') : this.input.lastDevice === 'gamepad' ? 'A' : 'E';
       this.hud.prompt(disabled ? text : `<kbd>[${key}]</kbd> ${text}`);
@@ -3151,7 +3195,7 @@ export class Game {
       const bob = Math.sin(p.bobPhase * 2) * 0.045 * p.bobAmp;
       const sway = Math.cos(p.bobPhase) * 0.03 * p.bobAmp;
       this.shakeAmt = damp(this.shakeAmt, 0, 6, frameDt);
-      const sh = this.shakeAmt * 0.05;
+      const sh = this.shakeAmt * 0.05 * this.settings.shake;
       const dead = this.state.player.hp <= 0;
       const deathDrop = dead ? Math.min(1.2, (this.deathT += frameDt) * 1.2) : (this.deathT = 0);
       cam.position.set(p.body.x + (Math.random() - 0.5) * sh, p.eyeY + bob - p.landDip - deathDrop + (Math.random() - 0.5) * sh, p.body.z);
