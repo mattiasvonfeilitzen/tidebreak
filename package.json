@@ -1,7 +1,7 @@
 {
   "name": "tidebreak",
   "private": true,
-  "version": "0.1.0",
+  "version": "1.0.0",
   "description": "TIDEBREAK: 2189 – ett low-poly FPS-RPG i en översvämmad framtidsstad",
   "type": "module",
   "scripts": {

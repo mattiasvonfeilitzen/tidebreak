@@ -10,7 +10,7 @@ import type { SaveSystem } from '../save/SaveSystem';
 import { SLOT_IDS } from '../save/SaveSystem';
 import type { SaveMeta } from '../save/schema';
 
-export const GAME_VERSION = '0.1.0';
+export const GAME_VERSION = '1.0.0';
 
 export interface MainMenuActions {
   continueGame: (() => void) | null;
