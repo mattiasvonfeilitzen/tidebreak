@@ -141,7 +141,7 @@ export interface SettlementState {
   /** A settler's request for an item. */
   request?: { settler: string; item: string; count: number; until: number };
   /** Settlers at odds with each other (ids), until talked down or time passes. */
-  conflict?: { a: string; b: string; until: number };
+  conflict?: { a: string; b: string; until: number; tried?: boolean };
   /** Recent events, newest last (shown in the Pip). */
   log?: SettlementEvent[];
 }

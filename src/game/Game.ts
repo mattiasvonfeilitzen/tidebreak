@@ -21,7 +21,7 @@ import type { Input } from '../input/Input';
 import type { GameStateData } from '../state/GameState';
 import type { Settings } from '../core/Settings';
 import { DIFFICULTY } from '../core/Settings';
-import { TIDE_MEAN, tideLevel, tideRising, tidePhase, gameSecondsPerRealSecond, clockString, dayOf, timeUntilTide, hourOf, HOUR } from './time';
+import { TIDE_MEAN, TIDE_AMP, tideLevel, tideRising, tidePhase, gameSecondsPerRealSecond, clockString, dayOf, timeUntilTide, hourOf, HOUR } from './time';
 import { Hud, type CompassMarker } from '../ui/Hud';
 import { EventBus } from '../core/EventBus';
 import { ChunkManager, type WorldHooks } from '../world/ChunkManager';
@@ -46,7 +46,9 @@ import { buildInterior, type InteriorLayout } from '../world/interior';
 import type { DamageType, WeaponDef, LocationDef, ThrownInfo, BenchId, RecipeDef } from '../data/types';
 import { ORCA_MODS } from '../data/companions';
 import { Placements, type PlacementHost, findSpot } from './Placements';
-import { simulate, ensure as settlementState, isOwned, resolveAttack, collectCaps, tideRate as tideRateAt } from './settlementSim';
+import { simulate, ensure as settlementState, isOwned, resolveAttack, collectCaps, tideRate as tideRateAt, findSettler, settlerLook, assignJob, moveSettler, repairAll, giveRequest, settleConflict, CALM_DIFFICULTY } from './settlementSim';
+import { SettlerUi, eventText, type SettlementUiHost } from '../ui/settlementUi';
+import { checkChance } from './Dialogue';
 import { chosenEnding, epilogueSlides } from './endings';
 import { pickRadiant, resetRadiant, radiantReward, questParams } from './radiant';
 import { COMPANION_QUEST_AT } from '../data/companions';
@@ -63,7 +65,8 @@ import { LockPick, canPick } from './lockpick';
 import { WorkbenchUi, TradeUi, HackUi, LockUi, FocusUi, type FocusTargetView } from '../ui/rpgPanels';
 import { Rng, hashString } from '../core/Rng';
 import { clamp, damp } from '../core/math';
-import { t, tr, tList } from '../i18n';
+import { t, tr, tList, registerStrings } from '../i18n';
+import { settlementsText } from '../i18n/sv/settlements';
 import { toast, h } from '../ui/dom';
 import { Pip, itemName, type PipTab } from '../ui/Pip';
 import { DialogueUi, LootUi, BuildUi, SleepUi, DeathUi, NoteUi } from '../ui/panels';
@@ -100,7 +103,7 @@ interface ElevatorData {
   index: number;
 }
 
-type Modal = 'none' | 'pip' | 'dialogue' | 'loot' | 'sleep' | 'death' | 'bench' | 'trade' | 'hack' | 'lock' | 'note' | 'storage' | 'yard' | 'epilogue';
+type Modal = 'none' | 'settler' | 'pip' | 'dialogue' | 'loot' | 'sleep' | 'death' | 'bench' | 'trade' | 'hack' | 'lock' | 'note' | 'storage' | 'yard' | 'epilogue';
 /** Modals that pause the world (everything except the death screen's slow fall). */
 const FROZEN: readonly Modal[] = ['pip', 'loot', 'sleep', 'dialogue', 'death', 'bench', 'trade', 'hack', 'lock', 'note', 'storage', 'yard'];
 
@@ -164,6 +167,9 @@ export class Game {
   private buildUi: BuildUi | null = null;
   private sleepUi: SleepUi | null = null;
   private noteUi: NoteUi | null = null;
+  private settlerUi: SettlerUi | null = null;
+  /** Settlers standing in the world: settler id → settlement id. */
+  private settlerNpcs = new Map<string, string>();
   private storageUi: StorageUi | null = null;
   private yardUi: ShipyardUi | null = null;
   readonly boats: BoatSystem;
@@ -1087,6 +1093,7 @@ export class Game {
     if (this.settleTimer > 0) return;
     this.settleTimer = 1;
     const s = this.state;
+    this.syncSettlers();
     const storm = this.env.storm;
     const events = simulate(s, (time) => ({ tideRate: tideRateAt(time), storm }), (sid) => this.atSettlement(sid));
     for (const { sid, e } of events) {
@@ -1122,11 +1129,92 @@ export class Game {
 
   /** Text for a settlement event (names of places and items filled in). */
   settlementText(key: string, params: Record<string, string | number> = {}): string {
-    const p: Record<string, string | number> = { ...params };
-    if (typeof p.s === 'string') p.s = tr(`locations.${p.s}.name`);
-    if (typeof p.m === 'string' && LOCATION.has(p.m)) p.m = tr(`locations.${p.m}.name`);
-    if (typeof p.item === 'string') p.item = ITEM.has(p.item) ? tr(`items.${p.item}.name`) : tr(`build.${p.item}.name`);
-    return tr(`settlement.events.${key}`, p);
+    return eventText(key, params);
+  }
+
+  /** Settlers of the settlements the player is at stand around in them (and leave when they move or go). */
+  private syncSettlers(): void {
+    const s = this.state;
+    const want = new Set<string>();
+    for (const d of SETTLEMENT.values()) {
+      const loc = LOCATION.get(d.location);
+      if (!loc || !isOwned(s, d.id) || !this.atSettlement(d.id)) continue;
+      const settlers = settlementState(s, d.id).settlers;
+      settlers.forEach((x, i) => {
+        want.add(x.id);
+        if (this.settlerNpcs.get(x.id) === d.id) return;
+        if (this.settlerNpcs.has(x.id)) this.removeNpc(x.id);
+        const o = d.spots[i % d.spots.length]!;
+        const ring = Math.floor(i / d.spots.length);
+        const spot = findSpot(this.collision, loc.pos[0] + o[0] + ring * 1.3, loc.pos[1] + o[1] + 1, loc.pos[2] + o[2] - ring * 0.9, { radius: 5, depth: 12, dry: TIDE_MEAN + TIDE_AMP, head: 1.7 });
+        if (!spot) return;
+        for (const l of ['sv', 'en'] as const) registerStrings(l, 'npcs', { [x.id]: { name: x.name } });
+        const yaw = Math.atan2(loc.pos[0] - spot.x, loc.pos[2] - spot.z) + new Rng(x.seed).range(-1, 1);
+        if (this.addNpc({ id: x.id, x: spot.x, y: spot.y, z: spot.z, yaw, look: settlerLook(x) }, null)) this.settlerNpcs.set(x.id, d.id);
+      });
+    }
+    for (const id of [...this.settlerNpcs.keys()])
+      if (!want.has(id)) {
+        this.removeNpc(id);
+        this.settlerNpcs.delete(id);
+      }
+  }
+
+  /** What the settlement screens can do. */
+  private settlementHost(): SettlementUiHost {
+    const s = this.state;
+    const place = (sid: string) => tr(`locations.${SETTLEMENT.get(sid)?.location ?? sid}.name`);
+    return {
+      state: s,
+      assign: (id, job, route) => {
+        if (assignJob(s, id, job, route)) sfx.ui('click');
+      },
+      move: (id, to) => {
+        const x = findSettler(s, id)?.settler;
+        if (x && moveSettler(s, id, to)) this.notify(t('settlementUi.moved', { n: x.name, s: place(to) }));
+        else sfx.ui('deny');
+      },
+      repair: (sid) => {
+        if (repairAll(s, sid)) {
+          sfx.ui('grant');
+          this.notify(t('settlementUi.repaired', { s: place(sid) }), 'good');
+          this.quests.onInventoryChanged();
+        } else this.notify(t('settlementUi.cantRepair'), 'bad');
+      },
+      give: (sid) => {
+        const x = giveRequest(s, sid);
+        if (!x) return;
+        this.notify(t('settlementUi.given', { n: x.name }), 'good');
+        addXp(s, 15, this.quests.rulesEvents);
+        this.quests.onInventoryChanged();
+      },
+      calm: (sid) => {
+        const ok = Math.random() < checkChance(speechCharisma(this.d), CALM_DIFFICULTY);
+        const st = settlementState(s, sid);
+        if (!st.conflict || st.conflict.tried) return;
+        if (settleConflict(s, sid, ok)) {
+          this.notify(t('settlementUi.calmed'), 'good');
+          addXp(s, 20, this.quests.rulesEvents);
+        } else this.notify(t('settlementUi.calmFail'), 'bad');
+      },
+      calmChance: () => checkChance(speechCharisma(this.d), CALM_DIFFICULTY),
+    };
+  }
+
+  /** Talking to a settler opens their panel. */
+  private openSettler(id: string): void {
+    const f = findSettler(this.state, id);
+    if (!f || !this.uiRoot) return;
+    const x = f.settler;
+    this.modal = 'settler';
+    this.input.exitPointerLock();
+    const n = this.npcs.get(id);
+    if (n) n.talking = true;
+    const rng = new Rng(x.seed ^ Math.floor(this.state.world.time / 600));
+    const mood = x.happiness < 30 ? 'unhappy' : x.happiness >= 75 && rng.chance(0.5) ? 'happy' : rng.pick(x.traits);
+    const lines = (settlementsText.barks as Record<string, readonly string[] | undefined>)[mood] ?? [];
+    const bark = lines.length ? rng.pick(lines) : '…';
+    this.settlerUi = new SettlerUi(this.uiRoot, this.settlementHost(), id, bark, () => this.closeModal());
   }
 
   /** Raiders or creatures come for a settlement while the player is there. */
@@ -2084,6 +2172,7 @@ export class Game {
   }
 
   private startDialogue(npcId: string, dialogueId?: string): void {
+    if (npcId.startsWith('settler:')) return this.openSettler(npcId);
     if (!this.uiRoot) return;
     const dlg = dialogueId ?? this.placements.dialogues.get(npcId) ?? NPC.get(npcId)?.dialogue;
     if (!dlg || !DIALOGUE.has(dlg)) return;
@@ -2595,6 +2684,7 @@ export class Game {
     this.modal = 'pip';
     this.input.exitPointerLock();
     this.pip = new Pip(this.uiRoot, {
+      ...this.settlementHost(),
       state: this.state,
       quests: this.quests,
       use: (id) => this.useItem(id),
@@ -2763,6 +2853,12 @@ export class Game {
     this.sleepUi = null;
     this.noteUi?.remove();
     this.noteUi = null;
+    if (this.settlerUi) {
+      const n = this.npcs.get(this.settlerUi.id);
+      if (n) n.talking = false;
+      this.settlerUi.remove();
+      this.settlerUi = null;
+    }
     this.storageUi?.remove();
     this.storageUi = null;
     this.yardUi?.remove();

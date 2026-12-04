@@ -18,6 +18,8 @@ import {
   population,
   assignJob,
   targetHappiness,
+  giveRequest,
+  settleConflict,
 } from '../src/game/settlementSim';
 import { BUILDABLE } from '../src/data';
 
@@ -173,5 +175,39 @@ describe('settlement simulation', () => {
     tick(s, 'takbyn', rng, { ...env, present: true });
     expect(st.attack).toBeUndefined();
     expect(st.log.at(-1)!.key).toMatch(/\.(won|lost)$/);
+  });
+});
+
+describe('settlers asking and quarrelling', () => {
+  it('a request handed over makes the settler happier and clears it', () => {
+    const s = game();
+    const st = ensure(s, 'takbyn');
+    const x = makeSettler(new Rng(5), s, 'farmer');
+    x.happiness = 40;
+    st.settlers.push(x);
+    st.request = { settler: x.id, item: 'clean_water', count: 2, until: s.world.time + DAY };
+    expect(giveRequest(s, 'takbyn')).toBeNull();
+    add(s.inventory, 'clean_water', 2);
+    expect(giveRequest(s, 'takbyn')).toBe(x);
+    expect(x.happiness).toBe(55);
+    expect(st.request).toBeUndefined();
+    expect(st.log.at(-1)!.key).toBe('request.done');
+  });
+
+  it('a failed word sours a quarrel and cannot be tried twice', () => {
+    const s = game();
+    const st = ensure(s, 'takbyn');
+    const a = makeSettler(new Rng(1), s),
+      b = makeSettler(new Rng(2), s);
+    a.happiness = b.happiness = 50;
+    st.settlers.push(a, b);
+    st.conflict = { a: a.id, b: b.id, until: s.world.time + DAY };
+    expect(settleConflict(s, 'takbyn', false)).toBe(false);
+    expect(a.happiness).toBe(45);
+    expect(settleConflict(s, 'takbyn', true)).toBe(false);
+    st.conflict.tried = false;
+    expect(settleConflict(s, 'takbyn', true)).toBe(true);
+    expect(st.conflict).toBeUndefined();
+    expect(b.happiness).toBe(53);
   });
 });

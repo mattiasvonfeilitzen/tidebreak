@@ -431,3 +431,20 @@ canvas.map { cursor: crosshair; }
 .epi-text.title { font-size: 2rem; letter-spacing: 0.25em; text-transform: uppercase; color: #f0e0c0; }
 .epi-foot { margin-top: 36px; display: flex; gap: 12px; justify-content: center; min-height: 40px; align-items: center; }
 @media (max-width: 600px) { .epi-text { font-size: 1.05rem; } .epi-text.title { font-size: 1.4rem; } }
+
+/* Settlements (Vågen "Byar" tab, settler panel) */
+.settlements { display: flex; flex-direction: column; gap: 0.9em; }
+.settlement-box { border: 1px solid rgba(127, 214, 200, 0.18); padding: 0.6em 0.8em; background: rgba(4, 20, 22, 0.35); }
+.settlement-box h3 { margin: 0 0 0.3em; }
+.settlement-box h4, .settler-panel h4 { margin: 0.7em 0 0.2em; opacity: 0.8; font-size: 0.9em; text-transform: uppercase; letter-spacing: 0.08em; }
+.pip-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 0 1.2em; }
+@media (max-width: 640px) { .pip-cols { grid-template-columns: 1fr; } }
+.kv.bad, .bad { color: var(--bad); }
+.kv.good, small.good { color: var(--good); }
+.dim { opacity: 0.65; }
+.settler-row { padding: 0.25em 0 0.4em; border-bottom: 1px solid rgba(127, 214, 200, 0.08); }
+.settler-ctl .tabs { display: flex; flex-wrap: wrap; gap: 0.25em; margin-top: 0.25em; }
+.settler-panel { width: min(620px, 96vw); overflow-y: auto; }
+.settler-panel .kv { display: flex; justify-content: space-between; gap: 1em; padding: 0.2em 0; }
+.settler-bark { font-style: italic; margin: 0.6em 0; opacity: 0.9; }
+.settler-row.clickable { cursor: pointer; }

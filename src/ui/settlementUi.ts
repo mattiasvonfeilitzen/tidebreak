@@ -7,7 +7,7 @@ import { h, button, clear } from './dom';
 import { t, tr } from '../i18n';
 import type { GameStateData, SettlerState } from '../state/GameState';
 import type { SettlerJob } from '../data/types';
-import { SETTLEMENT, LOCATION, SETTLEMENT_DEFS } from '../data';
+import { SETTLEMENT, LOCATION, SETTLEMENT_DEFS, ITEM } from '../data';
 import { owned, ensure, residents, stats, repairCost, canRunRoute, SETTLER_JOBS, findSettler, isOwned } from '../game/settlementSim';
 import { count } from '../game/inventory';
 
@@ -18,7 +18,11 @@ export interface SettlementUiHost {
   repair(sid: string): void;
   give(sid: string): void;
   calm(sid: string): void;
+  /** Chance (0–1) that a calming word works. */
+  calmChance(): number;
 }
+
+const calmChance = (host: SettlementUiHost) => `${Math.round(host.calmChance() * 100)}%`;
 
 const place = (sid: string) => tr(`locations.${SETTLEMENT.get(sid)?.location ?? sid}.name`);
 const trait = (x: SettlerState) => x.traits.map((k) => tr(`settlement.traits.${k}.name`)).join(', ');
@@ -72,6 +76,9 @@ function settlerControls(host: SettlementUiHost, sid: string, x: SettlerState, r
   return h('div', { class: 'settler-ctl' }, jobs, route, others.length ? move : null);
 }
 
+/** The settler whose job buttons are shown in the Byar tab. */
+let expanded: string | null = null;
+
 /** The Byar tab. */
 export function renderSettlements(host: SettlementUiHost, rerender: () => void): HTMLElement {
   const s = host.state;
@@ -82,7 +89,8 @@ export function renderSettlements(host: SettlementUiHost, rerender: () => void):
     const st = ensure(s, d.id);
     const x = stats(s, d.id);
     const box = h('div', { class: 'settlement-box', id: `settlement-${d.id}` });
-    box.appendChild(h('h3', null, place(d.id), st.attack ? h('span', { class: 'bad' }, ` · ${t('settlementUi.attack', { s: '' }).replace(/^\s*/, '')}`) : null));
+    box.appendChild(h('h3', null, place(d.id)));
+    if (st.attack) box.appendChild(h('div', { class: 'kv bad' }, t('settlementUi.attack', { s: place(d.id) })));
     const kv = (label: string, cls = '') => h('div', { class: `kv ${cls}` }, label);
     box.appendChild(
       h(
@@ -143,10 +151,10 @@ export function renderSettlements(host: SettlementUiHost, rerender: () => void):
           'div',
           { class: 'kv bad' },
           h('span', null, t('settlementUi.conflict', { n: a, m: b })),
-          button(`${t('settlementUi.calm')} [${t('attr.cha')}]`, () => {
+          button(t('settlementUi.calm', { c: calmChance(host) }), () => {
             host.calm(d.id);
             rerender();
-          }, { cls: 'small', id: `calm-${d.id}` }),
+          }, { cls: 'small', disabled: !!st.conflict.tried, id: `calm-${d.id}` }),
         ),
       );
     }
@@ -164,7 +172,13 @@ export function renderSettlements(host: SettlementUiHost, rerender: () => void):
           h('small', { class: p.happiness < 30 ? 'bad' : p.happiness >= 70 ? 'good' : '' }, `${Math.round(p.happiness)}% · ${p.job === 'route' && p.route ? t('settlementUi.route', { s: place(p.route) }) : tr(`settlement.jobs.${p.job}`)}`),
         ),
       );
-      row.appendChild(settlerControls(host, d.id, p, rerender));
+      row.addEventListener('click', (ev) => {
+        if ((ev.target as HTMLElement).closest('button')) return;
+        expanded = expanded === p.id ? null : p.id;
+        rerender();
+      });
+      row.classList.add('clickable');
+      if (expanded === p.id) row.appendChild(settlerControls(host, d.id, p, rerender));
       people.appendChild(row);
     }
     box.appendChild(people);
@@ -185,10 +199,7 @@ export function eventText(key: string, params: Record<string, string | number> =
   const p: Record<string, string | number> = { ...params };
   if (typeof p.s === 'string') p.s = tr(`locations.${p.s}.name`);
   if (typeof p.m === 'string' && LOCATION.has(p.m)) p.m = tr(`locations.${p.m}.name`);
-  if (typeof p.item === 'string') {
-    const it = tr(`items.${p.item}.name`);
-    p.item = it.startsWith('items.') ? tr(`build.${p.item}.name`) : it;
-  }
+  if (typeof p.item === 'string') p.item = ITEM.has(p.item) ? tr(`items.${p.item}.name`) : tr(`build.${p.item}.name`);
   return tr(`settlement.events.${key}`, p);
 }
 
@@ -199,7 +210,7 @@ export class SettlerUi {
   constructor(
     root: HTMLElement,
     private host: SettlementUiHost,
-    private id: string,
+    readonly id: string,
     private bark: string,
     private onClose: () => void,
   ) {

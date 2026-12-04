@@ -16,6 +16,7 @@ import { Rng } from '../core/Rng';
 import { DAY, HOUR, TIDE_PERIOD, tidePhase } from './time';
 import { settlementsText } from '../i18n/sv/settlements';
 import { payShared, canAffordShared } from './boatLogic';
+import { count, remove } from './inventory';
 import type { Component } from '../data/types';
 
 export const SETTLER_SPECS: readonly SettlerSpec[] = ['technician', 'farmer', 'guard', 'trader', 'doctor', 'smuggler'];
@@ -549,13 +550,49 @@ export function assignJob(s: GameStateData, id: string, job: SettlerJob, route?:
   return true;
 }
 
-/** Talk the quarrel down (a Charisma check in dialogue decides; this applies it). */
-export function settleConflict(s: GameStateData, sid: string): void {
+const SPEC_OUTFIT: Record<SettlerSpec, string> = { technician: 'diver', farmer: 'farmer', guard: 'flottan', trader: 'broker', doctor: 'medic', smuggler: 'fisher' };
+
+/** A settler's look, from their seed and work clothes. */
+export function settlerLook(x: SettlerState): { skin: number; hair: number; hairColor: number; outfit: string; height: number } {
+  const r = new Rng(x.seed);
+  return { skin: r.int(0, 4), hair: r.int(0, 3), hairColor: r.int(0, 5), outfit: SPEC_OUTFIT[x.spec], height: 0.92 + r.next() * 0.14 };
+}
+
+/** Difficulty of talking a quarrel down (Charisma check). */
+export const CALM_DIFFICULTY = 4;
+
+/**
+ * Try to talk the quarrel down; `success` is the Charisma check's outcome.
+ * A failed try sours both parties and can't be repeated for this quarrel.
+ */
+export function settleConflict(s: GameStateData, sid: string, success = true): boolean {
   const st = ensure(s, sid);
-  if (!st.conflict) return;
-  for (const x of st.settlers) if (x.id === st.conflict.a || x.id === st.conflict.b) x.happiness = Math.min(100, x.happiness + 8);
+  const c = st.conflict;
+  if (!c || c.tried) return false;
+  const both = st.settlers.filter((x) => x.id === c.a || x.id === c.b);
+  if (!success) {
+    c.tried = true;
+    for (const x of both) x.happiness = Math.max(0, x.happiness - 5);
+    return false;
+  }
+  for (const x of both) x.happiness = Math.min(100, x.happiness + 8);
   st.conflict = undefined;
   log(st, s.world.time, 'conflict.resolved', { s: name(sid) });
+  return true;
+}
+
+/** Hand over what a settler asked for. */
+export function giveRequest(s: GameStateData, sid: string): SettlerState | null {
+  const st = ensure(s, sid);
+  const r = st.request;
+  const x = r && findSettler(s, r.settler)?.settler;
+  if (!r || !x || count(s.inventory, r.item) < r.count) return null;
+  remove(s.inventory, r.item, r.count);
+  x.happiness = Math.min(100, x.happiness + 15);
+  for (const o of st.settlers) if (o !== x) o.happiness = Math.min(100, o.happiness + 3);
+  st.request = undefined;
+  log(st, s.world.time, 'request.done', { s: name(sid), n: x.name, item: r.item, x: r.count });
+  return x;
 }
 
 /** Send a settler to live in another settlement. */

@@ -49,6 +49,8 @@ export interface NpcSpawn {
   yaw: number;
   /** Named places the NPC's schedule refers to (world coordinates). */
   spots?: Record<string, NpcSpot>;
+  /** Model for an NPC with no data entry (generated settlers). */
+  look?: { skin?: number; hair?: number; hairColor?: number; outfit?: string; height?: number };
 }
 
 export interface FloaterSpec {

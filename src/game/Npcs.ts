@@ -44,9 +44,8 @@ export class NpcManager {
 
   spawn(n: NpcSpawn, anchor: THREE.Object3D | null): NpcInstance | null {
     if (this.list.has(n.id)) return this.list.get(n.id)!;
-    const def = NPC.get(n.id);
-    if (!def) return null;
-    const m = def.model;
+    const m = NPC.get(n.id)?.model ?? n.look;
+    if (!m) return null;
     const model = humanoid({ skin: m.skin, hair: m.hair, hairColor: m.hairColor, outfit: m.outfit, height: m.height });
     model.root.rotation.order = 'YXZ';
     const inst: NpcInstance = {

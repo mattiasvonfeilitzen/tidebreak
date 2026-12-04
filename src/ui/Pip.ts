@@ -4,6 +4,7 @@
  * Pure DOM; all actions go through PipHost so game rules stay in Game.
  */
 import { h, button, clear } from './dom';
+import { renderSettlements, type SettlementUiHost } from './settlementUi';
 import { t, tr } from '../i18n';
 import type { GameStateData, AttributeId, ItemStack } from '../state/GameState';
 import { ATTRIBUTES } from '../state/GameState';
@@ -22,10 +23,10 @@ import type { TravelBlock } from '../game/travel';
 import { reputation } from '../game/rules';
 import { questParams } from '../game/radiant';
 
-export type PipTab = 'status' | 'inventory' | 'journal' | 'map' | 'radio' | 'data';
-const TABS: PipTab[] = ['status', 'inventory', 'journal', 'map', 'radio', 'data'];
+export type PipTab = 'status' | 'inventory' | 'journal' | 'map' | 'settle' | 'radio' | 'data';
+const TABS: PipTab[] = ['status', 'inventory', 'journal', 'map', 'settle', 'radio', 'data'];
 
-export interface PipHost {
+export interface PipHost extends SettlementUiHost {
   state: GameStateData;
   quests: QuestEngine;
   use(id: string): void;
@@ -107,6 +108,9 @@ export class Pip {
         return this.journal();
       case 'map':
         return this.map();
+      case 'settle':
+        this.body.appendChild(renderSettlements(this.host, () => this.render()));
+        return;
       case 'radio':
         this.body.appendChild(h('div', { class: 'radio' }, h('div', { class: 'radio-wave' }), h('p', null, t('pip.radioNone'))));
         return;
