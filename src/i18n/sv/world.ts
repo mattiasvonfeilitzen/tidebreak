@@ -267,7 +267,7 @@ export const interiors = {
     notes: {
       a: {
         title: 'Lastmanifest',
-        body: 'KONSORTIETS LOGISTIKAVDELNING – LASTMANIFEST\nFartyg: luftskeppet Molnbäraren\nRutt: Stormreläet – Arken\n\n12 kärnceller, laddade vid Stormreläet\n4 lådor medicin, märkta HALCYON-PERSONAL\n1 flygel, vit, till direktionens matsal\n200 kg kaffe, äkta\nPassagerare: 0\n\nAnm: Avvikande väderprognos ska ignoreras enligt direktiv. Leveransdatum är inte förhandlingsbart.',
+        body: 'KONSORTIETS LOGISTIKAVDELNING – LASTMANIFEST\nFartyg: luftskeppet Lärkan\nRutt: Stormreläet – Arken\n\n12 kärnceller, laddade vid Stormreläet\n4 lådor medicin, märkta HALCYON-PERSONAL\n1 flygel, vit, till direktionens matsal\n200 kg kaffe, äkta\nPassagerare: 0 (sektion B registrerad som last)\n\nAnm: Avvikande väderprognos ska ignoreras enligt direktiv. Leveransdatum är inte förhandlingsbart.',
       },
       b: {
         title: 'Radiologg',
@@ -275,7 +275,7 @@ export const interiors = {
       },
       c: {
         title: 'Sista hälsningar',
-        body: 'Skrivet på baksidan av manifestet.\n\nVi är fyra kvar i gondolen. Stormen har bestämt sig för att stanna, så det har vi också.\n\nRask: Säg till min bror att han får båten. Och att han aldrig ska ta jobb hos Konsortiet.\nIda: Jag har aldrig tyckt om höjder. Det här bevisar att jag hade rätt.\nKapten Holt: Vi gjorde som vi blev tillsagda. Det står i loggen. Jag hoppas att det hjälper någon, för det hjälpte inte oss.\n\n(Okänd handstil:) Flygeln klarade sig. Den spelar fortfarande en ton när vinden blåser igenom den. Ett F, tror jag. Det låter som någon som vägrar ge upp.',
+        body: 'Skrivet på baksidan av manifestet.\n\nVi är fyra kvar i gondolen. Sektion B är låst, och det var jag som låste den. Stormen har bestämt sig för att stanna, så det har vi också.\n\nRask: Säg till min bror att han får båten. Och att han aldrig ska ta jobb hos Konsortiet.\nIda: Jag har aldrig tyckt om höjder. Det här bevisar att jag hade rätt.\nArvid: Vi gjorde inte som vi blev tillsagda. Det står i färdskrivaren. Jag hoppas att det hjälper någon, för det hjälpte inte oss.\n\n(Okänd handstil:) Flygeln klarade sig. Den spelar fortfarande en ton när vinden blåser igenom den. Ett F, tror jag. Det låter som någon som vägrar ge upp.',
       },
     },
   },
