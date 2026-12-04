@@ -36,7 +36,7 @@ export const LOOT: LootTable[] = [
   {
     id: 'wreck_stash',
     rolls: [3, 5],
-    entries: [{ item: 'circuit_board', w: 3 }, { item: 'fiber_cable', w: 1 }, { item: 'car_battery', w: 2 }, { item: 'glue_tube', w: 2 }, { item: 'salve', w: 2 }, { item: 'air_canister', w: 2 }, { item: 'alloy_fragment', w: 0.5 }, { item: 'ammo_harpoon', w: 3, min: 3, max: 6 }, { item: 'diver_hood', w: 0.6 }, { item: 'raw_fish', w: 2, min: 1, max: 2 }],
+    entries: [{ item: 'circuit_board', w: 3 }, { item: 'fiber_cable', w: 1 }, { item: 'car_battery', w: 2 }, { item: 'glue_tube', w: 2 }, { item: 'salve', w: 2 }, { item: 'air_canister', w: 2 }, { item: 'alloy_fragment', w: 0.5 }, { item: 'ammo_harpoon', w: 3, min: 3, max: 6 }, { item: 'diver_hood', w: 0.6 }, { item: 'raw_fish', w: 2, min: 1, max: 2 }, { item: 'suit_m1_armL', w: 0.3 }, { item: 'suit_m1_armR', w: 0.3 }, { item: 'suit_m1_legL', w: 0.3 }, { item: 'suit_m1_legR', w: 0.3 }, { item: 'dead_corecell', w: 0.6 }],
     caps: [10, 35],
   },
   {
@@ -75,13 +75,13 @@ export const LOOT: LootTable[] = [
   {
     id: 'industrial',
     rolls: [2, 4],
-    entries: [{ item: 'gear_set', w: 4 }, { item: 'pipe_section', w: 4 }, { item: 'car_battery', w: 2 }, { item: 'glue_tube', w: 2 }, { item: 'cleaning_fluid', w: 3 }, { item: 'rope_coil', w: 3 }, { item: 'ammo_pipe', w: 4, min: 6, max: 14 }, { item: 'grenade_pipe', w: 1.5 }, { item: 'armor_scrap_chest', w: 0.5 }, { item: 'bobby_pin', w: 2, min: 1, max: 3 }, { item: 'ammo_nail', w: 3, min: 15, max: 40 }, { item: 'ammo_rivet', w: 2, min: 6, max: 14 }, { item: 'w_nail_gun', w: 0.3 }, { item: 'w_rivet_pistol', w: 0.3 }, { item: 'mine_pressure', w: 0.5 }],
+    entries: [{ item: 'gear_set', w: 4 }, { item: 'pipe_section', w: 4 }, { item: 'car_battery', w: 2 }, { item: 'glue_tube', w: 2 }, { item: 'cleaning_fluid', w: 3 }, { item: 'rope_coil', w: 3 }, { item: 'ammo_pipe', w: 4, min: 6, max: 14 }, { item: 'grenade_pipe', w: 1.5 }, { item: 'armor_scrap_chest', w: 0.5 }, { item: 'bobby_pin', w: 2, min: 1, max: 3 }, { item: 'ammo_nail', w: 3, min: 15, max: 40 }, { item: 'ammo_rivet', w: 2, min: 6, max: 14 }, { item: 'w_nail_gun', w: 0.3 }, { item: 'w_rivet_pistol', w: 0.3 }, { item: 'mine_pressure', w: 0.5 }, { item: 'suit_m1_head', w: 0.15 }, { item: 'suit_m1_torso', w: 0.15 }, { item: 'suit_m1_armL', w: 0.15 }, { item: 'suit_m1_armR', w: 0.15 }, { item: 'suit_m1_legL', w: 0.15 }, { item: 'suit_m1_legR', w: 0.15 }, { item: 'suit_m2_head', w: 0.05 }, { item: 'suit_m2_torso', w: 0.05 }, { item: 'suit_m2_armL', w: 0.05 }, { item: 'suit_m2_armR', w: 0.05 }, { item: 'suit_m2_legL', w: 0.05 }, { item: 'suit_m2_legR', w: 0.05 }, { item: 'dead_corecell', w: 0.4 }],
     caps: [5, 25],
   },
   {
     id: 'konsortiet_cache',
     rolls: [2, 4],
-    entries: [{ item: 'fiber_cable', w: 3 }, { item: 'circuit_board', w: 3 }, { item: 'alloy_fragment', w: 2 }, { item: 'grenade_emp', w: 2 }, { item: 'focus_tab', w: 2 }, { item: 'code_breaker', w: 1 }, { item: 'dead_corecell', w: 2 }, { item: 'antitox', w: 1 }, { item: 'clean_water', w: 2 }, { item: 'ammo_cell', w: 3, min: 4, max: 12 }, { item: 'w_plasma_pistol', w: 0.4 }, { item: 'w_shock_baton', w: 0.4 }, { item: 'sonar_pulse', w: 1 }],
+    entries: [{ item: 'fiber_cable', w: 3 }, { item: 'circuit_board', w: 3 }, { item: 'alloy_fragment', w: 2 }, { item: 'grenade_emp', w: 2 }, { item: 'focus_tab', w: 2 }, { item: 'code_breaker', w: 1 }, { item: 'dead_corecell', w: 2 }, { item: 'antitox', w: 1 }, { item: 'clean_water', w: 2 }, { item: 'ammo_cell', w: 3, min: 4, max: 12 }, { item: 'w_plasma_pistol', w: 0.4 }, { item: 'w_shock_baton', w: 0.4 }, { item: 'sonar_pulse', w: 1 }, { item: 'suit_m2_head', w: 0.12 }, { item: 'suit_m2_torso', w: 0.12 }, { item: 'suit_m2_armL', w: 0.12 }, { item: 'suit_m2_armR', w: 0.12 }, { item: 'suit_m2_legL', w: 0.12 }, { item: 'suit_m2_legR', w: 0.12 }, { item: 'suit_m3_head', w: 0.04 }, { item: 'suit_m3_torso', w: 0.04 }, { item: 'suit_m3_armL', w: 0.04 }, { item: 'suit_m3_armR', w: 0.04 }, { item: 'suit_m3_legL', w: 0.04 }, { item: 'suit_m3_legR', w: 0.04 }],
     caps: [25, 70],
   },
   {
@@ -99,7 +99,7 @@ export const LOOT: LootTable[] = [
   {
     id: 'storm_cache',
     rolls: [3, 6],
-    entries: [{ item: 'alloy_fragment', w: 3 }, { item: 'fiber_cable', w: 3 }, { item: 'car_battery', w: 2 }, { item: 'grenade_emp', w: 2 }, { item: 'grenade_pipe', w: 2 }, { item: 'ammo_harpoon', w: 3, min: 4, max: 8 }, { item: 'ammo_pipe', w: 3, min: 10, max: 20 }, { item: 'saltrush', w: 2 }, { item: 'focus_tab', w: 1 }, { item: 'armor_scrap_chest', w: 1 }, { item: 'ammo_rocket', w: 1 }, { item: 'ammo_cell', w: 2, min: 5, max: 12 }, { item: 'ammo_rifle', w: 2, min: 6, max: 14 }, { item: 'w_battle_rifle', w: 0.3 }, { item: 'w_rocket_launcher', w: 0.15 }, { item: 'sea_bomb', w: 1 }],
+    entries: [{ item: 'alloy_fragment', w: 3 }, { item: 'fiber_cable', w: 3 }, { item: 'car_battery', w: 2 }, { item: 'grenade_emp', w: 2 }, { item: 'grenade_pipe', w: 2 }, { item: 'ammo_harpoon', w: 3, min: 4, max: 8 }, { item: 'ammo_pipe', w: 3, min: 10, max: 20 }, { item: 'saltrush', w: 2 }, { item: 'focus_tab', w: 1 }, { item: 'armor_scrap_chest', w: 1 }, { item: 'ammo_rocket', w: 1 }, { item: 'ammo_cell', w: 2, min: 5, max: 12 }, { item: 'ammo_rifle', w: 2, min: 6, max: 14 }, { item: 'w_battle_rifle', w: 0.3 }, { item: 'w_rocket_launcher', w: 0.15 }, { item: 'sea_bomb', w: 1 }, { item: 'suit_m2_head', w: 0.15 }, { item: 'suit_m2_torso', w: 0.15 }, { item: 'suit_m2_armL', w: 0.15 }, { item: 'suit_m2_armR', w: 0.15 }, { item: 'suit_m2_legL', w: 0.15 }, { item: 'suit_m2_legR', w: 0.15 }, { item: 'suit_m3_head', w: 0.08 }, { item: 'suit_m3_torso', w: 0.08 }, { item: 'suit_m3_armL', w: 0.08 }, { item: 'suit_m3_armR', w: 0.08 }, { item: 'suit_m3_legL', w: 0.08 }, { item: 'suit_m3_legR', w: 0.08 }, { item: 'dead_corecell', w: 1 }],
     caps: [40, 120],
   },
   // Winch salvage (world/salvage.ts) – heavy, component-rich hauls.

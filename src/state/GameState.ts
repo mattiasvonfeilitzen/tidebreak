@@ -3,6 +3,7 @@
  * here as plain JSON-compatible data; runtime-only objects (meshes, AI state)
  * are rebuilt from it. Systems read and mutate this object directly.
  */
+import type { SuitState } from '../game/suit';
 import type { Difficulty } from '../core/Settings';
 import type { SettlerJob, SettlerSpec, SettlerTrait } from '../data/types';
 
@@ -223,6 +224,8 @@ export interface GameStateData {
   factions: Record<string, number>;
   companions: Record<string, CompanionState>;
   settlements: Record<string, SettlementState>;
+  /** Djuphavsdräkten, once found (game/suit.ts). */
+  suit?: SuitState;
   difficulty: Difficulty;
   stats: { playtime: number; kills: number; shots: number; itemsLooted: number };
 }

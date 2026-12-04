@@ -47,6 +47,8 @@ export interface PipHost extends SettlementUiHost {
   /** Fast-travel destinations with distance and why (if) they're blocked. */
   travel(): { id: string; dist: number; block: TravelBlock | null; byBoat: boolean }[];
   fastTravel(id: string): void;
+  /** Climb out of the deep-sea suit. */
+  suitExit(): void;
 }
 
 const CATS: (ItemCategory | 'all')[] = ['all', 'weapon', 'apparel', 'aid', 'thrown', 'ammo', 'junk', 'component', 'misc', 'quest'];
@@ -145,6 +147,7 @@ export class Pip {
       h('div', { class: 'kv' }, t('pip.caps', { n: s.caps })),
       h('div', { class: 'kv' }, t('pip.weight', { w: weight(s.inventory).toFixed(1), max: carryCapacity(s) })),
       h('div', { class: `kv ${p.perkPoints ? 'attn' : ''}` }, t('perksUi.points', { n: p.perkPoints })),
+      s.suit?.wearing ? h('div', { class: 'kv' }, h('span', null, t('suit.ui.core', { n: Math.round(s.suit.core) })), button(t('suit.ui.exit'), () => this.host.suitExit(), { cls: 'small', id: 'pip-suit-exit' })) : null,
     );
     const attrs = h(
       'div',

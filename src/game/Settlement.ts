@@ -23,6 +23,10 @@ import { add } from './inventory';
 import { canAffordShared, payShared } from './boatLogic';
 import { facadeMaterials, concreteMaterial, woodMaterial, metalMaterial, propMaterial, clothMaterial, glowMaterial } from '../render/materials';
 import { rayGround } from './Weapons';
+import { TIDE_MEAN, TIDE_AMP } from './time';
+
+/** Where floating pieces sit: just above the high-water mark. */
+const FLOAT_Y = TIDE_MEAN + TIDE_AMP + 0.15;
 
 export type SettlementArea = SettlementDef;
 /** Every settlement (data/settlements.ts); the player owns those whose claim holds. */
@@ -194,7 +198,7 @@ export class BuildMode {
   rot = 0;
   removing = false;
   valid = false;
-  reason: 'ok' | 'outside' | 'blocked' | 'cost' | 'spec' | 'none' = 'none';
+  reason: 'ok' | 'outside' | 'blocked' | 'cost' | 'spec' | 'water' | 'none' = 'none';
   readonly ghost = new THREE.Group();
   private ghostMat = new THREE.MeshBasicMaterial({ color: '#40ff80', transparent: true, opacity: 0.38, depthWrite: false });
   private ghostFor = '';
@@ -281,8 +285,19 @@ export class BuildMode {
     let d = hit ? hit.dist : reach;
     const g = rayGround(eye, dir, d);
     if (g !== null && g < d) d = g;
+    // Floating pieces rest on the water (at the high-water mark, moored to posts at ebb).
+    const def = this.def;
+    let onWater = false;
+    if (def.floats && dir.y < -0.01) {
+      const tw = (FLOAT_Y - eye.y) / dir.y;
+      if (tw > 0 && tw < d + 0.01) {
+        d = tw;
+        onWater = true;
+      }
+    }
     const p = this.pos.copy(eye).addScaledVector(dir, d);
-    if (hit && d === hit.dist) {
+    if (onWater) p.y = FLOAT_Y;
+    else if (hit && d === hit.dist) {
       if (hit.ny > 0.5) p.y = hit.y;
       else {
         // Against a wall: back off and drop to the floor below.
@@ -292,7 +307,6 @@ export class BuildMode {
         p.y = down ? p.y + 0.1 - down.dist : p.y;
       }
     }
-    const def = this.def;
     const c = this.settlements.center(this.sid);
     if (def.snap > 0) {
       const thin = def.size[2] < 0.5; // walls/railings sit on cell edges
@@ -301,7 +315,7 @@ export class BuildMode {
       const alongX = q % 2 === 0;
       p.x = c.x + (thin && !alongX ? Math.round((p.x - c.x) / sn) * sn : Math.floor((p.x - c.x) / sn) * sn + sn / 2);
       p.z = c.z + (thin && alongX ? Math.round((p.z - c.z) / sn) * sn : Math.floor((p.z - c.z) / sn) * sn + sn / 2);
-      if (def.id.startsWith('floor') || def.id === 'pier_floater') p.y = Math.round((p.y - c.y) / 0.2) * 0.2 + c.y + (def.id === 'pier_floater' ? 0 : 0.2);
+      if (!onWater && (def.id.startsWith('floor') || def.floats)) p.y = Math.round((p.y - c.y) / 0.2) * 0.2 + c.y + (def.floats ? 0 : 0.2);
     }
     this.ghost.position.copy(p);
     this.ghost.rotation.y = this.rot;
@@ -310,9 +324,22 @@ export class BuildMode {
     if (!this.settlements.inArea(this.sid, p.x, p.y, p.z)) this.reason = 'outside';
     else if (this.overlaps(p)) this.reason = 'blocked';
     else if (def.needsSpec && !hasSpec(this.state, def.needsSpec)) this.reason = 'spec';
+    else if (def.nearWater && !this.nearWater(p)) this.reason = 'water';
     else if (!canAffordShared(this.state, def.cost)) this.reason = 'cost';
     this.valid = this.reason === 'ok';
     this.ghostMat.color.set(this.valid ? '#40ff80' : '#ff5040');
+  }
+
+  /** Open water within a hose's reach (a few metres out, below the spot). */
+  private nearWater(p: THREE.Vector3): boolean {
+    for (let k = 0; k < 8; k++) {
+      const a = (k / 8) * Math.PI * 2;
+      const x = p.x + Math.cos(a) * 3,
+        z = p.z + Math.sin(a) * 3;
+      const down = this.world.raycast(x, p.y + 0.3, z, 0, -1, 0, p.y + 0.3 - (TIDE_MEAN - TIDE_AMP) + 1);
+      if (!down || p.y + 0.3 - down.dist < TIDE_MEAN + TIDE_AMP) return true;
+    }
+    return false;
   }
 
   private overlaps(p: THREE.Vector3): boolean {

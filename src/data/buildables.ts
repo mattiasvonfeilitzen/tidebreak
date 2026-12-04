@@ -50,7 +50,7 @@ export const BUILDABLES: BuildableDef[] = [
   { id: 'kelp_planter', category: 'resources', size: [2, 0.6, 1.2], cost: { wood: 3, plastic: 1 }, model: 'kelp_planter', snap: 0, provides: { food: 1 }, interact: 'crop', work: 'food' },
   { id: 'potato_planter', category: 'resources', size: [2, 0.6, 1.2], cost: { wood: 3, glass: 1 }, model: 'potato_planter', snap: 0, provides: { food: 0.75 }, interact: 'crop', work: 'food' },
   { id: 'mushroom_planter', category: 'resources', size: [1.6, 1.2, 1], cost: { wood: 4, cloth: 2, chemicals: 1 }, model: 'mushroom_planter', snap: 0, provides: { food: 1.25 }, interact: 'crop', work: 'food' },
-  { id: 'water_pump', category: 'water', size: [1.2, 1.6, 1.2], cost: { steel: 5, copper: 2, rubber: 3, plastic: 2 }, model: 'water_pump', snap: 0, provides: { water: 3 }, power: 1 },
+  { id: 'water_pump', category: 'water', size: [1.2, 1.6, 1.2], cost: { steel: 5, copper: 2, rubber: 3, plastic: 2 }, model: 'water_pump', snap: 0, provides: { water: 3 }, power: 1, nearWater: true },
   { id: 'water_purifier_large', category: 'water', size: [2.4, 2.4, 1.6], cost: { steel: 10, copper: 4, glass: 4, rubber: 3, circuitry: 3, fiberoptics: 2 }, model: 'purifier_large', snap: 0, provides: { water: 10 }, power: 4 },
   // Power & light
   { id: 'generator_small', category: 'power', size: [1.2, 1, 0.9], cost: { steel: 5, copper: 3, rubber: 1 }, model: 'generator_small', snap: 0, provides: { power: 3 } },

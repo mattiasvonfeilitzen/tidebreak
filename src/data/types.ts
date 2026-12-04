@@ -698,6 +698,8 @@ export interface BuildableDef {
   power?: number;
   /** Can be placed on water (floats). */
   floats?: boolean;
+  /** Must stand within a few metres of open water (pumps). */
+  nearWater?: boolean;
   solid?: boolean;
   /** Interactable behaviour id. */
   interact?: 'bed' | 'workbench' | 'purifier' | 'shop' | 'crop' | 'light' | 'door' | 'detox';

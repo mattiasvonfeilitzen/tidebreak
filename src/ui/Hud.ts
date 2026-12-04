@@ -46,6 +46,8 @@ export interface HudData {
   xpFrac: number;
   /** Skärvan while driving: hull fraction, speed in knots. */
   boat: { hp: number; knots: number } | null;
+  /** Djuphavsdräkten while worn: core charge 0–1, sealed helmet. */
+  suit?: { core: number; sealed: boolean } | null;
 }
 
 function bar(cls: string): { el: HTMLElement; fill: HTMLElement; extra: HTMLElement } {
@@ -66,6 +68,9 @@ export class Hud {
   private o2Bar = bar('o2');
   private xpBar = bar('xp');
   private boatBar = bar('hull');
+  private coreBar = bar('core');
+  private coreWrap: HTMLElement;
+  private helmet: HTMLElement;
   private boatWrap: HTMLElement;
   private boatSpeed: HTMLElement;
   private o2Wrap: HTMLElement;
@@ -95,6 +100,8 @@ export class Hud {
     this.depthEl = h('div', { class: 'depth' });
     this.boatSpeed = h('span', { class: 'knots' });
     this.boatWrap = h('div', { class: 'vital boatw hidden' }, h('span', { class: 'lbl' }, t('hud.hull')), this.boatBar.el, this.boatSpeed);
+    this.coreWrap = h('div', { class: 'vital corew hidden' }, h('span', { class: 'lbl' }, t('hud.core')), this.coreBar.el);
+    this.helmet = h('div', { class: 'suit-helmet hidden' });
     const vitals = h(
       'div',
       { class: 'vitals' },
@@ -102,6 +109,7 @@ export class Hud {
       this.o2Wrap,
       this.depthEl,
       this.boatWrap,
+      this.coreWrap,
       h('div', { class: 'vital xpw' }, this.xpBar.el),
     );
     this.ammoEl = h('div', { class: 'ammo' });
@@ -130,6 +138,7 @@ export class Hud {
       'div',
       { class: 'hud passive', id: 'hud' },
       this.vignette,
+      this.helmet,
       this.dmgEl,
       compass,
       this.enemyEl,
@@ -210,6 +219,13 @@ export class Hud {
     this.set(this.depthEl, 'depth', d.depth !== null ? t('hud.depth', { d: d.depth.toFixed(1) }) : '');
     this.cls(this.vignette, 'vig', 'on', d.lowHp);
     this.cls(this.boatWrap, 'boatw', 'hidden', !d.boat);
+    this.cls(this.coreWrap, 'corew', 'hidden', !d.suit);
+    this.cls(this.helmet, 'helmet', 'hidden', !d.suit);
+    if (d.suit) {
+      this.width(this.coreBar.fill, 'core', d.suit.core);
+      this.cls(this.coreBar.el, 'core', 'warn', d.suit.core < 0.15);
+      this.cls(this.helmet, 'helmet', 'cracked', !d.suit.sealed);
+    }
     if (d.boat) {
       this.width(this.boatBar.fill, 'hull', d.boat.hp);
       this.cls(this.boatBar.el, 'hull', 'warn', d.boat.hp < 0.3);

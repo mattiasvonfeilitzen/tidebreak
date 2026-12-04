@@ -9,7 +9,7 @@
  */
 import type { BuildableDef, SettlementDef, SettlerJob, SettlerSpec, SettlerTrait } from '../data/types';
 import type { GameStateData, SettlementEvent, SettlementState, SettlerState } from '../state/GameState';
-import { BUILDABLE, LOCATION, SETTLEMENT, SETTLEMENT_DEFS, ZONE } from '../data';
+import { BUILDABLE, LOCATION, PLACEMENTS, SETTLEMENT, SETTLEMENT_DEFS, ZONE } from '../data';
 import { evalCondition } from './rules';
 import { perkStats } from './stats';
 import { Rng } from '../core/Rng';
@@ -70,7 +70,13 @@ export function ensure(s: GameStateData, sid: string): SettlementState & Require
 /** Story NPCs living there (Takbyn's villagers), as long as they are around. */
 export function residents(s: GameStateData, sid: string): string[] {
   const d = SETTLEMENT.get(sid);
-  return (d?.residents ?? []).filter((id) => !s.world.flags[`gone:${id}`]);
+  return (d?.residents ?? []).filter((id) => !s.world.flags[`gone:${id}`] && livesThere(s, id, d!.location));
+}
+
+/** A story NPC counts as a villager while one of their placements puts them at the place (outcomes move people). */
+function livesThere(s: GameStateData, npc: string, location: string): boolean {
+  const ps = PLACEMENTS.filter((p) => p.kind === 'npc' && p.npc === npc);
+  return !ps.length || ps.some((p) => p.at === location && (!p.if || evalCondition(s, p.if)));
 }
 
 export function population(s: GameStateData, sid: string): number {

@@ -525,7 +525,7 @@ export const ZONE_LOCATIONS: LocationDef[] = [
     pos: [360, 3, 320],
     radius: 35,
     prefab: 'settlement_pontoon',
-    span: 48,
+    span: 58,
     fastTravel: true,
   },
   {

@@ -448,3 +448,18 @@ canvas.map { cursor: crosshair; }
 .settler-panel .kv { display: flex; justify-content: space-between; gap: 1em; padding: 0.2em 0; }
 .settler-bark { font-style: italic; margin: 0.6em 0; opacity: 0.9; }
 .settler-row.clickable { cursor: pointer; }
+
+/* Djuphavsdräkten */
+.bar.core .fill { background: #e0b040; }
+.bar.core.warn .fill { background: var(--bad); animation: pulse 0.8s infinite alternate; }
+.suit-helmet { position: absolute; inset: 0; pointer-events: none; background: radial-gradient(ellipse 72% 68% at center, transparent 78%, rgba(8, 18, 20, 0.75) 92%, rgba(4, 8, 10, 0.95) 100%); }
+.suit-helmet::before { content: ''; position: absolute; left: 8%; right: 8%; top: 4%; height: 2px; background: rgba(224, 176, 64, 0.25); }
+.suit-helmet.cracked { background: radial-gradient(ellipse 72% 68% at center, transparent 78%, rgba(30, 10, 8, 0.7) 92%, rgba(10, 4, 4, 0.95) 100%), linear-gradient(118deg, transparent 49.6%, rgba(255, 255, 255, 0.25) 50%, transparent 50.4%) no-repeat 70% 20% / 30% 30%; }
+.suit-panel { width: min(720px, 96vw); overflow-y: auto; }
+.suit-slot { display: grid; grid-template-columns: 8em 1fr auto; gap: 0.3em 0.8em; align-items: center; padding: 0.35em 0; border-bottom: 1px solid rgba(127, 214, 200, 0.1); }
+.suit-slot .hpbar { height: 6px; background: rgba(255, 255, 255, 0.1); position: relative; }
+.suit-slot .hpbar > i { position: absolute; inset: 0 auto 0 0; background: var(--good); }
+.suit-slot .hpbar.low > i { background: var(--bad); }
+.suit-slot .acts { display: flex; flex-wrap: wrap; gap: 0.25em; justify-content: flex-end; }
+.suit-slot .mods { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 0.25em; }
+@media (max-width: 640px) { .suit-slot { grid-template-columns: 1fr; } .suit-slot .acts { justify-content: flex-start; } }

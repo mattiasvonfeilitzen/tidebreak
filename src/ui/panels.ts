@@ -194,6 +194,7 @@ export class BuildUi {
       }
       if (reason === 'outside') this.info.appendChild(h('span', { class: 'warn' }, ` · ${t('buildUi.outside')}`));
       else if (reason === 'blocked') this.info.appendChild(h('span', { class: 'warn' }, ` · ${t('notify.cantPlace')}`));
+      else if (reason === 'water') this.info.appendChild(h('span', { class: 'warn' }, ` · ${t('buildUi.needsWater')}`));
       else if (reason === 'spec' && sel.needsSpec) this.info.appendChild(h('span', { class: 'warn' }, ` · ${t('buildUi.needsSpec', { spec: tr(`settlement.specs.${sel.needsSpec}.name`) })}`));
     }
   }

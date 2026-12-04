@@ -48,6 +48,10 @@ import { ORCA_MODS } from '../data/companions';
 import { Placements, type PlacementHost, findSpot } from './Placements';
 import { simulate, ensure as settlementState, isOwned, resolveAttack, collectCaps, tideRate as tideRateAt, findSettler, settlerLook, assignJob, moveSettler, repairAll, giveRequest, settleConflict, CALM_DIFFICULTY } from './settlementSim';
 import { SettlerUi, eventText, type SettlementUiHost } from '../ui/settlementUi';
+import { SuitUi } from '../ui/suitUi';
+import { suitFrameModel } from '../render/models/suit';
+import * as suitLogic from './suit';
+import { SUIT_PART, SUIT_FRAME, type SuitSlot } from '../data/suit';
 import { checkChance } from './Dialogue';
 import { chosenEnding, epilogueSlides } from './endings';
 import { pickRadiant, resetRadiant, radiantReward, questParams } from './radiant';
@@ -103,7 +107,7 @@ interface ElevatorData {
   index: number;
 }
 
-type Modal = 'none' | 'settler' | 'pip' | 'dialogue' | 'loot' | 'sleep' | 'death' | 'bench' | 'trade' | 'hack' | 'lock' | 'note' | 'storage' | 'yard' | 'epilogue';
+type Modal = 'none' | 'suit' | 'settler' | 'pip' | 'dialogue' | 'loot' | 'sleep' | 'death' | 'bench' | 'trade' | 'hack' | 'lock' | 'note' | 'storage' | 'yard' | 'epilogue';
 /** Modals that pause the world (everything except the death screen's slow fall). */
 const FROZEN: readonly Modal[] = ['pip', 'loot', 'sleep', 'dialogue', 'death', 'bench', 'trade', 'hack', 'lock', 'note', 'storage', 'yard'];
 
@@ -168,6 +172,12 @@ export class Game {
   private sleepUi: SleepUi | null = null;
   private noteUi: NoteUi | null = null;
   private settlerUi: SettlerUi | null = null;
+  private suitUi: SuitUi | null = null;
+  /** The empty suit frame standing in the world. */
+  private suitFrame: { group: THREE.Group; key: string } | null = null;
+  /** Where the frame waits before it is found. */
+  private suitHome: THREE.Vector3 | null = null;
+  private suitWarn = 100;
   /** Settlers standing in the world: settler id → settlement id. */
   private settlerNpcs = new Map<string, string>();
   private storageUi: StorageUi | null = null;
@@ -756,10 +766,10 @@ export class Game {
     s.player.hp -= dmg;
     if (toxin) this.addToxin(toxin * DIFFICULTY[s.difficulty].dmgTaken * toxinMul(this.d));
     if (source === 'enemy' && type === 'toxin') this.addToxin(dmg * 0.3 * toxinMul(this.d));
-    if (source === 'fall') this.hurtLimb(Math.random() < 0.5 ? 'legL' : 'legR', dmg * 1.5);
+    if (source === 'fall') this.hurtLimb(Math.random() < 0.5 ? 'legL' : 'legR', dmg * 1.5, amount);
     else if (source === 'enemy') {
       const r = Math.random();
-      this.hurtLimb(r < 0.12 ? 'head' : r < 0.5 ? 'torso' : r < 0.62 ? 'armL' : r < 0.74 ? 'armR' : r < 0.87 ? 'legL' : 'legR', dmg);
+      this.hurtLimb(r < 0.12 ? 'head' : r < 0.5 ? 'torso' : r < 0.62 ? 'armL' : r < 0.74 ? 'armR' : r < 0.87 ? 'legL' : 'legR', dmg, amount);
     }
     this.hurtFlash = Math.min(1, this.hurtFlash + dmg / 30);
     this.shakeAmt = Math.min(0.5, this.shakeAmt + dmg / 60);
@@ -773,8 +783,18 @@ export class Game {
     if (s.player.hp <= 0) this.die(source === 'drown');
   }
 
-  private hurtLimb(limb: keyof GameStateData['player']['limbs'], dmg: number): void {
+  private hurtLimb(limb: keyof GameStateData['player']['limbs'], dmg: number, raw = dmg): void {
     const p = this.state.player;
+    // In the suit, the part over the limb takes the hit while it holds.
+    const hit = suitLogic.hitPart(this.state, limb as SuitSlot, raw);
+    if (hit.absorbed) {
+      if (hit.broke) {
+        this.notify(t('suit.notify.partBroke', { part: tr(`suit.slots.${limb}`).toLowerCase() }), 'bad');
+        if (limb === 'head' || limb === 'torso') this.notify(t('suit.notify.unsealed'), 'bad');
+        this.d = derive(this.state);
+      }
+      return;
+    }
     const before = p.limbs[limb];
     p.limbs[limb] = clamp(before - dmg / (this.maxHp().base * 0.35), 0, 1);
     if (before > 0 && p.limbs[limb] <= 0) this.notify(t('notify.youCrippled', { part: t(`perksUi.limb.${limb}`).toLowerCase() }), 'bad');
@@ -1127,6 +1147,159 @@ export class Game {
     }
   }
 
+  // ================================================================ djuphavsdräkten
+  /** Show the empty frame where it stands, drain the core while worn. */
+  private updateSuit(dt: number): void {
+    const s = this.state;
+    const st = s.suit;
+    if (st?.wearing) {
+      const pc = this.player;
+      const activity: suitLogic.SuitActivity = pc.depth > 1 ? 'swim' : pc.speed > 0.6 ? 'move' : 'idle';
+      const r = suitLogic.drainCore(s, dt, activity, stat(this.d, 'coreDrain'));
+      if (r === 'swapped') {
+        this.notify(t('suit.notify.coreSwap'));
+        this.suitWarn = 100;
+      } else if (r === 'empty') {
+        this.notify(t('suit.notify.coreEmpty'), 'bad');
+        this.exitSuit(true);
+      } else
+        for (const lim of [25, 10])
+          if (st.core < lim && this.suitWarn > lim) {
+            this.suitWarn = lim;
+            this.notify(t('suit.notify.coreLow', { n: lim }), 'bad');
+          }
+    }
+    // The frame in the world (where it waits to be found, or where it was left).
+    let at: [number, number, number, number] | null = st ? st.at : null;
+    if (!st && !this.interiorDef) {
+      const loc = LOCATION.get(suitLogic.SUIT_HOME.at);
+      if (loc && !this.suitHome && Math.hypot(this.player.body.x - loc.pos[0], this.player.body.z - loc.pos[2]) < 100) {
+        const o = suitLogic.SUIT_HOME.offset;
+        // Above the highest tide, so it is seen from the water.
+        this.suitHome = findSpot(this.collision, loc.pos[0] + o[0], Math.max(loc.pos[1], TIDE_MEAN + TIDE_AMP) + 3, loc.pos[2] + o[2], { radius: 16, depth: 30, dry: TIDE_MEAN + TIDE_AMP + 0.3, head: 2.2 });
+      }
+      if (this.suitHome) at = [this.suitHome.x, this.suitHome.y, this.suitHome.z, 0];
+    }
+    const show = !!at && !this.interiorDef && Math.hypot(this.player.body.x - at[0], this.player.body.z - at[2]) < 140;
+    const parts: Partial<Record<SuitSlot, number>> = {};
+    const broken: SuitSlot[] = [];
+    for (const [slot, p] of Object.entries(st?.parts ?? { torso: { id: 'suit_m1_torso', hp: 1 }, head: { id: 'suit_m1_head', hp: 1 }, legL: { id: 'suit_m1_legL', hp: 1 }, legR: { id: 'suit_m1_legR', hp: 1 } }) as [SuitSlot, suitLogic.SuitPartState][]) {
+      parts[slot] = SUIT_PART.get(p.id)?.mark ?? 1;
+      if (p.hp <= 0) broken.push(slot);
+    }
+    const key = show && at ? JSON.stringify([at, parts, broken, (st?.core ?? 30) > 0]) : '';
+    if (this.suitFrame?.key === key) return;
+    if (this.suitFrame) {
+      this.suitFrame.group.removeFromParent();
+      this.interactions.remove('suit');
+      this.suitFrame = null;
+    }
+    if (!key || !at) return;
+    const group = suitFrameModel(parts, broken, (st?.core ?? 30) / 100);
+    group.position.set(at[0], at[1], at[2]);
+    group.rotation.y = at[3];
+    this.scene.add(group);
+    this.suitFrame = { group, key };
+    this.interactions.add({ id: 'suit', kind: 'suit', pos: new THREE.Vector3(at[0], at[1] + 1.3, at[2]), anchor: null, reach: 0.8 });
+  }
+
+  private useSuitFrame(): void {
+    const s = this.state;
+    if (!s.suit) {
+      if (!this.suitHome) return;
+      suitLogic.findFrame(s, [this.suitHome.x, this.suitHome.y, this.suitHome.z, 0]);
+      this.notify(t('suit.notify.found'), 'quest');
+      addXp(s, 50, this.quests.rulesEvents);
+    }
+    this.openSuit();
+  }
+
+  private openSuit(): void {
+    const s = this.state;
+    if (!this.uiRoot || !s.suit) return;
+    this.modal = 'suit';
+    this.input.exitPointerLock();
+    const workshop = () => [...SETTLEMENT.values()].some((d) => isOwned(s, d.id) && this.atSettlement(d.id));
+    const partName = (slot: SuitSlot) => tr(`suit.slots.${slot}`);
+    this.suitUi = new SuitUi(this.uiRoot, {
+      state: s,
+      workshop,
+      enter: () => this.enterSuit(),
+      insertCore: () => {
+        if (suitLogic.insertCore(s)) this.notify(t('suit.notify.inserted'));
+      },
+      install: (stack) => {
+        const id = stack.id;
+        if (suitLogic.installPart(s, stack)) this.notify(t('suit.notify.installed', { part: tr(`items.${id}.name`) }));
+      },
+      remove: (slot) => {
+        if (suitLogic.removePart(s, slot)) this.notify(t('suit.notify.removed', { part: partName(slot) }));
+      },
+      repair: (slot) => {
+        if (!workshop()) return;
+        if (suitLogic.repairPart(s, slot)) {
+          sfx.ui('grant');
+          this.notify(t('suit.notify.repaired', { part: partName(slot) }), 'good');
+        }
+      },
+      mod: (slot, id) => {
+        if (!workshop()) return;
+        if (suitLogic.installMod(s, slot, id)) {
+          sfx.ui('grant');
+          this.notify(t('suit.notify.modded', { mod: tr(`suit.mods.${id}.name`), part: partName(slot).toLowerCase() }), 'good');
+        }
+      },
+      close: () => this.closeModal(),
+    });
+  }
+
+  private enterSuit(): void {
+    const s = this.state;
+    const at = s.suit?.at;
+    if (!at || !suitLogic.enter(s)) return;
+    this.closeModal();
+    this.player.setPosition(at[0], at[1] + 0.05, at[2]);
+    this.player.yaw = at[3] + Math.PI;
+    this.suitWarn = 100;
+    this.d = derive(s);
+    sfx.ui('unlock');
+    this.notify(t('suit.notify.enter'));
+  }
+
+  /** Climb out where you stand (or, with the core dead, wherever the suit gets stuck). */
+  exitSuit(forced = false): void {
+    const s = this.state;
+    if (!s.suit?.wearing) return;
+    const b = this.player.body;
+    if (!forced && this.interiorDef) return this.notify(t('suit.notify.noExitInside'), 'bad');
+    if (!forced && (this.player.depth > 0.6 || !b.grounded)) return this.notify(t('suit.notify.noExitWater'), 'bad');
+    let spot = new THREE.Vector3(b.x, b.y, b.z);
+    if (forced && (this.interiorDef || this.player.depth > 0.6 || !b.grounded)) {
+      // The dead suit is towed to the nearest dry place by the next tide (and so are you).
+      const dry = this.interiorDef ? null : findSpot(this.collision, b.x, this.waterLevel, b.z, { radius: 40, depth: 30, dry: TIDE_MEAN + TIDE_AMP, head: 2 });
+      if (dry) spot = dry;
+    }
+    const yaw = this.player.yaw + Math.PI;
+    suitLogic.exit(s, this.interiorDef ? (s.suit.at ?? [spot.x, spot.y, spot.z, yaw]) : [spot.x, spot.y, spot.z, yaw]);
+    // Step out to whichever side is free: back, left, right, front.
+    const yaw0 = this.player.yaw;
+    let out = spot.clone();
+    for (const a of [Math.PI, Math.PI / 2, -Math.PI / 2, 0]) {
+      const dx = -Math.sin(yaw0 + a),
+        dz = -Math.cos(yaw0 + a);
+      if (this.collision.raycast(spot.x, spot.y + 1.1, spot.z, dx, 0, dz, 1.6)) continue;
+      const f = findSpot(this.collision, spot.x + dx * 1.2, spot.y + 0.4, spot.z + dz * 1.2, { radius: 0, depth: 4, head: 1.7 });
+      if (f) {
+        out = f;
+        break;
+      }
+    }
+    this.player.setPosition(out.x, out.y + 0.05, out.z);
+    this.d = derive(s);
+    sfx.ui('click');
+    this.notify(t('suit.notify.exit'));
+  }
+
   /** Text for a settlement event (names of places and items filled in). */
   settlementText(key: string, params: Record<string, string | number> = {}): string {
     return eventText(key, params);
@@ -1374,6 +1547,7 @@ export class Game {
     // Ride floaters.
     for (const f of this.chunks.floaters.values()) if (f.owns(b.ground)) b.y += f.lastDy;
     if (!this.interiorDef && !frozenWorld) this.encounters.update(wdt, this.realTime);
+    if (this.input.pressed('suit') && this.modal === 'none' && !this.build.active && s.suit?.wearing) this.exitSuit();
     if (this.input.pressed('light') && this.modal === 'none' && !this.build.active) {
       this.lampOn = !this.lampOn;
       sfx.ui('click');
@@ -1388,7 +1562,7 @@ export class Game {
     // Encumbrance and crippled legs
     const over = weight(s.inventory) > carryCapacity(s);
     const legs = s.player.limbs.legL <= 0 || s.player.limbs.legR <= 0;
-    this.player.speedMul = (over ? 0.5 : 1) * (legs ? 0.7 : 1);
+    this.player.speedMul = (over ? 0.5 : 1) * (legs ? 0.7 : 1) * (s.suit?.wearing && this.player.depth < 1 ? SUIT_FRAME.walkMul : 1);
     this.player.swimMul = 1 + stat(this.d, 'swimSpeed');
     this.weapons.spreadMul = (s.player.limbs.armL <= 0 ? 1.5 : 1) * (s.player.limbs.armR <= 0 ? 1.5 : 1);
     this.player.update(this.input, wdt, surf);
@@ -1421,6 +1595,7 @@ export class Game {
       }
       this.placements.update(dt);
       this.updateSettlements(dt);
+      this.updateSuit(dt);
       this.questTimer -= dt;
       if (this.questTimer <= 0 && !this.interiorDef) {
         this.questTimer = 0.4;
@@ -1826,6 +2001,8 @@ export class Game {
       }
       case 'npc':
         return { text: t('interact.talk', { name: tr(`npcs.${i.data as string}.name`) }) };
+      case 'suit':
+        return { text: tr(this.state.suit ? 'suit.interact.frame' : 'suit.interact.found') };
       case 'story': {
         const p = i.data as PlacementDef;
         return { text: p.kind === 'note' ? t('interact.read', { name: tr(`story.${p.id}.title`) }) : tr(`story.${p.id}.label`) };
@@ -1904,6 +2081,8 @@ export class Game {
         return this.openNote(i.data as { interior: string; note: string });
       case 'story':
         return this.useStory(i.data as PlacementDef);
+      case 'suit':
+        return this.useSuitFrame();
     }
   }
 
@@ -2686,6 +2865,10 @@ export class Game {
     this.pip = new Pip(this.uiRoot, {
       ...this.settlementHost(),
       state: this.state,
+      suitExit: () => {
+        this.closeModal();
+        this.exitSuit();
+      },
       quests: this.quests,
       use: (id) => this.useItem(id),
       equip: (st) => {
@@ -2853,6 +3036,8 @@ export class Game {
     this.sleepUi = null;
     this.noteUi?.remove();
     this.noteUi = null;
+    this.suitUi?.remove();
+    this.suitUi = null;
     if (this.settlerUi) {
       const n = this.npcs.get(this.settlerUi.id);
       if (n) n.talking = false;
@@ -3059,6 +3244,7 @@ export class Game {
         lowHp: p.hp > 0 && p.hp < hp.effective * 0.25,
         xpFrac: (p.xp - lvlXp) / Math.max(1, nextXp - lvlXp),
         boat: this.boats.hud(),
+        suit: s.suit?.wearing ? { core: s.suit.core / 100, sealed: suitLogic.sealed(s.suit) } : null,
       },
       dt,
     );

@@ -3,6 +3,7 @@
  * at startup (and in tests), so a typo in a data file fails loudly.
  */
 import { ITEMS as BASE_ITEMS } from './items';
+import { SUIT_ITEMS } from './suit';
 import { WEAPONS } from './weapons';
 import { ENEMIES } from './enemies';
 import { LOOT } from './loot';
@@ -29,7 +30,7 @@ import { COMPANIONS } from './companions';
 import type { PerkDef, BuffDef, ModDef, RecipeDef, VendorDef, TerminalDef } from './types';
 import { COMPONENTS } from './types';
 
-const ITEMS = [...BASE_ITEMS, ...STORY_ITEMS];
+const ITEMS = [...BASE_ITEMS, ...STORY_ITEMS, ...SUIT_ITEMS];
 const QUESTS = [...BASE_QUESTS, ...STORY_QUESTS];
 const DIALOGUES = [...BASE_DIALOGUES, ...STORY_DIALOGUES];
 const NPCS = [...BASE_NPCS, ...STORY_NPCS];

@@ -8,6 +8,7 @@ import { items, components, enemies, npcs, zones, locations, build } from './sv/
 import { quests } from './sv/quests';
 import { storyText } from './sv/story';
 import { settlementsText } from './sv/settlements';
+import { suitItems, suitText } from './sv/suit';
 import { dlg } from './sv/dialogue';
 import { perks, buffs, mods, terminals, hackWords } from './sv/rpg';
 import { interiors } from './sv/world';
@@ -15,7 +16,7 @@ import { arsenalItems, arsenalMods, legendary } from './sv/arsenal';
 import { companionNpcs, companion, companionUi, companionDlg, factionInfo } from './sv/companions';
 
 export const sv = {
-  items: { ...items, ...arsenalItems, ...storyText.items },
+  items: { ...items, ...arsenalItems, ...storyText.items, ...suitItems },
   legendary,
   components,
   enemies,
@@ -142,6 +143,7 @@ export const sv = {
     detected: '[ UPPTÄCKT ]',
     unarmed: 'Obeväpnad',
     hull: 'SKROV',
+    core: 'KÄRNA',
     storm: '⛈ Saltstorm',
     knots: '{n} kn',
   },
@@ -555,6 +557,7 @@ export const sv = {
     closing: 'Havet steg och sjönk, två gånger om dygnet, som det alltid hade gjort. Meridian mindes fortfarande inte hur torrt land kändes. Men någon i staden hade börjat berätta om det igen.',
   },
   settlement: settlementsText,
+  suit: suitText,
   settlementUi: {
     tab: 'Byar',
     none: 'Du har inga bosättningar än. Takbyn räknar med dig.',
@@ -628,6 +631,7 @@ export const sv = {
     removed: 'Rivet – material återvunnet.',
     outside: 'Utanför byggområdet.',
     needsSpec: 'Kräver en {spec} i någon av dina bosättningar.',
+    needsWater: 'Måste stå nära öppet vatten.',
   },
   death: {
     title: 'DU DOG',

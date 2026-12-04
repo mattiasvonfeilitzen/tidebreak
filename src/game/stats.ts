@@ -29,6 +29,7 @@
  *   settlerHappiness / settlementSupply             settlement bonuses
  *   boatSpeed / boatArmor / coreDrain / companionDmg  used by later systems (boat, suit, companions)
  */
+import { suitStats } from './suit';
 import { ATTRIBUTES, type AttributeId, type GameStateData, type ItemStack } from '../state/GameState';
 import { ITEM, PERK, MOD, BUFF, LEGENDARY, COMPANION } from '../data';
 import { modEffect } from '../data/companions';
@@ -67,7 +68,10 @@ export function wornStacks(s: GameStateData): { slot: ArmorSlot; stack: ItemStac
 export function apparelStats(s: GameStateData): { stats: Record<string, number>; dr: Record<DamageType, number> } {
   const stats: Record<string, number> = {};
   const dr: Record<DamageType, number> = { ballistic: 0, energy: 0, toxin: 0, electric: 0 };
-  for (const { stack } of wornStacks(s)) {
+  // Inside the suit only what is worn under it counts.
+  const inSuit = !!s.suit?.wearing;
+  for (const { slot, stack } of wornStacks(s)) {
+    if (inSuit && slot !== 'under') continue;
     const a = ITEM.get(stack.id)?.apparel;
     if (!a) continue;
     for (const t of DAMAGE_TYPES) dr[t] += a.dr[t] ?? 0;
@@ -121,6 +125,9 @@ export function derive(s: GameStateData): Derived {
   const mods = perkStats(s);
   const app = apparelStats(s);
   addMods(mods, app.stats);
+  const suit = suitStats(s);
+  addMods(mods, suit.stats);
+  for (const t of DAMAGE_TYPES) app.dr[t] += suit.dr[t];
   addMods(mods, buffStats(s));
   addMods(mods, companionStats(s));
   const attrs = {} as Record<AttributeId, number>;
