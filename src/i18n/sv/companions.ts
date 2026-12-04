@@ -96,7 +96,7 @@ const shared = {
   },
   vera: {
     hub: { text: 'Säg. Jag lyssnar, men jag lyssnar alltid.', wait: 'Vänta här.', trade: 'Låt oss byta saker.', talk: 'Hur är läget?', more: 'Något annat.' },
-    more: { text: 'Något mer?', home: 'Gå till Takbyn ett tag.', back: 'Nej, glöm det.' },
+    more: { text: 'Något mer?', shop: 'Vad har du under disken?', home: 'Gå till Takbyn ett tag.', back: 'Nej, glöm det.' },
     talk: { text: 'Läget är att hälften av stan vill ha något jag vet och den andra halvan vill att jag ska glömma det. Normalt, alltså.', back: 'Okej.' },
     talk_mid: { text: 'Du är lätt att läsa, vet du det? Det är inte en förolämpning. I den här stan är det sällsynt. Nästan rörande.', back: 'Jag tar det som en komplimang.' },
     talk_hi: { text: 'Mitt riktiga namn är inte Vera. Det spelar ingen roll vad det är. Men du är den första på tio år som jag har haft lust att berätta det för. Det räcker som bekännelse.', back: 'Vera passar dig.' },
@@ -171,6 +171,7 @@ export const companionDlg = {
     },
     who: {
       text: 'Vera Sund. Den här tankern var full av olja en gång. Nu är den full av hemligheter. De luktar bättre och säljer bättre. Jag hackar, jag smyger och jag säljer vidare. Tidvaktarna avskyr mig, Konsortiet köper av mig. Ingen av dem vet att den andra gör det.',
+      shop: 'Visa vad du säljer, då.',
       back: 'Okej.',
     },
     ilse: {

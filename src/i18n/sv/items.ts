@@ -162,6 +162,7 @@ export const npcs = {
   tomas: { name: 'Tomas Lind' },
   nell: { name: 'Nell' },
   bosse: { name: 'Bosse Kran' },
+  market: { name: 'Bosättningens marknad' },
   player: { name: 'Du' },
 };
 

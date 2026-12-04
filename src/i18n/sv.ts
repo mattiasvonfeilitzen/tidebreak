@@ -589,6 +589,7 @@ export const sv = {
     calm: 'Medla [Karisma {c}]',
     calmed: 'Det blev lugnt. För den här gången.',
     calmFail: 'Du sa fel sak. Nu är de osams med dig också.',
+    trade: 'Handla',
     jobsHead: 'Bosättare',
     job: 'Jobb',
     route: 'Rutt till {s}',

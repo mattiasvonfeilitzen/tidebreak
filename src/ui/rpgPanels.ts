@@ -267,7 +267,8 @@ export class TradeUi {
           h('span', { class: 'nm' }, `${stackName(st)}${st.count > 1 ? ` (${st.count})` : ''}`),
           h('span', { class: 'wt' }, t('trade.price', { n: price })),
           button(t('trade.buy'), () => this.host.buy(i, 1), { cls: 'small', disabled: s.caps < price, id: `buy-${i}` }),
-          st.count > 1 ? button(t('trade.buyAll'), () => this.host.buy(i, st.count), { cls: 'small' }) : null,
+          // "All" means as many as the caps reach.
+          st.count > 1 ? button(t('trade.buyAll'), () => this.host.buy(i, Math.min(st.count, Math.floor(s.caps / price))), { cls: 'small', disabled: s.caps < price * 2 }) : null,
         ),
       );
     });
@@ -284,7 +285,7 @@ export class TradeUi {
           h('span', { class: 'nm' }, `${stackName(st)}${st.count > 1 ? ` (${st.count})` : ''}${st.mods ? ' ✚' : ''}`),
           h('span', { class: 'wt' }, t('trade.price', { n: price })),
           button(t('trade.sell'), () => this.host.sell(i, 1), { cls: 'small', disabled: v.caps < price, id: `sell-${i}` }),
-          st.count > 1 ? button(t('trade.sellAll'), () => this.host.sell(i, st.count), { cls: 'small' }) : null,
+          st.count > 1 ? button(t('trade.sellAll'), () => this.host.sell(i, Math.min(st.count, Math.floor(v.caps / Math.max(1, price)))), { cls: 'small', disabled: v.caps < price * 2 }) : null,
         ),
       );
     });

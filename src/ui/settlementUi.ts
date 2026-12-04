@@ -213,6 +213,8 @@ export class SettlerUi {
     readonly id: string,
     private bark: string,
     private onClose: () => void,
+    /** Open the settlement market (settlers working the shop). */
+    private onTrade?: () => void,
   ) {
     this.body = h('div', { class: 'settler-body' });
     this.el = h('div', { class: 'screen dim', id: 'settler' }, h('div', { class: 'panel dialog settler-panel' }, this.body, h('div', { class: 'dialog-foot' }, button(t('dialogue.end'), onClose, { cls: 'primary', id: 'settler-close' }))));
@@ -232,6 +234,7 @@ export class SettlerUi {
     this.body.appendChild(h('small', { class: 'dim' }, tr(`settlement.specs.${x.spec}.desc`)));
     this.body.appendChild(h('h4', null, t('settlementUi.job')));
     this.body.appendChild(settlerControls(this.host, f.sid, x, () => this.render()));
+    if (x.job === 'shop' && this.onTrade) this.body.appendChild(button(t('settlementUi.trade'), this.onTrade, { cls: 'primary', id: 'settler-trade' }));
     const st = ensure(this.host.state, f.sid);
     if (st.request?.settler === x.id) {
       const have = count(this.host.state.inventory, st.request.item) >= st.request.count;

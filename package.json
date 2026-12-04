@@ -12,7 +12,8 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "e2e": "playwright test --trace off",
-    "icons": "node scripts/gen-icons.mjs"
+    "icons": "node scripts/gen-icons.mjs",
+    "balance": "vite build --ssr scripts/balance.ts --outDir node_modules/.balance --emptyOutDir --logLevel warn && node node_modules/.balance/balance.js"
   },
   "dependencies": {
     "three": "^0.187.0"

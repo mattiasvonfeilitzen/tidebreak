@@ -367,7 +367,7 @@ export const ENEMIES: EnemyDef[] = [
     faction: 'creatures',
     variants: [
       { minLevel: 8, suffix: 'adult', healthMul: 1, damageMul: 1 },
-      { minLevel: 15, suffix: 'ancient', healthMul: 1.6, damageMul: 1.35, tint: '#3a4a4a' },
+      { minLevel: 15, suffix: 'ancient', healthMul: 1.3, damageMul: 1.3, tint: '#3a4a4a' },
     ],
   },
   {
@@ -375,7 +375,7 @@ export const ENEMIES: EnemyDef[] = [
     kind: 'creature',
     ai: 'serpent',
     model: 'leviathan',
-    health: 3200,
+    health: 2400,
     armor: { ballistic: 18, energy: 10, toxin: 40 },
     weakness: { electric: 1.4 },
     speed: 9,
@@ -468,7 +468,7 @@ export const ENEMIES: EnemyDef[] = [
     kind: 'machine',
     ai: 'mech',
     model: 'consortium_mech',
-    health: 2600,
+    health: 2000,
     armor: { ballistic: 22, energy: 16, toxin: 60 },
     weakness: { electric: 1.6 },
     speed: 2.6,

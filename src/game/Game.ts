@@ -1483,7 +1483,10 @@ export class Game {
     const mood = x.happiness < 30 ? 'unhappy' : x.happiness >= 75 && rng.chance(0.5) ? 'happy' : rng.pick(x.traits);
     const lines = (settlementsText.barks as Record<string, readonly string[] | undefined>)[mood] ?? [];
     const bark = lines.length ? rng.pick(lines) : '…';
-    this.settlerUi = new SettlerUi(this.uiRoot, this.settlementHost(), id, bark, () => this.closeModal());
+    this.settlerUi = new SettlerUi(this.uiRoot, this.settlementHost(), id, bark, () => this.closeModal(), () => {
+      this.closeModal();
+      this.openTrade('market');
+    });
   }
 
   /** Raiders or creatures come for a settlement while the player is there. */

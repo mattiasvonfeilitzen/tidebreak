@@ -11,6 +11,7 @@ import * as THREE from 'three';
 import type { EnemyDef, ThrownInfo } from '../data/types';
 import type { ItemStack } from '../state/GameState';
 import { ENEMY } from '../data';
+import { levelScale } from './combat';
 import { moveCharacter, rayBox, type CollisionWorld, type Mover } from './physics';
 import { humanoid, mudcrab, raider, scoutDrone, type CharModel } from '../render/models/characters';
 import { kelpSerpent, raiderSkiff } from '../render/models/boat';
@@ -178,7 +179,8 @@ export class EnemyManager {
     const variants = def.variants ?? [{ minLevel: 1, suffix: '', healthMul: 1, damageMul: 1 }];
     let v = variants[0]!;
     for (const x of variants) if (x.minLevel <= level) v = x;
-    const e = new Enemy(id, def, v.suffix, tag, pos.clone(), v.healthMul, v.damageMul, v.tint);
+    const k = levelScale(level, def.boss);
+    const e = new Enemy(id, def, v.suffix, tag, pos.clone(), v.healthMul * k, v.damageMul * k, v.tint);
     if ((defId === 'mudcrab' && tag !== 'bus') || def.ai === 'ambusher') e.state = 'ambush';
     if (def.boss) e.aggressive = true;
     // Legendary roll: deterministic per spawn id, never bosses, from level 5.

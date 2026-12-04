@@ -221,11 +221,11 @@ export const COMPANION_DIALOGUES: DialogueDef[] = [
           { id: 'pay', tone: 'yes', if: { caps: 300 }, effects: [{ caps: -300 }, { recruit: 'vera' }], next: 'joined' },
         ],
       },
-      { id: 'who', speaker: 'vera', options: [{ id: 'back', tone: 'neutral', next: 'intro' }] },
+      { id: 'who', speaker: 'vera', options: [{ id: 'shop', tone: 'neutral', effects: [{ openTrade: 'vera' }] }, { id: 'back', tone: 'neutral', next: 'intro' }] },
       { id: 'ilse', speaker: 'vera', effects: [{ setFlag: 'vera_heard_ilse' }], options: [{ id: 'back', tone: 'neutral', next: 'intro' }] },
       { id: 'refuse', speaker: 'vera', options: [{ id: 'bye', tone: 'neutral' }] },
       { id: 'joined', speaker: 'vera', options: [{ id: 'go', tone: 'yes' }] },
-      ...shared('vera'),
+      ...shared('vera', [{ id: 'shop', tone: 'neutral', effects: [{ openTrade: 'vera' }] }]),
     ],
   },
   {
