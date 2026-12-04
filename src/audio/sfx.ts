@@ -95,6 +95,30 @@ export const sfx = {
         tone(d, t, 0.18, 0.25, 'sawtooth', 1800, 300);
         tone(d, t, 0.12, 0.2, 'square', 900, 200);
         break;
+      case 'arc':
+        noiseBurst(d, t, 0.12, 0.25, 'bandpass', 3200, 4, 1800);
+        tone(d, t, 0.12, 0.12, 'square', 120 + Math.random() * 40, 90);
+        break;
+      case 'rivet':
+        noiseBurst(d, t, 0.05, 0.6, 'highpass', 1800);
+        tone(d, t, 0.06, 0.3, 'square', 600, 180); // pneumatic clack
+        noiseBurst(d, t + 0.02, 0.15, 0.2, 'bandpass', 900, 1.5, 500);
+        break;
+      case 'shotgun':
+        noiseBurst(d, t, 0.08, 1, 'highpass', 1800);
+        noiseBurst(d, t, 0.5, 1, 'lowpass', 1200, 0.7, 150);
+        tone(d, t, 0.25, 0.8, 'sine', 110, 35);
+        noiseBurst(d, t + 0.08, 1.1, 0.22, 'lowpass', 600, 0.5, 100);
+        break;
+      case 'smg':
+        noiseBurst(d, t, 0.04, 0.7, 'highpass', 3000);
+        noiseBurst(d, t, 0.16, 0.5, 'lowpass', 2000, 0.8, 400);
+        tone(d, t, 0.08, 0.35, 'sine', 180, 70);
+        break;
+      case 'heavy':
+        noiseBurst(d, t, 0.9, 0.7, 'bandpass', 700, 0.8, 2400); // whoosh
+        tone(d, t, 0.3, 0.5, 'sine', 90, 40);
+        break;
       default: {
         // gunpowder: crack + body + tail
         noiseBurst(d, t, 0.06, 0.9, 'highpass', 2500);
@@ -138,6 +162,15 @@ export const sfx = {
       noiseBurst(d, t, 0.05, 0.6, 'bandpass', 2000, 4);
       tone(d, t + 0.05, 0.15, 0.3, 'triangle', 600, 300);
     }
+  },
+
+  /** Sonar pulse: a falling ping with a long tail. */
+  sonar(): void {
+    const d = out(null, 0.8);
+    if (!d) return;
+    const t = audio.now;
+    tone(d, t, 1.4, 0.35, 'sine', 1400, 1150);
+    tone(d, t + 0.35, 1.2, 0.12, 'sine', 1400, 1150);
   },
 
   dryFire(): void {

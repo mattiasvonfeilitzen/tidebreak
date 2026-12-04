@@ -35,7 +35,7 @@ import { addXp, type RulesEvents } from './rules';
 import { DialogueRunner } from './Dialogue';
 import { Settlements, BuildMode, SETTLEMENTS } from './Settlement';
 import { LOCATIONS } from '../data/locations';
-import { ITEM, LOCATION, NPC, ENEMY, item as itemDef, TERMINAL, BUFF, VENDOR, PERK, ZONE, INTERIOR, INTERIORS } from '../data';
+import { ITEM, LOCATION, NPC, ENEMY, item as itemDef, TERMINAL, BUFF, VENDOR, PERK, ZONE, INTERIOR, INTERIORS, LEGENDARY } from '../data';
 import type { InteriorDef } from '../data/types';
 import { buildInterior, type InteriorLayout } from '../world/interior';
 import type { DamageType, WeaponDef, LocationDef, ThrownInfo, BenchId, RecipeDef } from '../data/types';
@@ -465,6 +465,10 @@ export class Game {
       },
       shake: (a) => (this.shakeAmt = Math.min(0.6, this.shakeAmt + a)),
       explode: (pos, info) => this.explode(pos, info),
+      get feetWet() {
+        return self.waterLevel > self.player.body.y + 0.15;
+      },
+      sonar: (r) => this.sonarPulse(r),
     };
   }
 
@@ -579,39 +583,76 @@ export class Game {
     if (before > 0 && p.limbs[limb] <= 0) this.notify(t('notify.youCrippled', { part: t(`perksUi.limb.${limb}`).toLowerCase() }), 'bad');
   }
 
+  private sonarUntil = 0;
+  private sonarRange = 0;
+
+  /** Sonar pulse gadget: enemies within range show on the compass for a while. */
+  private sonarPulse(radius: number): void {
+    this.sonarUntil = this.realTime + 12;
+    this.sonarRange = radius;
+    sfx.sonar();
+    const b = this.player.body;
+    const at = new THREE.Vector3(b.x, Math.max(b.y + 0.5, this.waterLevel), b.z);
+    for (let i = 0; i < 16; i++) {
+      const a = (i / 16) * Math.PI * 2;
+      this.effects.tracer(at.clone().add(new THREE.Vector3(Math.cos(a) * 2, 0, Math.sin(a) * 2)), at.clone().add(new THREE.Vector3(Math.cos(a + 0.4) * 2, 0, Math.sin(a + 0.4) * 2)), '#7ff0ff', 0.5);
+    }
+    const n = this.enemies.list.filter((e) => e.alive && e.center.distanceTo(at) < radius).length;
+    this.notify(t('notify.sonar', { n }), 'info');
+  }
+
   private hitEnemy(e: Enemy, w: WeaponDef, part: BodyPart, point: THREE.Vector3, from: THREE.Vector3, extraMul = 1): void {
     const s = this.state;
     const d = this.d;
     const crit = Math.random() < critChance(d, (w as WeaponDef & { critAdd?: number }).critAdd ?? 0);
-    const pen = Math.min(0.9, stat(d, 'armorPen'));
+    const leg = w.legendary ? LEGENDARY.get(w.legendary) : undefined;
+    const pen = Math.min(0.9, stat(d, 'armorPen') + (leg?.stats?.armorPen ?? 0));
     const target = pen ? { ...e.def, armor: Object.fromEntries(Object.entries(e.def.armor).map(([k, v]) => [k, (v ?? 0) * (1 - pen)])) } : e.def;
     let dmg = playerDamage(w, { attributes: d.attrs, perkBonus: damageBonus(d, w.class, w.damageType) }, target, part, s.difficulty, crit);
     if (crit) dmg *= 1 + stat(d, 'critDmg');
     if (w === FISTS || w.class === 'melee') dmg *= 1 + (d.attrs.str - 1) * 0.05;
     // Smygattack: unaware targets take extra damage.
     if (e.alive && e.state !== 'combat' && e.awareness < 0.9) {
-      const mul = 2 + stat(d, 'sneakDmg');
+      const mul = (2 + stat(d, 'sneakDmg')) * (w.sneakMul ?? 1);
       dmg *= mul;
       toast(t('notify.sneak', { n: mul.toFixed(1) }), 'good', 900);
     } else if (crit) toast(t('notify.critical'), 'good', 800);
     dmg *= extraMul;
+    // Legendary on-hit effects.
+    const fx = leg?.effect;
+    if (fx === 'tidal' && (this.waterLevel > this.player.body.y + 0.15 || e.body.y < this.waterLevel)) dmg *= 1.4;
+    if (fx === 'merciless' && e.hp >= e.maxHp) dmg *= 1.5;
+    if (fx === 'toxic') dmg += applyArmor(dmg * 0.35 * (e.def.weakness?.toxin ?? 1), e.def.armor.toxin ?? 0);
     const killed = this.enemies.damage(e, dmg, from, point, part, w.class === 'melee' || w.class === 'shotgun' ? 1.3 : 1);
+    if (fx === 'leech') this.state.player.hp = Math.min(this.maxHp().effective, this.state.player.hp + 4);
+    if (fx === 'explosive') this.explode(point.clone(), { damage: 14, type: 'ballistic', radius: 1.6, fuse: 0, effect: 'frag' }, true);
+    if (fx === 'storm' && Math.random() < 0.25) {
+      const near = this.enemies.list.find((o) => o !== e && o.alive && o.center.distanceTo(point) < 8);
+      if (near) {
+        this.effects.arc(point.clone(), near.center.clone());
+        sfx.shot('arc', point, 0.6);
+        this.enemies.damage(near, applyArmor(20 * (near.def.weakness?.electric ?? 1), near.def.armor.electric ?? 0), point, near.center.clone(), 'torso', 0.5);
+      }
+    }
     this.hud?.hitMarker(killed);
     this.targetEnemy = { e, t: 3 };
     if (part === 'head' && !killed) sfx.impact('flesh', point);
   }
 
   /** Grenade / explosive detonation: radial damage with falloff and cover. */
-  private explode(pos: THREE.Vector3, info: ThrownInfo): void {
+  /** `small`: a legendary on-hit blast – quieter, and never hurts the player. */
+  private explode(pos: THREE.Vector3, info: ThrownInfo, small = false): void {
     const s = this.state;
     const emp = info.effect === 'emp';
     const under = pos.y < this.waterLevel;
     if (emp) for (let i = 0; i < 6; i++) this.effects.sparks(pos.clone(), new THREE.Vector3(Math.random() - 0.5, 1, Math.random() - 0.5));
+    else if (small) this.effects.sparks(pos.clone(), new THREE.Vector3(0, 1, 0));
     else this.effects.explosion(pos.clone());
     if (under) this.effects.bubbles(pos.clone(), 24);
     if (Math.abs(pos.y - this.waterLevel) < 1.5) this.effects.splash(new THREE.Vector3(pos.x, this.waterLevel, pos.z), 2.2);
-    sfx.explosion(pos, emp);
-    this.enemies.noise(pos, 45);
+    if (small) sfx.impact('metal', pos);
+    else sfx.explosion(pos, emp);
+    this.enemies.noise(pos, small ? 15 : 45);
     const bonus = 1 + damageBonus(this.d, 'thrown', info.type);
     const mul = DIFFICULTY[s.difficulty].dmgDealt * bonus;
     for (const e of [...this.enemies.list]) {
@@ -636,6 +677,7 @@ export class Game {
       this.hud?.hitMarker(killed);
       this.targetEnemy = { e, t: 3 };
     }
+    if (small) return;
     // The player is not immune to their own grenades.
     const b = this.player.body;
     const pc = new THREE.Vector3(b.x, b.y + 0.9, b.z);
@@ -2417,7 +2459,13 @@ export class Game {
       const d = Math.hypot(l.pos[0] - bx, l.pos[2] - bz);
       if (d < 260 && d > 15) markers.push({ bearing: bearing(l.pos[0], l.pos[2]), kind: 'location' });
     }
-    for (const e of this.enemies.list) if (e.alive && (e.state === 'combat' || e.state === 'search') && Math.hypot(e.body.x - bx, e.body.z - bz) < 80) markers.push({ bearing: bearing(e.body.x, e.body.z), kind: 'enemy' });
+    const pinged = this.realTime < this.sonarUntil;
+    for (const e of this.enemies.list) {
+      if (!e.alive) continue;
+      const d = Math.hypot(e.body.x - bx, e.body.z - bz);
+      if ((e.state === 'combat' || e.state === 'search') && d < 80) markers.push({ bearing: bearing(e.body.x, e.body.z), kind: 'enemy' });
+      else if (pinged && d < this.sonarRange) markers.push({ bearing: bearing(e.body.x, e.body.z), kind: 'sonar', dist: d });
+    }
     if (!this.interiorDef) {
       markers.push(...this.boats.markers(bearing));
       const bs = s.boat;

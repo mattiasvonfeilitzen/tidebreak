@@ -67,7 +67,11 @@ export function modSlots(st: ItemStack): string[] {
 export function modsFor(st: ItemStack, slot: string): ModDef[] {
   const d = ITEM.get(st.id);
   if (!d) return [];
-  if (d.weapon) return MODS.filter((m) => m.kind === 'weapon' && m.slot === slot && m.fits.includes(d.weapon!));
+  if (d.weapon) {
+    // Unique weapons take the mods of the weapon they are built on.
+    const base = WEAPON.get(d.weapon)?.base;
+    return MODS.filter((m) => m.kind === 'weapon' && m.slot === slot && (m.fits.includes(d.weapon!) || (!!base && m.fits.includes(base))));
+  }
   if (d.apparel) return MODS.filter((m) => m.kind === 'armor' && m.slot === slot && m.fits.includes(d.apparel!.slot));
   return [];
 }

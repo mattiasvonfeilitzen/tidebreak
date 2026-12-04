@@ -9,9 +9,11 @@ import { quests } from './sv/quests';
 import { dlg } from './sv/dialogue';
 import { perks, buffs, mods, terminals, hackWords } from './sv/rpg';
 import { interiors } from './sv/world';
+import { arsenalItems, arsenalMods, legendary } from './sv/arsenal';
 
 export const sv = {
-  items,
+  items: { ...items, ...arsenalItems },
+  legendary,
   components,
   enemies,
   npcs,
@@ -23,7 +25,7 @@ export const sv = {
   dlg,
   perks,
   buffs,
-  mods,
+  mods: { ...mods, ...arsenalMods },
   terminals,
   hackWords,
   meta: { title: 'TIDEBREAK: 2189', subtitle: 'Meridian minns inte hur torrt land kändes.' },
@@ -452,6 +454,7 @@ export const sv = {
     detoxed: 'Avgiftad. Toxin −{n}.',
     detoxNeed: 'Kräver renat vatten.',
     sneak: 'Smygattack! ×{n}',
+    sonar: 'Sonarpuls: {n} rörelser inom räckhåll.',
     critical: 'Kritisk träff!',
   },
   pip: {

@@ -105,7 +105,12 @@ export interface ThrownInfo {
   radius: number;
   /** Seconds before detonation (impact grenades: 0 = on impact). */
   fuse: number;
-  effect: 'frag' | 'emp' | 'toxin';
+  /**
+   * frag/emp/toxin: grenades; mine: sticks where it lands and waits for an
+   * enemy; seabomb: sinks and goes off near swimmers and boats; sonar: an
+   * instant pulse that reveals enemies within `radius` (no damage).
+   */
+  effect: 'frag' | 'emp' | 'toxin' | 'mine' | 'seabomb' | 'sonar';
 }
 
 export type WeaponClass = 'pistol' | 'rifle' | 'shotgun' | 'smg' | 'heavy' | 'harpoon' | 'energy' | 'melee' | 'thrown';
@@ -148,6 +153,35 @@ export interface WeaponDef {
   slots?: string[];
   /** Skill attribute that scales damage. */
   scale: AttributeId;
+  /** Projectile look for projectile weapons (default harpoon). */
+  bolt?: 'harpoon' | 'nail' | 'plasma' | 'rocket';
+  /** Tracer colour for hitscan weapons (default warm bullet streak). */
+  tracer?: string;
+  /** Projectile explodes on impact (rockets). */
+  explosive?: { radius: number; damage: number };
+  /** Beam weapons: arcs on to this many further enemies within 6 m. */
+  chain?: number;
+  /** Extra sneak-attack multiplier (knives). */
+  sneakMul?: number;
+  /** Unique (named) weapons: the base weapon they share model and mods with. */
+  base?: string;
+  /** Built-in legendary effect (unique weapons). */
+  legendary?: string;
+}
+
+/**
+ * Legendary effects on weapons and armor (dropped by legendary enemies and
+ * built into unique weapons). Text: legendary.<id>.name / .desc.
+ */
+export interface LegendaryDef {
+  id: string;
+  kind: 'weapon' | 'armor';
+  /** Stat changes applied like a mod (weapons). */
+  weapon?: WeaponModStats;
+  /** StatMods while worn (armor) or while the weapon is in hand. */
+  stats?: StatMods;
+  /** Special on-hit behaviour implemented in Game.hitEnemy. */
+  effect?: 'tidal' | 'toxic' | 'storm' | 'leech' | 'merciless' | 'explosive';
 }
 
 export type EnemyKind = 'human' | 'creature' | 'machine';
@@ -427,6 +461,8 @@ export interface WeaponModStats {
   damageMul?: number;
   rateMul?: number;
   magazineAdd?: number;
+  /** Magazine size multiplier (rounded, at least +1). */
+  magazineMul?: number;
   spreadMul?: number;
   rangeMul?: number;
   recoilMul?: number;

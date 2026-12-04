@@ -9,7 +9,7 @@ import type { ItemStack } from '../state/GameState';
 import { ITEM } from '../data';
 import type { BuildableDef } from '../data/types';
 import type { SettlementStats } from '../game/Settlement';
-import { itemName } from './Pip';
+import { stackName } from './Pip';
 
 // ---------------------------------------------------------------- dialogue
 export class DialogueUi {
@@ -113,7 +113,7 @@ export class LootUi {
     }
     items.forEach((st, i) => {
       const d = ITEM.get(st.id);
-      const r = h('div', { class: 'inv-row' }, h('span', { class: 'ic' }, d?.icon ?? '·'), h('span', { class: 'nm' }, `${itemName(st.id)}${st.count > 1 ? ` (${st.count})` : ''}`), h('span', { class: 'wt' }, ((d?.weight ?? 0) * st.count).toFixed(1)));
+      const r = h('div', { class: 'inv-row' }, h('span', { class: 'ic' }, d?.icon ?? '·'), h('span', { class: 'nm' }, `${stackName(st)}${st.count > 1 ? ` (${st.count})` : ''}`), h('span', { class: 'wt' }, ((d?.weight ?? 0) * st.count).toFixed(1)));
       r.addEventListener('click', () => this.onTake(i));
       this.list.appendChild(r);
     });

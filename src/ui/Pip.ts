@@ -239,7 +239,7 @@ export class Pip {
         'div',
         { class: `inv-row ${this.selected === st ? 'sel' : ''} ${st.eq ? 'eq' : ''}`, 'data-item': st.id },
         h('span', { class: 'ic' }, d.icon ?? '·'),
-        h('span', { class: 'nm' }, `${itemName(st.id)}${st.count > 1 ? ` (${st.count})` : ''}${st.mods ? ' ✚' : ''}`),
+        h('span', { class: 'nm' }, `${stackName(st)}${st.count > 1 ? ` (${st.count})` : ''}${st.mods ? ' ✚' : ''}`),
         h('span', { class: 'wt' }, (d.weight * st.count).toFixed(1)),
       );
       row.addEventListener('click', () => {
@@ -255,8 +255,10 @@ export class Pip {
     if (st) {
       const id = st.id;
       const d = ITEM.get(id)!;
-      detail.appendChild(h('h3', null, itemName(id), st.eq ? h('span', { class: 'tag' }, ` ${t('perksUi.wearing')}`) : null));
+      detail.appendChild(h('h3', null, stackName(st), st.eq ? h('span', { class: 'tag' }, ` ${t('perksUi.wearing')}`) : null));
       detail.appendChild(h('p', { class: 'desc' }, tr(`items.${id}.desc`)));
+      const legId = st.legendary ?? (d.weapon ? WEAPON.get(d.weapon)?.legendary : undefined);
+      if (legId) detail.appendChild(h('p', { class: 'desc legendary' }, `★ ${tr(`legendary.${legId}.name`)}: ${tr(`legendary.${legId}.desc`)}`));
       const stats: [string, string][] = [
         [t('pip.stats.weight'), d.weight.toFixed(1)],
         [t('pip.stats.value'), String(d.value)],
@@ -540,6 +542,13 @@ function cap(s: string): string {
 
 export function itemName(id: string): string {
   return tr(`items.${id}.name`);
+}
+
+/** Name of a concrete stack: legendary drops get their effect as a prefix ("Tidvattnets jaktgevär ★"). */
+export function stackName(st: { id: string; legendary?: string }): string {
+  const base = itemName(st.id);
+  if (!st.legendary) return base;
+  return `${tr(`legendary.${st.legendary}.name`)} ${base.charAt(0).toLowerCase()}${base.slice(1)} ★`;
 }
 
 function drawTideCurve(c: HTMLCanvasElement, time: number): void {

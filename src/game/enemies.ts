@@ -221,9 +221,12 @@ export class EnemyManager {
     let best: { enemy: Enemy; dist: number; point: THREE.Vector3; part: BodyPart } | null = null;
     for (const e of this.list) {
       if (!e.alive && !includeDead) continue;
-      const h = rayBox(o.x, o.y, o.z, d.x, d.y, d.z, e.bounds(), best ? best.dist : maxDist);
+      const bb = e.bounds();
+      // A projectile can start a step inside an enemy that walked into it: count that as a hit.
+      const inside = o.x > bb.minX && o.x < bb.maxX && o.y > bb.minY && o.y < bb.maxY && o.z > bb.minZ && o.z < bb.maxZ;
+      const h: { dist: number; x: number; y: number; z: number } | null = inside ? { dist: 0, x: o.x, y: o.y, z: o.z } : rayBox(o.x, o.y, o.z, d.x, d.y, d.z, bb, best ? best.dist : maxDist);
       if (!h) continue;
-      const point = new THREE.Vector3(h.x, h.y, h.z);
+      const point: THREE.Vector3 = new THREE.Vector3(h.x, h.y, h.z);
       best = { enemy: e, dist: h.dist, point, part: this.partAt(e, point) };
     }
     return best;

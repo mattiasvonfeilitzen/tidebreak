@@ -20,6 +20,7 @@ import { VENDORS } from './vendors';
 import { TERMINALS } from './terminals';
 import { ZONES } from './zones';
 import { INTERIORS } from './interiors';
+import { LEGENDARIES } from './legendary';
 import type { PerkDef, BuffDef, ModDef, RecipeDef, VendorDef, TerminalDef } from './types';
 import { COMPONENTS } from './types';
 
@@ -50,7 +51,8 @@ export const VENDOR = index(VENDORS, 'vendor');
 export const TERMINAL = index(TERMINALS, 'terminal');
 export const ZONE = index(ZONES, 'zone');
 export const INTERIOR = index(INTERIORS, 'interior');
-export { INTERIORS };
+export { INTERIORS, LEGENDARIES };
+export const LEGENDARY = index(LEGENDARIES, 'legendary');
 /** Interior entered from a location (one per location). */
 export const INTERIOR_AT = new Map(INTERIORS.map((i) => [i.location, i]));
 
@@ -134,6 +136,11 @@ export function validateContent(): string[] {
     if (w.ammo && !ITEM.has(w.ammo)) errs.push(`weapon ${w.id}: missing ammo ${w.ammo}`);
   }
   for (const i of ITEMS) if (i.weapon && !WEAPON.has(i.weapon)) errs.push(`item ${i.id}: missing weapon ${i.weapon}`);
+  for (const w of WEAPONS) {
+    if (w.base && !WEAPON.has(w.base)) errs.push(`weapon ${w.id}: missing base ${w.base}`);
+    if (w.legendary && LEGENDARY.get(w.legendary)?.kind !== 'weapon') errs.push(`weapon ${w.id}: bad legendary ${w.legendary}`);
+    if (w.mode === 'projectile' && !w.projectileSpeed) errs.push(`weapon ${w.id}: projectile without speed`);
+  }
   for (const e of ENEMIES) if (!LOOT_TABLE.has(e.loot)) errs.push(`enemy ${e.id}: missing loot ${e.loot}`);
   for (const l of LOOT) {
     for (const e of l.entries) if (!ITEM.has(e.item)) errs.push(`loot ${l.id}: missing item ${e.item}`);

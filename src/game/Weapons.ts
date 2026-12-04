@@ -7,7 +7,7 @@
  */
 import * as THREE from 'three';
 import type { DamageType, ThrownInfo, WeaponDef } from '../data/types';
-import { WEAPON, ITEM, MOD } from '../data';
+import { WEAPON, ITEM, MOD, LEGENDARY } from '../data';
 import { VIEWMODELS, muzzleFlash, attachMods, type ViewModel } from '../render/models/weapons';
 import { effectiveWeapon, derive } from './stats';
 import { equipWeaponId, equippedStack } from './equipment';
@@ -67,6 +67,10 @@ export interface CombatHost {
   shake(amount: number): void;
   /** A thrown grenade went off. */
   explode(pos: THREE.Vector3, info: ThrownInfo): void;
+  /** The player stands or swims in water (electric weapons bite back). */
+  readonly feetWet: boolean;
+  /** Sonar pulse: reveal enemies within `radius` metres. */
+  sonar(radius: number): void;
 }
 
 interface Projectile {
@@ -82,6 +86,8 @@ interface Projectile {
   stuck: boolean;
   /** Thrown grenade (bounces, explodes when the fuse runs out). */
   grenade?: ThrownInfo;
+  /** Mines and sea bombs: seconds until armed (then they wait for a target). */
+  arm?: number;
 }
 
 const tmp = new THREE.Vector3();
@@ -144,6 +150,14 @@ export class WeaponSystem {
   private harpoonMat = new THREE.MeshStandardMaterial({ color: '#c8c8c0', metalness: 0.6, roughness: 0.4 });
   private boltGeo = new THREE.SphereGeometry(0.09, 6, 4);
   private boltMat = new THREE.MeshBasicMaterial({ color: '#7ff0ff', toneMapped: false });
+  private nailGeo = new THREE.CylinderGeometry(0.006, 0.006, 0.18, 4).rotateX(Math.PI / 2);
+  private plasmaGeo = new THREE.SphereGeometry(0.12, 8, 6);
+  private plasmaMat = new THREE.MeshBasicMaterial({ color: '#7fffb0', toneMapped: false });
+  private rocketGeo = new THREE.CylinderGeometry(0.05, 0.05, 0.5, 6).rotateX(Math.PI / 2);
+  private rocketMat = new THREE.MeshStandardMaterial({ color: '#5a6040', metalness: 0.4, roughness: 0.6 });
+  private mineGeo = new THREE.CylinderGeometry(0.16, 0.18, 0.07, 8);
+  private mineMat = new THREE.MeshStandardMaterial({ color: '#3a4038', metalness: 0.5, roughness: 0.5, emissive: '#401010' });
+  private bombGeo = new THREE.SphereGeometry(0.22, 8, 6);
   private grenadeGeo = new THREE.IcosahedronGeometry(0.07, 0);
   private grenadeMat = new THREE.MeshStandardMaterial({ color: '#4a4a40', metalness: 0.4, roughness: 0.6 });
   private throwCd = 0;
@@ -196,6 +210,11 @@ export class WeaponSystem {
     const base = st ? WEAPON.get(ITEM.get(st.id)?.weapon ?? '') : undefined;
     if (!base) return this.setWeapon(FISTS, 'fists', []);
     const eff = effectiveWeapon(base, st!.mods, derive(s));
+    // Legendary effect: from the instance (dropped) or built in (unique weapons).
+    const leg = LEGENDARY.get(st!.legendary ?? base.legendary ?? '');
+    eff.legendary = leg?.kind === 'weapon' ? leg.id : undefined;
+    if (leg?.weapon?.rateMul) eff.rate *= leg.weapon.rateMul;
+    if (leg?.weapon?.reloadMul) eff.reloadTime *= leg.weapon.reloadMul;
     const visuals = Object.values(st!.mods ?? {})
       .map((m) => MOD.get(m)?.visual)
       .filter((v): v is string => !!v);
@@ -338,6 +357,7 @@ export class WeaponSystem {
     if (w.mode === 'melee') {
       this.swingT = 0.32;
       sfx.shot('melee', null, 0.8);
+      if (w.damageType === 'electric' && host.feetWet) host.hitPlayer(3, 'electric', eye.clone().addScaledVector(dir, 1));
       // Hit resolves at the middle of the swing for feel.
       this.pendingMelee = 0.11;
       host.noise(eye, w.noise);
@@ -354,6 +374,13 @@ export class WeaponSystem {
       this.mag = this.mag - 1;
     }
     this.state.stats.shots++;
+    // Electricity and wet feet: some of the charge finds its way home.
+    if (w.damageType === 'electric' && host.feetWet) host.hitPlayer(w.mode === 'beam' ? 1.2 : 4, 'electric', eye.clone().addScaledVector(dir, 1));
+    if (w.mode === 'beam') {
+      this.beam(eye, dir, w);
+      if (this.mag === 0 && this.reserve > 0) this.autoReload = 0.25;
+      return;
+    }
     const spreadBase = (w.spread[0] + (w.spread[1] - w.spread[0]) * this.ads) * this.spreadMul;
     const spread = spreadBase + this.bloom * 0.04;
     this.bloom = Math.min(1, this.bloom + w.recoil * 4);
@@ -394,7 +421,7 @@ export class WeaponSystem {
     }
     const e = host.enemies.raycast(eye, d, waterT !== null ? Math.min(maxD, waterT + 1.5) : maxD);
     const end = tmp.copy(eye).addScaledVector(d, e ? e.dist : waterT !== null ? waterT : maxD);
-    host.effects.tracer(muzzle, end.clone());
+    host.effects.tracer(muzzle, end.clone(), w.tracer);
     if (e) {
       host.hitEnemy(e.enemy, w, e.part, e.point, eye);
       return;
@@ -412,6 +439,67 @@ export class WeaponSystem {
     } else if (groundHit) {
       host.effects.dust(end.clone(), tmp2.set(0, 1, 0));
       sfx.impact('ground', end);
+    }
+  }
+
+  /**
+   * Arc weapons: the beam snaps to the nearest enemy inside a narrow cone,
+   * then jumps on to `chain` more enemies within 6 m at reduced damage.
+   */
+  private beam(eye: THREE.Vector3, dir: THREE.Vector3, w: WeaponDef): void {
+    const host = this.host;
+    const muzzle = this.vm.muzzle.getWorldPosition(new THREE.Vector3());
+    sfx.shot(w.sound, null, 0.7);
+    this.flashT = 0.03;
+    this.kick += w.recoil;
+    host.noise(eye, w.noise);
+    const wall = host.world.raycast(eye.x, eye.y, eye.z, dir.x, dir.y, dir.z, w.range);
+    const maxD = wall ? wall.dist : w.range;
+    let first: Enemy | null = null;
+    let best = Infinity;
+    for (const e of host.enemies.list) {
+      if (!e.alive) continue;
+      const to = tmp.copy(e.center).sub(eye);
+      const d = to.length();
+      if (d > maxD + 0.5) continue;
+      const cos = to.dot(dir) / (d || 1);
+      if (cos < 0.985) continue; // ≈10° cone
+      const score = d * (2 - cos);
+      if (score < best) {
+        best = score;
+        first = e;
+      }
+    }
+    if (!first) {
+      const end = eye.clone().addScaledVector(dir, Math.min(maxD, w.range));
+      host.effects.arc(muzzle, end, w.tracer);
+      if (wall) host.effects.sparks(end, tmp2.set(wall.nx, wall.ny, wall.nz).clone());
+      return;
+    }
+    const hit = new Set<Enemy>([first]);
+    let from = muzzle;
+    let cur: Enemy = first;
+    let mul = 1;
+    for (let k = 0; k <= (w.chain ?? 0); k++) {
+      const at = cur.center.clone();
+      host.effects.arc(from, at, w.tracer);
+      host.effects.sparks(at, tmp2.set(0, 1, 0).clone());
+      host.hitEnemy(cur, mul === 1 ? w : { ...w, damage: w.damage * mul }, 'torso', at, eye);
+      mul *= 0.6;
+      let next: Enemy | null = null;
+      let nd = 6;
+      for (const e of host.enemies.list) {
+        if (!e.alive || hit.has(e)) continue;
+        const d = e.center.distanceTo(at);
+        if (d < nd) {
+          nd = d;
+          next = e;
+        }
+      }
+      if (!next) break;
+      hit.add(next);
+      from = at;
+      cur = next;
     }
   }
 
@@ -460,14 +548,20 @@ export class WeaponSystem {
     this.state.equipped.grenade = id;
     this.throwCd = 0.9;
     this.swingT = 0.32;
+    if (info.effect === 'sonar') {
+      this.host.sonar(info.radius);
+      return true;
+    }
     const strength = 15 + this.state.player.attributes.str * 0.6;
     const v = dir.clone().multiplyScalar(strength);
     v.y += 3.5;
-    const mesh = new THREE.Mesh(this.grenadeGeo, this.grenadeMat);
+    const placed = info.effect === 'mine' || info.effect === 'seabomb';
+    if (placed) v.multiplyScalar(0.55); // laid, not hurled
+    const mesh = new THREE.Mesh(info.effect === 'mine' ? this.mineGeo : info.effect === 'seabomb' ? this.bombGeo : this.grenadeGeo, info.effect === 'mine' || info.effect === 'seabomb' ? this.mineMat : this.grenadeMat);
     const pos = eye.clone().addScaledVector(dir, 0.6);
     mesh.position.copy(pos);
     this.projectileGroup.add(mesh);
-    this.projectiles.push({ pos, vel: v, gravity: 9.8, dmg: info.damage, type: info.type, owner: 'player', weapon: null, mesh, life: Math.max(0.05, info.fuse), stuck: false, grenade: info });
+    this.projectiles.push({ pos, vel: v, gravity: 9.8, dmg: info.damage, type: info.type, owner: 'player', weapon: null, mesh, life: Math.max(0.05, info.fuse), stuck: false, grenade: info, arm: placed ? 1.2 : undefined });
     sfx.shot('melee', null, 0.5);
     this.host.noise(eye, 8);
     return true;
@@ -517,7 +611,17 @@ export class WeaponSystem {
   }
 
   spawnProjectile(pos: THREE.Vector3, vel: THREE.Vector3, gravity: number, dmg: number, type: DamageType, owner: 'player' | 'enemy', weapon: WeaponDef | null): void {
-    const mesh = owner === 'player' ? new THREE.Mesh(this.harpoonGeo, this.harpoonMat) : new THREE.Mesh(this.boltGeo, this.boltMat);
+    const bolt = owner === 'player' ? (weapon?.bolt ?? 'harpoon') : null;
+    const mesh =
+      bolt === 'nail'
+        ? new THREE.Mesh(this.nailGeo, this.harpoonMat)
+        : bolt === 'plasma'
+          ? new THREE.Mesh(this.plasmaGeo, this.plasmaMat)
+          : bolt === 'rocket'
+            ? new THREE.Mesh(this.rocketGeo, this.rocketMat)
+            : bolt === 'harpoon'
+              ? new THREE.Mesh(this.harpoonGeo, this.harpoonMat)
+              : new THREE.Mesh(this.boltGeo, this.boltMat);
     mesh.position.copy(pos);
     this.projectileGroup.add(mesh);
     this.projectiles.push({ pos: pos.clone(), vel: vel.clone(), gravity, dmg, type, owner, weapon, mesh, life: owner === 'player' ? 4 : 3, stuck: false });
@@ -585,6 +689,14 @@ export class WeaponSystem {
       p.mesh.lookAt(tmp2.copy(p.pos).add(d));
       if (wasAbove && p.pos.y < host.waterLevel) host.effects.splash(new THREE.Vector3(p.pos.x, host.waterLevel, p.pos.z), 0.4);
       if (p.pos.y < host.waterLevel && Math.random() < dt * 20) host.effects.bubbles(p.pos.clone(), 1);
+      if (p.weapon?.bolt === 'rocket' && Math.random() < dt * 40) host.effects.dust(p.pos.clone(), tmp2.set(-d.x, -d.y, -d.z).clone());
+      if (p.weapon?.explosive && kind !== 'none') {
+        if (kind === 'enemy' && enemyHit) host.hitEnemy(enemyHit.enemy, p.weapon, enemyHit.part, enemyHit.point, p.pos.clone().addScaledVector(d, -5));
+        host.explode(p.pos.clone().addScaledVector(d, -0.3), { damage: p.weapon.explosive.damage, type: 'ballistic', radius: p.weapon.explosive.radius, fuse: 0, effect: 'frag' });
+        this.projectileGroup.remove(p.mesh);
+        this.projectiles.splice(i, 1);
+        continue;
+      }
       if (kind === 'enemy' && enemyHit && p.weapon) {
         host.hitEnemy(enemyHit.enemy, p.weapon, enemyHit.part, enemyHit.point, p.pos.clone().addScaledVector(d, -5));
         this.projectileGroup.remove(p.mesh);
@@ -594,7 +706,11 @@ export class WeaponSystem {
         this.projectileGroup.remove(p.mesh);
         this.projectiles.splice(i, 1);
       } else if (kind === 'wall' || kind === 'ground') {
-        if (p.owner === 'player') {
+        if (p.owner === 'player' && p.weapon?.bolt === 'plasma') {
+          host.effects.sparks(p.pos.clone(), new THREE.Vector3(-d.x, -d.y, -d.z));
+          this.projectileGroup.remove(p.mesh);
+          this.projectiles.splice(i, 1);
+        } else if (p.owner === 'player') {
           p.stuck = true;
           p.life = 8;
           sfx.impact(wall?.collider.material ?? 'ground', p.pos);
@@ -608,9 +724,40 @@ export class WeaponSystem {
     }
   }
 
+  /** Armed mines and sea bombs go off when an enemy comes close. */
+  private proximity(p: Projectile, dt: number): boolean {
+    if (p.arm === undefined) return false;
+    p.arm -= dt;
+    if (p.arm > 0) return false;
+    const r = p.grenade!.effect === 'seabomb' ? 5 : 2.6;
+    for (const e of this.host.enemies.list) if (e.alive && e.center.distanceTo(p.pos) < r) return true;
+    // Blink while armed.
+    const m = p.mesh as THREE.Mesh;
+    if (m.material === this.mineMat) this.mineMat.emissive.setRGB(Math.sin(p.life * 6) > 0.6 ? 0.9 : 0.2, 0.05, 0.05);
+    return false;
+  }
+
   /** Bouncing grenade physics (fuse handled by `life`). */
   private updateGrenade(p: Projectile, dt: number): void {
     const host = this.host;
+    if (this.proximity(p, dt)) {
+      p.life = 0.001;
+      return;
+    }
+    if (p.grenade!.effect === 'mine' && p.vel.lengthSq() < 0.01 && (p.arm ?? 0) <= 0) return;
+    if (p.grenade!.effect === 'seabomb' && p.pos.y < host.waterLevel) {
+      // Sinks slowly and settles on the bottom.
+      p.vel.multiplyScalar(1 - Math.min(1, dt * 3));
+      p.vel.y = Math.max(p.vel.y - 1.5 * dt, -1.2);
+      const g = groundY(p.pos.x, p.pos.z);
+      p.pos.addScaledVector(p.vel, dt);
+      if (p.pos.y < g + 0.2) {
+        p.pos.y = g + 0.2;
+        p.vel.set(0, 0, 0);
+      }
+      p.mesh.position.copy(p.pos);
+      return;
+    }
     const under = p.pos.y < host.waterLevel;
     p.vel.y -= (under ? 2 : p.gravity) * dt;
     if (under) p.vel.multiplyScalar(1 - Math.min(1, dt * 2.5));
@@ -624,10 +771,22 @@ export class WeaponSystem {
     if (wall && (g === null || wall.dist <= g)) {
       p.pos.addScaledVector(d, Math.max(0, wall.dist - 0.07));
       const n = tmp2.set(wall.nx, wall.ny, wall.nz);
+      if (p.grenade?.effect === 'mine' && n.y > 0.5) {
+        p.vel.set(0, 0, 0);
+        p.mesh.rotation.set(0, 0, 0);
+        p.mesh.position.copy(p.pos);
+        return;
+      }
       p.vel.addScaledVector(n, -2 * p.vel.dot(n)).multiplyScalar(0.4);
       if (speed > 3) sfx.impact(wall.collider.material ?? 'metal', p.pos);
     } else if (g !== null) {
       p.pos.addScaledVector(d, Math.max(0, g - 0.07));
+      if (p.grenade?.effect === 'mine') {
+        p.vel.set(0, 0, 0);
+        p.mesh.rotation.set(0, 0, 0);
+        p.mesh.position.copy(p.pos);
+        return;
+      }
       p.vel.y = Math.abs(p.vel.y) * 0.35;
       p.vel.x *= 0.6;
       p.vel.z *= 0.6;
@@ -665,7 +824,7 @@ export class WeaponSystem {
     if (this.melee && this.swingT > 0) {
       this.swingT -= dt;
       const s = Math.sin((1 - this.swingT / 0.32) * Math.PI);
-      if (this.current === FISTS) {
+      if (this.vm.extra?.r) {
         const r = this.vm.extra?.r;
         if (r) r.position.z = -s * 0.25;
       } else {

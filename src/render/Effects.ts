@@ -7,7 +7,8 @@
 import * as THREE from 'three';
 
 const MAX_P = 900;
-const MAX_T = 48;
+const MAX_T = 96;
+const tracerColor = new THREE.Color();
 const MAX_D = 64;
 
 export interface BurstOpts {
@@ -40,6 +41,7 @@ export class Effects {
   private points: THREE.Points;
   private tPos = new Float32Array(MAX_T * 6);
   private tLife = new Float32Array(MAX_T);
+  private tCol = new Float32Array(MAX_T * 6);
   private tNext = 0;
   private tracers: THREE.LineSegments;
   private decals: THREE.Mesh[] = [];
@@ -81,7 +83,8 @@ export class Effects {
 
     const tg = new THREE.BufferGeometry();
     tg.setAttribute('position', new THREE.BufferAttribute(this.tPos, 3).setUsage(THREE.DynamicDrawUsage));
-    this.tracers = new THREE.LineSegments(tg, new THREE.LineBasicMaterial({ color: '#ffe0a0', transparent: true, opacity: 0.7, toneMapped: false }));
+    tg.setAttribute('color', new THREE.BufferAttribute(this.tCol, 3).setUsage(THREE.DynamicDrawUsage));
+    this.tracers = new THREE.LineSegments(tg, new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.75, toneMapped: false }));
     this.tracers.frustumCulled = false;
     this.group.add(this.tracers);
 
@@ -130,11 +133,26 @@ export class Effects {
     }
   }
 
-  tracer(from: THREE.Vector3, to: THREE.Vector3): void {
+  tracer(from: THREE.Vector3, to: THREE.Vector3, color = '#ffe0a0', life = 0.06): void {
     const i = this.tNext;
     this.tNext = (this.tNext + 1) % MAX_T;
     this.tPos.set([from.x, from.y, from.z, to.x, to.y, to.z], i * 6);
-    this.tLife[i] = 0.06;
+    const c = tracerColor.set(color);
+    this.tCol.set([c.r, c.g, c.b, c.r, c.g, c.b], i * 6);
+    this.tLife[i] = life;
+    this.tracers.geometry.attributes.color!.needsUpdate = true;
+  }
+
+  /** A jagged electric arc between two points (several short tracers). */
+  arc(from: THREE.Vector3, to: THREE.Vector3, color = '#9ff4ff'): void {
+    const n = 5;
+    let prev = from.clone();
+    for (let k = 1; k <= n; k++) {
+      const p = from.clone().lerp(to, k / n);
+      if (k < n) p.add(new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(0.35));
+      this.tracer(prev, p, color, 0.08);
+      prev = p;
+    }
   }
 
   decal(at: THREE.Vector3, normal: THREE.Vector3): void {

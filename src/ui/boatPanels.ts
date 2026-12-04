@@ -9,7 +9,7 @@ import { BOAT_TRACKS } from '../data/boat';
 import { BOAT_UPGRADES, type GameStateData, type ItemStack } from '../state/GameState';
 import { weight } from '../game/inventory';
 import { cargoCapacity, repairCost, sharedComponents, upgradeStatus } from '../game/boatLogic';
-import { itemName } from './Pip';
+import { stackName } from './Pip';
 
 function row(st: ItemStack, onClick: () => void, id: string): HTMLElement {
   const d = ITEM.get(st.id);
@@ -17,7 +17,7 @@ function row(st: ItemStack, onClick: () => void, id: string): HTMLElement {
     'div',
     { class: `inv-row${st.eq ? ' dim' : ''}`, id },
     h('span', { class: 'ic' }, d?.icon ?? '·'),
-    h('span', { class: 'nm' }, `${itemName(st.id)}${st.count > 1 ? ` (${st.count})` : ''}${st.eq ? ' ◆' : ''}`),
+    h('span', { class: 'nm' }, `${stackName(st)}${st.count > 1 ? ` (${st.count})` : ''}${st.eq ? ' ◆' : ''}`),
     h('span', { class: 'wt' }, ((d?.weight ?? 0) * st.count).toFixed(1)),
   );
   r.addEventListener('click', onClick);

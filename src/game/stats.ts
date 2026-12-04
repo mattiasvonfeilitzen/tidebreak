@@ -30,7 +30,7 @@
  *   boatSpeed / boatArmor / coreDrain / companionDmg  used by later systems (boat, suit, companions)
  */
 import { ATTRIBUTES, type AttributeId, type GameStateData, type ItemStack } from '../state/GameState';
-import { ITEM, PERK, MOD, BUFF } from '../data';
+import { ITEM, PERK, MOD, BUFF, LEGENDARY } from '../data';
 import type { DamageType, StatMods, WeaponDef, ModDef } from '../data/types';
 
 export const DAMAGE_TYPES: readonly DamageType[] = ['ballistic', 'energy', 'toxin', 'electric'];
@@ -71,6 +71,11 @@ export function apparelStats(s: GameStateData): { stats: Record<string, number>;
     if (!a) continue;
     for (const t of DAMAGE_TYPES) dr[t] += a.dr[t] ?? 0;
     addMods(stats, a.stats);
+    const leg = stack.legendary ? LEGENDARY.get(stack.legendary) : undefined;
+    if (leg?.kind === 'armor') {
+      for (const t of DAMAGE_TYPES) dr[t] += leg.stats?.[`dr.${t}`] ?? 0;
+      addMods(stats, Object.fromEntries(Object.entries(leg.stats ?? {}).filter(([k]) => !k.startsWith('dr.'))));
+    }
     for (const modId of Object.values(stack.mods ?? {})) {
       const m = MOD.get(modId);
       if (!m?.armor) continue;
@@ -153,6 +158,7 @@ export function effectiveWeapon(w: WeaponDef, mods: Record<string, string> | und
     if (ws.damageMul) out.damage *= ws.damageMul;
     if (ws.rateMul) out.rate *= ws.rateMul;
     if (ws.magazineAdd) out.magazine += ws.magazineAdd;
+    if (ws.magazineMul) out.magazine = Math.max(out.magazine + 1, Math.round(out.magazine * ws.magazineMul));
     if (ws.spreadMul) out.spread = [out.spread[0] * ws.spreadMul, out.spread[1] * ws.spreadMul];
     if (ws.rangeMul) out.range *= ws.rangeMul;
     if (ws.recoilMul) out.recoil *= ws.recoilMul;

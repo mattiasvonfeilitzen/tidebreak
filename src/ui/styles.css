@@ -411,3 +411,5 @@ body[data-device='touch'] .tracker { right: auto; left: max(16px, env(safe-area-
 .travel-list { display: flex; flex-direction: column; gap: 4px; margin-bottom: 12px; max-height: 34vh; overflow-y: auto; }
 .travel-list button { text-align: left; }
 canvas.map { cursor: crosshair; }
+
+.desc.legendary { color: #f0c060; }
