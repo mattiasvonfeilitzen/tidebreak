@@ -13,8 +13,8 @@ Läs också `DECISIONS.md` och `docs/GAME_DESIGN.md` (originaluppdraget).
 | 2 – RPG-system | ✅ Klar |
 | 3 – Värld | ✅ Klar |
 | 4 – Innehåll | ✅ Klar |
-| 5 – Bosättningar | ⏳ Nästa |
-| 6 – Polish | ☐ |
+| 5 – Bosättningar | ✅ Klar |
+| 6 – Polish | ⏳ Nästa |
 | 7 – Leverans | ☐ |
 
 ## Fas 0 – klart
@@ -101,9 +101,32 @@ Läs också `DECISIONS.md` och `docs/GAME_DESIGN.md` (originaluppdraget).
 - **Omfattning:** 92 dialoger, 59 NPC:er, 173 placeringar. `tests/story.test.ts` validerar varje referens och text. Kontraktet för innehåll står i `docs/STORY.md`.
 - **Tester:** 144 enhetstester. Placeringssvepet (alla 60 platser i webbläsaren) hittar en plats för varje placering.
 
+## Fas 5 – klart (Bosättningar)
+- **Fem bosättningar:** Takbyn är din från start. Pontonen, tankern Sigrid, Vattentornet och Observationsdäcket tas över med var sitt uppdrag (flera lösningar och utfall: muta, utpressning, hot, strid, övertalning, hackning). Utfallen styr vilka story-NPC:er som bor kvar.
+- **Simuleringen** körs varje timme:
+  - Mat, vatten, el, försvar, sängar, lycka och butikernas kapsyler.
+  - Bosättare kommer när det finns sängar och går om de är olyckliga.
+  - Räder och varelseattacker (vid högvatten). Om du är där strider du själv, annars räknas försvaret.
+  - Stormskador, önskemål om föremål och gräl som du kan medla i med Karisma.
+  - Logg över det som hänt.
+- **Bosättare:** genererade namn och utseenden, 12 egenskaper, 6 specialiseringar och 7 jobb. De står i byn, säger repliker efter humör och egenskap, och du ger dem jobb, rutter eller flyttar dem i en egen panel.
+- **Vågen-fliken Byar:** siffror per bosättning, laga allt, ge önskat föremål, medla, jobb per bosättare och logg.
+- **Handelsrutter:** en smugglare (eller perken Kvartermästare) kör en pråm mellan två bosättningar. Förråden jämnas ut, karavanen kan gå förlorad, pråmen syns vid bryggan och rutten och båten syns på kartan.
+- **60 byggobjekt:**
+  - Grödor och marknadsstånd kräver en bosättare som arbetar.
+  - Tidvattenturbinens el följer tidvattnet, och rekryteringsradion drar till sig folk.
+  - Sjukbädden kräver en läkare, och pumpen måste stå vid vatten.
+  - Flytande objekt läggs på vattnet.
+- **Djuphavsdräkten:**
+  - Hittas på Rostkrokarnas containergård. Du kliver in och ur (H), och kärncellen räknas ner.
+  - Sex delar i tre märken med egen hållbarhet. Träffar tas av delarna.
+  - Tät dräkt ger 140 m djup, egen luft och skydd mot toxin. Den bär och slår mer och jetar i vatten.
+  - Tio moddar. Lagning och moddar kräver en egen bosättning.
+  - Delar finns som loot, och perken Kärnfysiker sänker förbrukningen.
+- **Tester:** 165 enhetstester (bosättningssimulering, karavaner och dräkt). Placeringssvepet hittar plats för alla placeringar, även de nya uppdragens. E2E-smoke 3/3.
+
 ## Återstår (nästa steg)
-- **Fas 5 – bosättningar:** fler bosättningar, försörjningslinjer (`settlementSupply`, Kvartermästare), försvar och räder mot bosättningar. Epilogen räknar redan Takbyns byggda objekt.
-- **Perkeffekt som väntar:** `coreDrain` (Kärnfysiker), till energikärnor och dräkt.
+- **Fas 6 – polish:** prestanda (batchning och instansiering), ljud, partiklar, notiser som överlappar Vågen, modeller och material.
 - **Vapenhjul:** touch-knappen "Vapen" och mushjulet växlar till nästa vapen; ett riktigt hjul kommer senare.
 - **Storm:** regn- och stänkpartiklar saknas.
 - **Engelska texter:** saknas för fas 3–4 (spelet faller tillbaka på svenska).
@@ -115,6 +138,8 @@ Läs också `DECISIONS.md` och `docs/GAME_DESIGN.md` (originaluppdraget).
 - **Prestanda:** LOD-ringen laddar många chunkar (≈350 på Hög); 80–250 draw calls. Ska batchas/instansieras i fas 6. Headless-testet (SwiftShader) kör ~5 fps och säger inget om riktig prestanda.
 - Kollision är bara axelparallella lådor – roterade objekt får en omslutande låda (lite osynlig kant runt snedställda flottar).
 - Världen fryses (tid, fiender) när Vågen, loot, dialog, sömn, bänkar, handel, hackning eller dyrkning är öppna – medvetet val (se DECISIONS D25).
+- **Karavanpråmen** syns bara vid bryggorna; ute på vattnet syns den bara på kartan (D87).
+- **Flytande byggobjekt** följer inte tidvattnet utan står på högvattenmärket (D88).
 - Grafiken är blockig (lådor och cylindrar); modeller och material får mer omsorg i fas 6.
 - Platsnamn på världskartan kan överlappa zonnamn (t.ex. Riggen/Djupet).
 - iOS Safari saknar Fullscreen API för element och orienteringslås – spelet fungerar i fönsterläge där.
