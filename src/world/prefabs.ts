@@ -82,9 +82,19 @@ const takbyn: Prefab = (ctx, loc) => {
       f.box('wood', 3.2, 0.3, -1.8, 0.15, 1.0, 0.15, { color: '#5b4330' }, false);
     },
   });
-  ctx.npcs.push({ id: 'hedda', x: x - 8, y, z: z - 7, yaw: Math.PI });
-  ctx.npcs.push({ id: 'tomas', x: x + 1, y, z: z - 3, yaw: 0 });
-  ctx.npcs.push({ id: 'nell', x: x - 1, y, z: z + 7.6, yaw: 0 });
+  // Villagers' schedule spots (data/npcs.ts schedules). Huts are entered through their doors.
+  const spot = (dx: number, dz: number, yaw: number, via?: [number, number]) => ({ x: x + dx, y, z: z + dz, yaw, via: via && ([x + via[0], z + via[1]] as [number, number]) });
+  const heddaDoor: [number, number] = [-8, -5.6],
+    hut2Door: [number, number] = [8, -5.8],
+    hut3Door: [number, number] = [5.6, 7];
+  const bench = { benchA: spot(0.3, -4, 0), benchB: spot(1.7, -4, 0), benchC: spot(0.3, 0, Math.PI), benchD: spot(1.7, 0, Math.PI), plaza: spot(-3, 1, 0) };
+  ctx.npcs.push({ id: 'hedda', x: x - 8, y, z: z - 7.8, yaw: Math.PI, spots: { ...bench, post: spot(-8, -7.8, Math.PI, heddaDoor), bunk: spot(-10.2, -7.3, 0, heddaDoor), lookout: spot(-13.6, -3, -Math.PI / 2) } });
+  ctx.npcs.push({ id: 'tomas', x: x + 5, y, z: z + 1.5, yaw: 0, spots: { ...bench, nets: spot(5, 1.5, 0), dock: spot(-14.2, -5.5, -Math.PI / 2), bunk: spot(9.4, -8, 0, hut2Door), home: spot(8, -8.6, Math.PI, hut2Door) } });
+  ctx.npcs.push({ id: 'nell', x: x - 1, y, z: z + 7.6, yaw: 0, spots: { ...bench, garden: spot(-1, 7.6, 0), bunk: spot(10.2, 8.6, Math.PI / 2, hut3Door), home: spot(8.4, 7, Math.PI / 2, hut3Door) } });
+  for (const [bx, bz] of [[-10.2, -8.1], [9.4, -8.8], [9.3, 8.6], [9.3, 5.6]] as const) {
+    const rot = bx > 0 && bz > 0;
+    ctx.geo('cloth').box(x + bx, y, z + bz, rot ? 2 : 0.9, 0.12, rot ? 0.9 : 2, { color: '#6a5a4a' });
+  }
   // Bosse's stall: awning, counter, crates of goods.
   const sx = x + 3.5;
   ctx.box('wood', sx, y, z + 5.2, 3, 1.0, 0.8, { color: '#6b4a2e' });
@@ -92,7 +102,7 @@ const takbyn: Prefab = (ctx, loc) => {
   for (const [px, pz] of [[-1.6, -0.2], [1.6, -0.2], [-1.6, 1.8], [1.6, 1.8]] as const) ctx.box('wood', sx + px, y, z + 5 + pz, 0.12, 2.4, 0.12, { color: '#5b4330' }, false);
   ctx.geo('prop').box(sx - 0.7, y + 1.0, z + 5.2, 0.5, 0.3, 0.4, { color: '#3a6a4a' });
   ctx.geo('prop').box(sx + 0.6, y + 1.0, z + 5.1, 0.35, 0.45, 0.35, { color: '#8a3a2a' });
-  ctx.npcs.push({ id: 'bosse', x: sx, y, z: z + 6.4, yaw: 0 });
+  ctx.npcs.push({ id: 'bosse', x: sx, y, z: z + 6.4, yaw: 0, spots: { ...bench, stall: spot(3.5, 6.4, 0), bunk: spot(10.2, 5.6, Math.PI / 2, hut3Door), home: spot(8.4, 6, Math.PI / 2, hut3Door) } });
   ctx.markers.push({ id: 'takbyn_center', x, y, z });
 };
 

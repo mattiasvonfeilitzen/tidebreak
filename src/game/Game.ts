@@ -35,10 +35,16 @@ import { addXp, type RulesEvents } from './rules';
 import { DialogueRunner } from './Dialogue';
 import { Settlements, BuildMode, SETTLEMENTS } from './Settlement';
 import { LOCATIONS } from '../data/locations';
-import { ITEM, LOCATION, NPC, ENEMY, item as itemDef, TERMINAL, BUFF, VENDOR, PERK, ZONE, INTERIOR, INTERIORS, LEGENDARY } from '../data';
+import { ITEM, LOCATION, NPC, ENEMY, item as itemDef, TERMINAL, BUFF, VENDOR, PERK, ZONE, INTERIOR, INTERIORS, LEGENDARY, FACTION, COMPANION, QUEST } from '../data';
+import { hostileTo, changeRep, factionDiscount, ATTACK_PENALTY, KILL_PENALTY } from './factions';
+import { Companions, type CompanionHost } from './Companions';
+import { recruit as recruitCompanion, dismiss as dismissCompanion, companionState } from './affinity';
+import { DECK_Y } from '../render/models/boat';
 import type { InteriorDef } from '../data/types';
 import { buildInterior, type InteriorLayout } from '../world/interior';
 import type { DamageType, WeaponDef, LocationDef, ThrownInfo, BenchId, RecipeDef } from '../data/types';
+import { ORCA_MODS } from '../data/companions';
+import type { ScheduleEnv } from './schedule';
 import { add, count, remove, rollLoot, weight, carryCapacity, scrap, legendaryDrop } from './inventory';
 import { playerDamage, enemyDamage, maxHp, xpForLevel, focusHitChance, applyArmor, type BodyPart } from './combat';
 import { derive, stat, toxinMul, critChance, damageBonus, speechCharisma, oxygenCapacity, focusMax, focusRegen, takePerk, raiseAttribute, skillRank, type Derived } from './stats';
@@ -60,7 +66,7 @@ import { Ambience } from '../audio/Ambience';
 import { Music } from '../audio/Music';
 import { transportDrone, humanoid, type CharModel } from '../render/models/characters';
 import { BoatSystem } from './BoatSystem';
-import { buyUpgrade, repair, sharedComponents, storeJunk, transfer } from './boatLogic';
+import { buyUpgrade, repair, sharedComponents, storeJunk, transfer, transferBetween } from './boatLogic';
 import { StorageUi, ShipyardUi } from '../ui/boatPanels';
 import { EncounterSystem } from './encounters';
 import { stepWeather, stormAt, STORM_TOXIN } from './weather';
@@ -119,6 +125,8 @@ export class Game {
   readonly events = new EventBus<GameEvents>();
   readonly chunks: ChunkManager;
   readonly enemies: EnemyManager;
+  readonly companions: Companions;
+  private pendingCompanionStorage: string | null = null;
   readonly npcs = new NpcManager();
   readonly interactions = new Interactions();
   readonly effects = new Effects();
@@ -206,7 +214,8 @@ export class Game {
     this.scene.add(this.effects.group);
     this.player = new PlayerController(this.collision);
     this.enemies = new EnemyManager(this.enemyHost());
-    this.scene.add(this.enemies.group, this.npcs.group);
+    this.companions = new Companions(this.companionHost());
+    this.scene.add(this.enemies.group, this.npcs.group, this.companions.group);
     this.weapons = new WeaponSystem(this.combatHost());
     this.camera.add(this.weapons.holder);
     this.scene.add(this.weapons.projectileGroup);
@@ -320,6 +329,7 @@ export class Game {
         if (n.id === 'ilse' && this.state.world.flags.ilse_taken) return;
         const inst = this.npcs.spawn(n, anchor);
         if (!inst) return;
+        this.npcs.plan(this.scheduleEnv(), n.id);
         this.interactions.add({ id: `npc:${n.id}`, kind: 'npc', pos: new THREE.Vector3(n.x, n.y + 1.3, n.z), anchor: null, reach: 0.6, data: n.id });
         // NPC interactables follow the model's head.
         const head = new THREE.Object3D();
@@ -421,6 +431,10 @@ export class Game {
       tracer: (a, b, c) => this.effects.tracer(a, b, c),
       lob: (from, to, info) => this.weapons.lob(from, to, info),
       shake: (a) => (this.shakeAmt = Math.min(0.8, this.shakeAmt + a)),
+      isHostile: (e) => hostileTo(this.state, e.def),
+      onProvoked: (e) => this.repChange(e.def.faction, ATTACK_PENALTY),
+      allies: () => this.companions.targets(),
+      hitAlly: (id, dmg, type, from) => this.companions.damage(id, dmg, type, from),
       get storm() {
         return self.env.storm;
       },
@@ -497,8 +511,102 @@ export class Game {
       },
       heal: (n) => (this.state.player.hp = Math.min(this.maxHp().effective, this.state.player.hp + n)),
       toxin: (n) => this.addToxin(n),
-      recruit: () => {},
+      recruit: (id) => {
+        if (recruitCompanion(this.state, id)) {
+          this.notify(t('notify.companionJoined', { name: tr(`npcs.${id}.name`) }), 'good');
+          this.companions.sync(true);
+        }
+      },
+      act: (a) => this.companions.react(a),
     };
+  }
+
+  private companionHost(): CompanionHost {
+    // eslint-disable-next-line @typescript-eslint/no-this-alias -- live getters over game state
+    const self = this;
+    return {
+      world: this.collision,
+      get state() {
+        return self.state;
+      },
+      get enemies() {
+        return self.enemies;
+      },
+      get waterLevel() {
+        return self.waterLevel;
+      },
+      get player() {
+        const p = self.player;
+        return { x: p.body.x, y: p.body.y, z: p.body.z, yaw: p.yaw, eyeY: p.eyeY, crouched: p.crouching, headUnder: p.headUnder, dead: self.state.player.hp <= 0 };
+      },
+      boatSeat: (out) => (this.boats?.driving ? { pos: this.boats.boat.toWorld(0.9, DECK_Y, -1.4, out), yaw: this.state.boat.yaw } : null),
+      hitEnemy: (e, dmg, from, point) => {
+        const killed = this.enemies.damage(e, dmg * DIFFICULTY[this.state.difficulty].dmgDealt, from, point, 'torso', 1, false);
+        if (killed) this.notify(t('notify.companionKill', { name: tr(`enemies.${e.def.id}.name`) }));
+      },
+      tracer: (a, b, c) => this.effects.tracer(a, b, c),
+      healPlayer: (hp, toxin) => {
+        const p = this.state.player;
+        if (p.hp >= this.maxHp().effective * 0.9 && p.toxin < 5) return false;
+        p.hp = Math.min(this.maxHp().effective, p.hp + hp);
+        this.addToxin(-toxin);
+        return true;
+      },
+      playerHpFrac: () => this.state.player.hp / Math.max(1, this.maxHp().effective),
+      inCombat: () => this.enemies.detection.combat || this.enemies.list.some((e) => e.alive && e.state === 'combat' && e.target !== null),
+      notify: (text, kind) => this.notify(text, kind),
+      addTalk: (id, anchor) => this.interactions.add({ id, kind: 'npc', pos: new THREE.Vector3(), anchor, reach: 0.6, data: id.slice(4) }),
+      removeTalk: (id) => this.interactions.remove(id),
+      bark: (id, key) => this.notify(`${tr(`npcs.${id}.name`)}: ${tr(`companion.${id}.${key}`)}`, key === 'leave' || key === 'down' ? 'bad' : key === 'perk' ? 'quest' : 'info'),
+    };
+  }
+
+  /** The command key: send the companion at what you're looking at, or call them back. */
+  private orderCompanion(eye: THREE.Vector3, dir: THREE.Vector3): void {
+    const a = this.companions.active;
+    if (!a) {
+      this.notify(t('notify.noCompanion'), 'bad');
+      return;
+    }
+    const r = this.companions.command(eye, dir);
+    if (r) this.notify(`${tr(`npcs.${a.def.id}.name`)}: ${tr(`companion.${a.def.id}.order_${r}`)}`);
+  }
+
+  /** Two-way item transfer with a companion's pack. */
+  private openCompanionStorage(id: string): void {
+    if (!this.uiRoot) return;
+    const s = this.state;
+    const c = companionState(s, id);
+    const inv = (c.inv ??= []);
+    const cap = COMPANION.get(id)?.carry ?? 50;
+    const name = tr(`npcs.${id}.name`);
+    this.modal = 'storage';
+    this.input.exitPointerLock();
+    this.storageUi = new StorageUi(
+      this.uiRoot,
+      s,
+      (dir, i) => {
+        const moved = transferBetween(s.inventory, inv, cap, dir, i);
+        if (moved > 0) sfx.pickup();
+        else {
+          sfx.ui('deny');
+          if (dir === 'store') this.notify(t('companionUi.full', { name }), 'bad');
+        }
+        this.weapons.syncFromState();
+        this.quests.onInventoryChanged();
+        this.storageUi?.render();
+      },
+      () => {
+        // "Store junk" hands every junk item over.
+        let moved = 0;
+        for (let i = s.inventory.length - 1; i >= 0; i--) if (ITEM.get(s.inventory[i]!.id)?.category === 'junk') moved += transferBetween(s.inventory, inv, cap, 'store', i);
+        if (moved > 0) sfx.pickup();
+        else sfx.ui('deny');
+        this.storageUi?.render();
+      },
+      () => this.closeModal(),
+      { title: t('companionUi.title', { name }), sub: t('companionUi.sub', { name }), otherLabel: name, other: () => inv, cap: () => t('boat.storage.cap', { w: weight(inv).toFixed(1), max: cap }), empty: t('companionUi.empty') },
+    );
   }
 
   private questEvents() {
@@ -514,6 +622,8 @@ export class Game {
       objective: (id: string, obj: string) => this.notify(t('notify.objectiveDone', { o: tr(`quests.${id}.obj.${obj}`) }), 'good'),
       completed: (id: string) => {
         sfx.questChime(true);
+        const qt = QUEST.get(id)?.type;
+        if (qt === 'side' || qt === 'radiant') this.companions.react('help');
         this.notify(t('notify.questDone', { q: tr(`quests.${id}.title`) }), 'quest');
         this.requestAutosave();
       },
@@ -677,7 +787,7 @@ export class Game {
         } else dmg *= 0.25;
       }
       dmg = applyArmor(dmg, (e.def.armor[info.type] ?? 0) * (hostile ? 1 : 1 - Math.min(0.9, stat(this.d, 'armorPen'))));
-      const killed = this.enemies.damage(e, dmg, pos, c, 'leg', 0.6);
+      const killed = this.enemies.damage(e, dmg, pos, c, 'leg', 0.6, !hostile);
       if (hostile) continue;
       this.hud?.hitMarker(killed);
       this.targetEnemy = { e, t: 3 };
@@ -695,9 +805,17 @@ export class Game {
     if (info.effect === 'toxin' && pd < info.radius) this.addToxin(10 * toxinMul(this.d));
   }
 
+  /** Change reputation (with rivals) and tell the player. */
+  repChange(faction: string, delta: number): void {
+    for (const c of changeRep(this.state, faction, delta)) this.notify(t(c.delta >= 0 ? 'notify.factionUp' : 'notify.factionDown', { f: tr(`factions.${c.id}`) }), c.delta >= 0 ? 'good' : 'bad');
+  }
+
   private onEnemyKilled(e: Enemy): void {
     const s = this.state;
     s.stats.kills++;
+    // Killing a member of a faction that wasn't at war with you costs standing.
+    if (!hostileTo(s, e.def) && FACTION.has(e.def.faction)) this.repChange(e.def.faction, KILL_PENALTY);
+    this.companions.react(e.def.kind === 'human' ? (e.provoked || !hostileTo(s, e.def) ? 'kill_innocent' : 'kill_human') : e.def.kind === 'machine' ? 'kill_machine' : 'kill_creature');
     if (!e.id.startsWith('event:') && !e.id.startsWith('enc:')) s.world.killed.push(e.id);
     addXp(s, e.def.xp * (e.variant === 'young' || e.variant === 'scum' ? 0.8 : 1), this.quests.rulesEvents);
     this.quests.onKill(e.tag);
@@ -810,6 +928,39 @@ export class Game {
   // ================================================================ scripted events
   private scriptEvent(name: string): void {
     if (name === 'drone_attack') this.droneAttack();
+    else if (name.startsWith('companion_')) this.companionOrder(name.slice(10));
+  }
+
+  /** Hour, storm and tide for NPC schedules. */
+  private scheduleEnv(): ScheduleEnv {
+    const now = this.state.world.time;
+    return { hour: hourOf(now), storm: this.env.storm, tide: tidePhase(now) };
+  }
+
+  /** Orders given in a companion's dialogue. */
+  private companionOrder(order: string): void {
+    const id = this.dialogue?.npc;
+    if (!id || !COMPANION.has(id)) return;
+    const c = companionState(this.state, id);
+    const a = this.companions.actors.get(id);
+    if (order === 'wait' && a) {
+      c.waiting = true;
+      c.at = [a.body.x, a.body.y, a.body.z];
+    } else if (order === 'follow') {
+      if (!c.active) recruitCompanion(this.state, id);
+      c.waiting = false;
+      c.at = undefined;
+    } else if (order === 'home') dismissCompanion(this.state, id);
+    else if (order === 'trade') this.pendingCompanionStorage = id;
+    else if (order === 'install') {
+      const mod = Object.keys(ORCA_MODS).find((m) => !(c.mods ?? []).includes(m) && count(this.state.inventory, m) > 0);
+      if (mod) {
+        remove(this.state.inventory, mod, 1);
+        (c.mods ??= []).push(mod);
+        this.notify(t('notify.moduleInstalled', { item: tr(`items.${mod}.name`) }), 'good');
+      } else this.notify(t('notify.moduleNone'), 'bad');
+    }
+    this.companions.sync(true);
   }
 
   /** Prologue: Konsortiet drones attack the raft and a transport takes Ilse. */
@@ -934,6 +1085,8 @@ export class Game {
       const mounted = this.boats.driving && !!this.boats.stats.gun;
       this.weapons.update(this.input, wdt, { frozen: this.player.frozen || inBuild || dead || this.player.mantling || mounted, sprinting: this.player.sprinting, speed: this.player.speed, eye, dir });
       this.enemies.update(wdt);
+      this.companions.update(wdt);
+      if (this.modal === 'none' && !inBuild && !dead && this.input.pressed('command')) this.orderCompanion(eye, dir);
       this.updateTransport(wdt);
       this.updateVitals(wdt);
       if (this.focus) this.updateFocus(dt, eye);
@@ -1469,6 +1622,7 @@ export class Game {
     } else if (r === 'open') {
       const c = l.container;
       s.world.unlocked.push(c.id);
+      this.companions.react('lockpick');
       sfx.ui('unlock');
       this.notify(t('notify.unlocked'), 'good');
       addXp(s, 10 + c.locked! * 15, this.quests.rulesEvents);
@@ -1504,6 +1658,7 @@ export class Game {
     const hintRng = new Rng(hashString(id) + 7);
     const finishHack = () => {
       w.flags[`hacked:${id}`] = true;
+      this.companions.react('hack');
       if (def.unlocks?.flag) w.flags[def.unlocks.flag] = true;
       if (breaker) remove(s.inventory, 'code_breaker', 1);
       sfx.ui('grant');
@@ -1589,7 +1744,7 @@ export class Game {
     if (!this.uiRoot || !VENDOR.get(vendorId)) return;
     const s = this.state;
     const npc = vendorId;
-    const discount = s.world.flags[`${vendorId}_discount`] ? 0.05 : 0;
+    const discount = (s.world.flags[`${vendorId}_discount`] ? 0.05 : 0) + factionDiscount(s, NPC.get(vendorId)?.faction);
     this.modal = 'trade';
     this.input.exitPointerLock();
     const result = (r: string, okKey: 'notify.bought' | 'notify.sold', item: string, n: number) => {
@@ -2063,6 +2218,7 @@ export class Game {
       this.notify(t('notify.built', { b: tr(`build.${def.id}.name`) }), 'good');
       this.quests.onBuild(def.id);
       this.quests.onInventoryChanged();
+      this.companions.react('build');
     } else if (r === 'removed') {
       sfx.build();
       this.notify(t('buildUi.removed'));
@@ -2240,6 +2396,7 @@ export class Game {
       scrap: (id) => {
         if (scrap(this.state.inventory, id)) {
           this.notify(t('notify.scrapped', { item: itemName(id) }));
+          this.companions.react('scrap');
           this.quests.onInventoryChanged();
         }
       },
@@ -2281,6 +2438,7 @@ export class Game {
     if (u.oxygen) p.oxygen = Math.min(1, p.oxygen + u.oxygen);
     if (u.focus) p.focus = Math.min(focusMax(dd), p.focus + u.focus);
     if (u.buff && BUFF.get(u.buff)) {
+      if (!u.hunger && !u.thirst) this.companions.react('chem');
       const dur = BUFF.get(u.buff)!.duration * (1 + stat(dd, 'buffTime'));
       const cur = p.buffs.find((b) => b.id === u.buff);
       if (cur) cur.t = Math.max(cur.t, dur);
@@ -2367,6 +2525,13 @@ export class Game {
     this.lockUi = null;
     this.lock = null;
     if (was === 'death') return;
+    if (was === 'dialogue' && this.pendingCompanionStorage) {
+      const id = this.pendingCompanionStorage;
+      this.pendingCompanionStorage = null;
+      this.modal = 'none';
+      this.openCompanionStorage(id);
+      return;
+    }
     if (was === 'dialogue' && this.pendingTrade) {
       const v = this.pendingTrade;
       this.pendingTrade = null;
@@ -2419,7 +2584,7 @@ export class Game {
       this.lastLook.x = p.yaw;
       this.lastLook.y = p.pitch;
       this.chunks.update(p.body.x, p.body.z, 2);
-      this.npcs.update(frameDt, new THREE.Vector3(p.body.x, p.eyeY, p.body.z));
+      this.npcs.update(frameDt, new THREE.Vector3(p.body.x, p.eyeY, p.body.z), this.scheduleEnv());
       const fwd = this.viewDir();
       sfx.listener(cam.position.x, cam.position.y, cam.position.z, fwd.x, fwd.y, fwd.z);
       this.updateHud(frameDt);
@@ -2580,6 +2745,7 @@ export class Game {
     this.chunks.dispose();
     this.settlements.dispose();
     this.enemies.clear();
+    this.companions.clear();
     this.npcs.clear();
     this.weapons.clear();
     this.scene.traverse((o) => {

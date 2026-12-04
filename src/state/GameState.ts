@@ -15,6 +15,25 @@ export interface Appearance {
   scar: boolean;
 }
 
+export interface CompanionState {
+  affinity: number;
+  recruited: boolean;
+  /** Travelling with the player right now. */
+  active: boolean;
+  /** Affinity perk unlocked (kept even if affinity drops later). */
+  perk?: boolean;
+  /** Left over a disagreement (affinity ≤ −50); won't rejoin until it recovers. */
+  left?: boolean;
+  /** Items the companion carries for the player. */
+  inv?: ItemStack[];
+  /** Orders: following, or waiting where told. */
+  waiting?: boolean;
+  /** Where they wait or live when not travelling: [x, y, z]. */
+  at?: [number, number, number];
+  /** ORCA-7 modules installed at the electronics bench. */
+  mods?: string[];
+}
+
 export interface ItemStack {
   /** Item definition id from src/data. */
   id: string;
@@ -158,7 +177,7 @@ export interface GameStateData {
   quests: Record<string, QuestState>;
   trackedQuest: string | null;
   factions: Record<string, number>;
-  companions: Record<string, { affinity: number; recruited: boolean; active: boolean }>;
+  companions: Record<string, CompanionState>;
   settlements: Record<string, SettlementState>;
   difficulty: Difficulty;
   stats: { playtime: number; kills: number; shots: number; itemsLooted: number };
@@ -204,7 +223,7 @@ export function createNewGame(opts: {
     boat: newBoat(),
     quests: {},
     trackedQuest: null,
-    factions: { flottan: 0, tidvakt: 0, konsortiet: -20, barn: 0, rostkrok: -50 },
+    factions: { flottan: 0, tidvakt: 0, konsortiet: -30, barn: -10, rostkrok: -50 },
     companions: {},
     settlements: {},
     difficulty: opts.difficulty ?? 'normal',

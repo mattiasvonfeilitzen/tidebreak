@@ -71,6 +71,9 @@ export const ITEMS: ItemDef[] = [
   { id: 'grenade_toxin', category: 'thrown', weight: 0.5, value: 40, thrown: { damage: 30, type: 'toxin', radius: 5, fuse: 1.8, effect: 'toxin' }, icon: '◍' },
   { id: 'mine_pressure', category: 'thrown', weight: 1, value: 50, thrown: { damage: 95, type: 'ballistic', radius: 4, fuse: 600, effect: 'mine' }, icon: '◇' },
   { id: 'sea_bomb', category: 'thrown', weight: 1.5, value: 60, thrown: { damage: 140, type: 'ballistic', radius: 6, fuse: 14, effect: 'seabomb' }, icon: '◆' },
+  { id: 'orca_mod_armor', category: 'misc', weight: 2, value: 120, icon: '⬡' },
+  { id: 'orca_mod_arc', category: 'misc', weight: 1.5, value: 150, icon: 'ϟ' },
+  { id: 'orca_mod_sonar', category: 'misc', weight: 1, value: 130, icon: '◉' },
   { id: 'sonar_pulse', category: 'thrown', weight: 0.4, value: 35, thrown: { damage: 0, type: 'ballistic', radius: 60, fuse: 0, effect: 'sonar' }, icon: '◎' },
 
   // ---------------------------------------------------------------- apparel: under-layer & outfits

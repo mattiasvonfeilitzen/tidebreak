@@ -32,6 +32,7 @@ export const TOUCH_BUTTONS: TouchButtonDef[] = [
   { id: 'weapon', action: 'weaponNext', label: 'touch.weapon', icon: '⟳', def: { x: 0.94, y: 0.22, size: 50 }, hold: false },
   { id: 'focus', action: 'focus', label: 'touch.focus', icon: '◎', def: { x: 0.84, y: 0.24, size: 50 }, hold: false },
   { id: 'grenade', action: 'grenade', label: 'touch.grenade', icon: '✹', def: { x: 0.66, y: 0.84, size: 48 }, hold: false },
+  { id: 'command', action: 'command', label: 'touch.command', icon: '⚑', def: { x: 0.56, y: 0.84, size: 44 }, hold: false },
   { id: 'pip', action: 'pip', label: 'touch.pip', icon: '▤', def: { x: 0.05, y: 0.1, size: 48 }, hold: false },
   { id: 'pause', action: 'pause', label: 'menu.paused', icon: 'Ⅱ', def: { x: 0.12, y: 0.1, size: 44 }, hold: false },
 ];

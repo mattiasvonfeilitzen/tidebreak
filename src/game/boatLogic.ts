@@ -91,15 +91,20 @@ export function repair(s: GameStateData): boolean {
  * stay put; the hold has a weight cap. Returns how many moved.
  */
 export function transfer(s: GameStateData, dir: 'store' | 'take', index: number, n = Infinity): number {
-  const from = dir === 'store' ? s.inventory : s.boat.cargo;
-  const to = dir === 'store' ? s.boat.cargo : s.inventory;
+  return transferBetween(s.inventory, s.boat.cargo, cargoCapacity(s), dir, index, n);
+}
+
+/** Move a stack between the player's pack and another container with a weight limit. */
+export function transferBetween(inv: ItemStack[], other: ItemStack[], capacity: number, dir: 'store' | 'take', index: number, n = Infinity): number {
+  const from = dir === 'store' ? inv : other;
+  const to = dir === 'store' ? other : inv;
   const st = from[index];
   if (!st || st.eq) return 0;
   const def = ITEM.get(st.id);
   if (!def || def.category === 'quest') return 0;
   let k = Math.min(n, st.count);
   if (dir === 'store' && def.weight > 0) {
-    const room = cargoCapacity(s) - weight(s.boat.cargo);
+    const room = capacity - weight(other);
     k = Math.min(k, Math.floor((room + 1e-6) / def.weight));
   }
   if (k <= 0) return 0;

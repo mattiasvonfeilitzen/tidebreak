@@ -35,6 +35,11 @@ export interface PlayerTarget {
   dead: boolean;
 }
 
+/** A companion enemies can pick as a target instead of the player. */
+export interface AllyTarget extends PlayerTarget {
+  id: string;
+}
+
 export interface EnemyHost {
   world: CollisionWorld;
   player: PlayerTarget;
@@ -48,6 +53,13 @@ export interface EnemyHost {
   lob?(from: THREE.Vector3, to: THREE.Vector3, info: ThrownInfo): void;
   /** Camera shake (mech stomps). */
   shake?(amount: number): void;
+  /** Companions in the world (enemies may go for them instead of you). */
+  allies?(): AllyTarget[];
+  hitAlly?(id: string, dmg: number, type: EnemyDef['attack']['type'], from: THREE.Vector3): void;
+  /** Reputation: does this enemy fight the player on sight? Default: yes. */
+  isHostile?(e: Enemy): boolean;
+  /** The player attacked a non-hostile faction member. */
+  onProvoked?(e: Enemy): void;
   fireBolt(from: THREE.Vector3, dir: THREE.Vector3, speed: number, dmg: number, type: EnemyDef['attack']['type']): void;
   onKilled(e: Enemy): void;
   /** A limb was crippled (HUD feedback). */
@@ -94,6 +106,10 @@ export class Enemy {
   limbs = { head: 1, arm: 1, leg: 1 };
   /** Seconds left stunned (EMP vs machines). */
   stunT = 0;
+  /** Current target when it isn't the player (a companion). */
+  target: AllyTarget | null = null;
+  /** Attacked by the player while its faction was not hostile: fights back regardless. */
+  provoked = false;
   /** Legendary variant: tougher, golden halo, drops a legendary item. */
   legendary = false;
   /** Seconds until the next lob / special move (stomp). */
@@ -199,7 +215,7 @@ export class EnemyManager {
   /** Hearing: alert enemies within `radius` of a noise. */
   noise(pos: THREE.Vector3, radius: number): void {
     for (const e of this.list) {
-      if (!e.alive) continue;
+      if (!e.alive || (!e.provoked && this.host.isHostile && !this.host.isHostile(e))) continue;
       const d = Math.hypot(e.body.x - pos.x, e.body.z - pos.z);
       if (d > radius * (e.def.hearing / 40)) continue;
       e.lastKnown.copy(pos);
@@ -273,8 +289,9 @@ export class EnemyManager {
   }
 
   /** Apply damage; returns true if it killed. `part` also wears down that limb. */
-  damage(e: Enemy, amount: number, from: THREE.Vector3, hitPoint: THREE.Vector3, part?: BodyPart, limbMul = 1): boolean {
+  damage(e: Enemy, amount: number, from: THREE.Vector3, hitPoint: THREE.Vector3, part?: BodyPart, limbMul = 1, byPlayer = true): boolean {
     if (!e.alive) return false;
+    if (byPlayer && !e.provoked && this.host.isHostile && !this.host.isHostile(e)) this.provoke(e);
     e.hp -= amount;
     if (part && part !== 'torso') {
       const before = e.limbs[part];
@@ -302,6 +319,19 @@ export class EnemyManager {
     return false;
   }
 
+  /** A neutral faction member was attacked: it and its friends nearby fight back. */
+  private provoke(src: Enemy): void {
+    for (const e of this.list) {
+      if (!e.alive || e.def.faction !== src.def.faction || e.provoked) continue;
+      if (e !== src && Math.hypot(e.body.x - src.body.x, e.body.z - src.body.z) > 45) continue;
+      e.provoked = true;
+      e.awareness = 1;
+      e.lastKnown.set(this.host.player.x, this.host.player.y, this.host.player.z);
+      this.setState(e, 'combat');
+    }
+    this.host.onProvoked?.(src);
+  }
+
   /** Highest awareness of any enemy (HUD stealth indicator). */
   get detection(): { level: number; combat: boolean } {
     let level = 0,
@@ -323,7 +353,7 @@ export class EnemyManager {
 
   // ------------------------------------------------------------------ AI
   private canSee(e: Enemy): boolean {
-    const p = this.host.player;
+    const p = this.tgt(e);
     if (p.dead) return false;
     const eye = tmpV.set(e.body.x, e.def.flies ? e.body.y : e.body.y + e.def.height * 0.85, e.body.z);
     const dx = p.x - eye.x,
@@ -353,7 +383,7 @@ export class EnemyManager {
   }
 
   private think(e: Enemy, dt: number): void {
-    const p = this.host.player;
+    const p = this.tgt(e);
     if (e.stunT > 0) {
       e.stunT -= dt;
       e.body.vx *= 0.9;
@@ -365,8 +395,18 @@ export class EnemyManager {
     e.stateT += dt;
     e.attackCd -= dt;
     e.thinkT -= dt;
+    // Neutral faction members go about their business.
+    if (!e.provoked && this.host.isHostile && !this.host.isHostile(e)) {
+      e.awareness = 0;
+      e.target = null;
+      e.windup = 0;
+      if (e.state !== 'idle') this.setState(e, 'idle');
+      this.behave(e, dt);
+      return;
+    }
     if (e.thinkT <= 0) {
       e.thinkT = 0.15;
+      e.target = this.pickTarget(e);
       e.sees = this.canSee(e);
       const dist = Math.hypot(p.x - e.body.x, p.z - e.body.z);
       if (e.sees) {
@@ -392,6 +432,10 @@ export class EnemyManager {
       }
       if (p.dead && e.state === 'combat') this.setState(e, 'idle');
     }
+    this.behave(e, dt);
+  }
+
+  private behave(e: Enemy, dt: number): void {
     switch (e.def.ai) {
       case 'drone':
         this.droneBehaviour(e, dt);
@@ -431,6 +475,35 @@ export class EnemyManager {
     }
   }
 
+  /** The player, or a companion clearly closer than the player. */
+  private tgt(e: Enemy): PlayerTarget {
+    return e.target ?? this.host.player;
+  }
+
+  private pickTarget(e: Enemy): AllyTarget | null {
+    const allies = this.host.allies?.();
+    if (!allies?.length) return null;
+    const p = this.host.player;
+    const pd = p.dead ? Infinity : Math.hypot(p.x - e.body.x, p.z - e.body.z);
+    let best: AllyTarget | null = null,
+      bd = Math.min(20, pd * 0.7);
+    for (const a of allies) {
+      if (a.dead) continue;
+      const d = Math.hypot(a.x - e.body.x, a.z - e.body.z);
+      if (d < bd) {
+        bd = d;
+        best = a;
+      }
+    }
+    return best;
+  }
+
+  /** Damage whoever this enemy is fighting. */
+  private hit(e: Enemy, dmg: number, type: EnemyDef['attack']['type'], from: THREE.Vector3, toxin?: number): void {
+    if (e.target) this.host.hitAlly?.(e.target.id, dmg, type, from);
+    else this.host.hitPlayer(dmg, type, from, toxin);
+  }
+
   /** Steer toward a target point at a given speed (ground / swim), with simple unsticking. */
   private walk(e: Enemy, tx: number, tz: number, speed: number, dt: number, ty?: number): void {
     const b = e.body;
@@ -468,7 +541,7 @@ export class EnemyManager {
   }
 
   private meleeBehaviour(e: Enemy, dt: number): void {
-    const p = this.host.player;
+    const p = this.tgt(e);
     const b = e.body;
     const dist = Math.hypot(p.x - b.x, p.z - b.z);
     const sp = e.def.speed * e.speedMul;
@@ -485,7 +558,7 @@ export class EnemyManager {
           const dy = Math.abs(p.y - b.y);
           if (dist < e.def.attack.range + 0.6 && dy < 1.8 && !p.dead) {
             const a = e.def.attack;
-            this.host.hitPlayer(a.damage * e.attackMul, a.type, e.center.clone(), a.toxin);
+            this.hit(e, a.damage * e.attackMul, a.type, e.center.clone(), a.toxin);
           }
           e.attackCd = 1 / e.def.attack.rate;
         }
@@ -510,7 +583,7 @@ export class EnemyManager {
   }
 
   private rangedBehaviour(e: Enemy, dt: number, pref = 12): void {
-    const p = this.host.player;
+    const p = this.tgt(e);
     const b = e.body;
     const dx = p.x - b.x,
       dz = p.z - b.z;
@@ -555,7 +628,7 @@ export class EnemyManager {
   }
 
   private rangedShot(e: Enemy, dist: number): void {
-    const p = this.host.player;
+    const p = this.tgt(e);
     const muzzle = new THREE.Vector3();
     (e.model.pivots.muzzle ?? e.model.root).getWorldPosition(muzzle);
     const a = e.def.attack;
@@ -563,7 +636,7 @@ export class EnemyManager {
     const target = new THREE.Vector3(p.x, p.eyeY - 0.35, p.z);
     sfx.shot(a.sound ?? 'pistol', muzzle, 0.8);
     if (Math.random() < hitChance) {
-      this.host.hitPlayer(a.damage * e.attackMul, a.type, muzzle);
+      this.hit(e, a.damage * e.attackMul, a.type, muzzle);
       this.host.tracer(muzzle, target, a.tracer);
     } else {
       const miss = target.clone().add(new THREE.Vector3((Math.random() - 0.5) * 2.4, (Math.random() - 0.3) * 1.6, (Math.random() - 0.5) * 2.4));
@@ -576,7 +649,7 @@ export class EnemyManager {
   }
 
   private droneBehaviour(e: Enemy, dt: number): void {
-    const p = this.host.player;
+    const p = this.tgt(e);
     const b = e.body;
     const floor = Math.max(groundY(b.x, b.z), this.host.waterLevel);
     let tx = e.home.x,
@@ -602,7 +675,7 @@ export class EnemyManager {
             const to = other.center.clone();
             this.host.tracer(from, to);
             sfx.shot('energy', from, 0.6);
-            this.damage(other, e.def.attack.damage * e.attackMul, from, to, 'torso');
+            this.damage(other, e.def.attack.damage * e.attackMul, from, to, 'torso', 1, false);
             e.attackCd = 1 / e.def.attack.rate + Math.random() * 0.5;
             return;
           }
@@ -655,7 +728,7 @@ export class EnemyManager {
    * the mounted gun. They steer away from shallows and walls.
    */
   private boatBehaviour(e: Enemy, dt: number): void {
-    const p = this.host.player;
+    const p = this.tgt(e);
     const b = e.body;
     const wl = this.host.waterLevel;
     let tx = e.home.x,
@@ -726,7 +799,7 @@ export class EnemyManager {
    * ram boats (the host decides what a hit on a driving player means).
    */
   private serpentBehaviour(e: Enemy, dt: number): void {
-    const p = this.host.player;
+    const p = this.tgt(e);
     const b = e.body;
     const wl = this.host.waterLevel;
     const floor = groundY(b.x, b.z);
@@ -746,7 +819,7 @@ export class EnemyManager {
         ty = p.y + 0.3;
         if (dist < e.def.attack.range + 0.8 && !p.dead) {
           const a = e.def.attack;
-          this.host.hitPlayer(a.damage * e.attackMul, a.type, e.center.clone(), a.toxin);
+          this.hit(e, a.damage * e.attackMul, a.type, e.center.clone(), a.toxin);
           e.windup = 0;
           e.attackCd = 1 / a.rate;
           e.strafe = -e.strafe;
@@ -798,7 +871,7 @@ export class EnemyManager {
     if (!l || !this.host.lob || e.state !== 'combat') return;
     e.lobCd -= dt;
     if (e.lobCd > 0 || !e.sees) return;
-    const p = this.host.player;
+    const p = this.tgt(e);
     const dist = Math.hypot(p.x - e.body.x, p.z - e.body.z);
     if (dist < 5 || dist > 34) return;
     e.lobCd = l.every * (0.8 + Math.random() * 0.4);
@@ -839,7 +912,7 @@ export class EnemyManager {
       this.droneBehaviour(e, dt);
       return;
     }
-    const p = this.host.player;
+    const p = this.tgt(e);
     const b = e.body;
     const dx = p.x - b.x,
       dy = p.eyeY - 0.6 - b.y,
@@ -867,12 +940,12 @@ export class EnemyManager {
   /** Self-destruct: the host turns the death into the def's `burst`. */
   private detonate(e: Enemy): void {
     const c = e.center.clone();
-    this.damage(e, e.hp + 1, c, c);
+    this.damage(e, e.hp + 1, c, c, undefined, 1, false);
   }
 
   /** Sentry turrets: bolted down, sweep, and fire long bursts. */
   private turretBehaviour(e: Enemy, dt: number): void {
-    const p = this.host.player;
+    const p = this.tgt(e);
     const b = e.body;
     b.vx = b.vz = 0;
     b.vy -= 19 * dt;
@@ -896,7 +969,7 @@ export class EnemyManager {
 
   /** Water robots: Consortium maintenance units that circle swimmers and zap them. */
   private aquabotBehaviour(e: Enemy, dt: number): void {
-    const p = this.host.player;
+    const p = this.tgt(e);
     const b = e.body;
     const wl = this.host.waterLevel;
     const floor = groundY(b.x, b.z);
@@ -938,7 +1011,7 @@ export class EnemyManager {
    * bursts, mortars rockets over cover and stomps anything that gets close.
    */
   private mechBehaviour(e: Enemy, dt: number): void {
-    const p = this.host.player;
+    const p = this.tgt(e);
     const b = e.body;
     const dx = p.x - b.x,
       dz = p.z - b.z;
@@ -960,7 +1033,7 @@ export class EnemyManager {
         if (b.y < this.host.waterLevel + 0.5) this.host.effects.splash(new THREE.Vector3(b.x, this.host.waterLevel, b.z), 3);
         this.host.shake?.(0.6);
         sfx.explosion(foot, false);
-        if (dist < 6 && Math.abs(p.y - b.y) < 2.5 && !p.dead) this.host.hitPlayer(32 * e.attackMul, 'ballistic', foot);
+        if (dist < 6 && Math.abs(p.y - b.y) < 2.5 && !p.dead) this.hit(e, 32 * e.attackMul, 'ballistic', foot);
       }
       return;
     }

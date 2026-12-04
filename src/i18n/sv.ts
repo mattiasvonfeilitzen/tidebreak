@@ -10,19 +10,23 @@ import { dlg } from './sv/dialogue';
 import { perks, buffs, mods, terminals, hackWords } from './sv/rpg';
 import { interiors } from './sv/world';
 import { arsenalItems, arsenalMods, legendary } from './sv/arsenal';
+import { companionNpcs, companion, companionUi, companionDlg, factionInfo } from './sv/companions';
 
 export const sv = {
   items: { ...items, ...arsenalItems },
   legendary,
   components,
   enemies,
-  npcs,
+  npcs: { ...npcs, ...companionNpcs },
+  companion,
+  companionUi,
+  factionInfo,
   zones,
   locations,
   interiors,
   build,
   quests,
-  dlg,
+  dlg: { ...dlg, ...companionDlg },
   perks,
   buffs,
   mods: { ...mods, ...arsenalMods },
@@ -149,6 +153,7 @@ export const sv = {
     grenade: 'Granat',
     pip: 'Vågen',
     turn: 'Vrid',
+    command: 'Order',
   },
   bench: {
     weapon: 'Vapenbänk',
@@ -423,6 +428,11 @@ export const sv = {
     enemiesNear: 'Fiender i närheten.',
     factionUp: '{f}: anseendet ökar.',
     factionDown: '{f}: anseendet sjunker.',
+    companionJoined: '{name} följer med dig.',
+    companionKill: 'Din följeslagare fällde: {name}.',
+    noCompanion: 'Ingen följeslagare med dig.',
+    moduleInstalled: 'Installerade {item}.',
+    moduleNone: 'Ingen ny modul att installera.',
     equipped: 'Utrustad: {item}',
     used: 'Använde {item}.',
     scrapped: 'Plockade isär {item}.',
@@ -498,6 +508,8 @@ export const sv = {
     dataNone: 'Inga loggar sparade än.',
     factions: 'Anseende',
     rep: { hostile: 'Fientlig', neutral: 'Neutral', friendly: 'Vänlig', allied: 'Allierad' },
+    companions: 'Följeslagare',
+    compStatus: { active: 'Med dig', waiting: 'Väntar', home: 'I Takbyn', left: 'Har lämnat dig' },
     you: 'Du',
     legend: 'Platser',
   },

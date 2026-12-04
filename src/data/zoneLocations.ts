@@ -184,6 +184,19 @@ export const ZONE_LOCATIONS: LocationDef[] = [
     radius: 15,
     prefab: 'pontoon_stash',
   },
+  // ------------------------------------------------------------ open water
+  {
+    id: 'vera_tanker',
+    zone: 'sankan',
+    kind: 'landmark',
+    pos: [440, 5, 150],
+    radius: 50,
+    prefab: 'tanker',
+    span: 52,
+    replacesBlock: false,
+    fastTravel: true,
+    containers: [{ loot: 'locker', offset: [-26, 0, -5], kind: 'locker', locked: 2 }],
+  },
   // ------------------------------------------------------------ Rostbukten
   {
     id: 'rost_ship',

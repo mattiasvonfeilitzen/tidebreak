@@ -350,3 +350,42 @@ export function armedHuman(outfit: string, opts: { variant?: number; mask?: bool
   if (opts.pack) P.torso!.add(part((b) => b.box(0, 0.15, -0.2, 0.34, 0.4, 0.16, { color: opts.pack! })));
   return m;
 }
+
+/** ORCA-7: a Consortium scout drone repainted in salvage orange, with a stubby arc emitter. */
+export function orcaDrone(): CharModel {
+  const root = new THREE.Group();
+  const body = pivot(
+    0,
+    0,
+    0,
+    part((b) => {
+      b.cylinder(0, -0.1, 0, 0.32, 0.38, 0.22, 8, '#d8823a');
+      b.cylinder(0, 0.1, 0, 0.36, 0.2, 0.12, 8, '#e8e2d4');
+      b.box(0, -0.12, 0.3, 0.16, 0.12, 0.16, { color: '#2a3036' });
+      b.box(0, -0.28, 0.12, 0.06, 0.14, 0.3, { color: '#3a3e42' }); // emitter
+      b.box(0.2, 0.17, -0.1, 0.12, 0.04, 0.2, { color: '#2a4a7a' }); // a Flottan patch
+      for (const [x, z] of [[0.5, 0.5], [-0.5, 0.5], [0.5, -0.5], [-0.5, -0.5]] as const) {
+        b.box(x / 2, 0, z / 2, Math.abs(x) * 1.2, 0.04, 0.06, { color: '#b0b6ba', rotY: Math.atan2(z, x) });
+        b.cylinder(x, -0.02, z, 0.05, 0.05, 0.08, 6, '#3a3a3a');
+      }
+    }),
+  );
+  root.add(body);
+  const eye = new THREE.Mesh(new THREE.SphereGeometry(0.06, 8, 6), glow('#ffb040'));
+  eye.position.set(0, -0.12, 0.39);
+  body.add(eye);
+  const rotorMat = new THREE.MeshBasicMaterial({ color: '#202428', transparent: true, opacity: 0.45, depthWrite: false });
+  const pivots: Record<string, THREE.Object3D> = { body, eye };
+  [[0.5, 0.5], [-0.5, 0.5], [0.5, -0.5], [-0.5, -0.5]].forEach(([x, z], i) => {
+    const r = new THREE.Mesh(new THREE.CircleGeometry(0.24, 10), rotorMat);
+    r.rotation.x = -Math.PI / 2;
+    r.position.set(x!, 0.07, z!);
+    body.add(r);
+    pivots[`rotor${i}`] = r;
+  });
+  const muzzle = new THREE.Object3D();
+  muzzle.position.set(0, -0.3, 0.3);
+  body.add(muzzle);
+  pivots.muzzle = muzzle;
+  return { root, pivots, height: 0.6 };
+}

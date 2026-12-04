@@ -21,6 +21,8 @@ import { TERMINALS } from './terminals';
 import { ZONES } from './zones';
 import { INTERIORS } from './interiors';
 import { LEGENDARIES } from './legendary';
+import { FACTIONS } from './factions';
+import { COMPANIONS } from './companions';
 import type { PerkDef, BuffDef, ModDef, RecipeDef, VendorDef, TerminalDef } from './types';
 import { COMPONENTS } from './types';
 
@@ -53,6 +55,9 @@ export const ZONE = index(ZONES, 'zone');
 export const INTERIOR = index(INTERIORS, 'interior');
 export { INTERIORS, LEGENDARIES };
 export const ITEMS_LIST = ITEMS;
+export { FACTIONS, COMPANIONS };
+export const COMPANION = index(COMPANIONS, 'companion');
+export const FACTION = index(FACTIONS, 'faction');
 export const LEGENDARY = index(LEGENDARIES, 'legendary');
 /** Interior entered from a location (one per location). */
 export const INTERIOR_AT = new Map(INTERIORS.map((i) => [i.location, i]));

@@ -214,7 +214,7 @@ export const ENEMIES: EnemyDef[] = [
     loot: 'tidewatch',
     radius: 0.4,
     height: 1.85,
-    faction: 'tidvaktare',
+    faction: 'tidvakt',
     variants: [
       { minLevel: 1, suffix: 'recruit', healthMul: 0.8, damageMul: 0.85 },
       { minLevel: 8, suffix: 'sergeant', healthMul: 1.3, damageMul: 1.2 },
@@ -263,7 +263,7 @@ export const ENEMIES: EnemyDef[] = [
     swims: true,
     radius: 0.36,
     height: 1.8,
-    faction: 'djupets_barn',
+    faction: 'barn',
     variants: [
       { minLevel: 1, suffix: 'acolyte', healthMul: 0.85, damageMul: 0.85 },
       { minLevel: 8, suffix: 'zealot', healthMul: 1.35, damageMul: 1.3, tint: '#2a5a4a' },

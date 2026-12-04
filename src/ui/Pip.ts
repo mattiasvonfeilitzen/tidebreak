@@ -165,7 +165,29 @@ export class Pip {
       'div',
       { class: 'pip-col' },
       h('h4', null, t('pip.factions')),
-      ...Object.entries(s.factions).map(([f, v]) => h('div', { class: `kv rep-${reputation(v)}` }, `${tr(`factions.${f}`)} – ${t(`pip.rep.${reputation(v)}`)}`)),
+      ...Object.entries(s.factions).map(([f, v]) =>
+        h(
+          'div',
+          { class: 'rep', title: tr(`factionInfo.${f}`) },
+          h('div', { class: `kv rep-${reputation(v)}` }, h('span', null, tr(`factions.${f}`)), h('b', null, t(`pip.rep.${reputation(v)}`))),
+          h('div', { class: 'rep-bar' }, h('i', { style: `left:${50 + Math.min(0, v) / 2}%;width:${Math.abs(v) / 2}%`, class: v < 0 ? 'neg' : '' })),
+        ),
+      ),
+      h('div', { class: 'dim small' }, t('factionInfo.hint')),
+      h('h4', null, t('pip.companions')),
+      ...(Object.entries(s.companions).filter(([, c]) => c.recruited || c.left).length
+        ? Object.entries(s.companions)
+            .filter(([, c]) => c.recruited || c.left)
+            .map(([id, c]) => {
+              const status = c.left && !c.active ? 'left' : c.active ? (c.waiting ? 'waiting' : 'active') : 'home';
+              return h(
+                'div',
+                { class: 'rep' },
+                h('div', { class: `kv ${status === 'left' ? 'bad' : status === 'active' ? 'good' : ''}` }, h('span', null, `${tr(`npcs.${id}.name`)}${c.perk ? ' ★' : ''}`), h('b', null, t(`pip.compStatus.${status}`))),
+                h('div', { class: 'rep-bar' }, h('i', { style: `left:${50 + Math.min(0, c.affinity) / 2}%;width:${Math.abs(c.affinity) / 2}%`, class: c.affinity < 0 ? 'neg' : '' })),
+              );
+            })
+        : [h('div', { class: 'dim' }, t('perksUi.none'))]),
     );
     this.body.appendChild(h('div', { class: 'pip-grid' }, left, attrs, limbs, facs));
   }

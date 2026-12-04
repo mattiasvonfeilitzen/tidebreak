@@ -270,6 +270,8 @@ export type Condition =
   | { faction: string; gte?: number; lte?: number }
   | { affinity: string; gte: number }
   | { caps: number }
+  /** Companion status: travelling with you, told to wait, recruited (at all), at home, or walked out. */
+  | { companion: string; is: 'active' | 'waiting' | 'recruited' | 'home' | 'left' }
   | { not: Condition }
   | { any: Condition[] };
 
@@ -293,7 +295,8 @@ export type Effect =
   | { toxin: number }
   | { heal: number }
   | { openTrade: string }
-  | { teleport: string };
+  | { teleport: string }
+  | { act: CompanionAction };
 
 export type ObjectiveKind = 'goto' | 'talk' | 'kill' | 'collect' | 'interact' | 'build' | 'flag' | 'dive' | 'wait';
 export interface ObjectiveDef {
@@ -362,6 +365,68 @@ export interface DialogueDef {
   nodes: DialogueNode[];
 }
 
+// ---------------------------------------------------------------- factions
+export interface FactionDef {
+  id: string;
+  /** Starting reputation (−100..100). */
+  start: number;
+  /** Rep change with this faction moves rivals by −delta × weight. */
+  rivals: Record<string, number>;
+  /** Has a faction quest line the player can follow to its ending. */
+  joinable: boolean;
+  /** Location id of the faction's base. */
+  home: string;
+  /** The faction's machines (drones, turrets) stand down only when allied. */
+  machines?: boolean;
+}
+
+// ---------------------------------------------------------------- companions
+/** Things the player does that companions have opinions about. */
+export type CompanionAction =
+  | 'lockpick'
+  | 'hack'
+  | 'steal'
+  | 'kill_innocent'
+  | 'kill_human'
+  | 'kill_machine'
+  | 'kill_creature'
+  | 'help'
+  | 'kind'
+  | 'cruel'
+  | 'greedy'
+  | 'bribe'
+  | 'chem'
+  | 'build'
+  | 'scrap'
+  | 'side_konsortiet'
+  | 'side_barn'
+  | 'side_tidvakt'
+  | 'side_flottan';
+
+export interface CompanionDef {
+  id: string;
+  /** Fighting style. */
+  role: 'melee' | 'stealth' | 'drone' | 'medic';
+  health: number;
+  armor: Partial<Record<DamageType, number>>;
+  speed: number;
+  attack: { damage: number; type: DamageType; range: number; rate: number; melee?: boolean; sound?: string; tracer?: string };
+  /** Follows the player under water (otherwise swims at the surface). */
+  dives?: boolean;
+  /** Kilograms the companion will carry for you. */
+  carry: number;
+  /** Affinity change per action witnessed (−5..5). */
+  likes: Partial<Record<CompanionAction, number>>;
+  /** Unlocked at affinity ≥ 75 and kept for good. */
+  perk: StatMods;
+  /** Bonuses while travelling together. */
+  active?: StatMods;
+  /** Where to find them before recruiting (location id + offset). */
+  found: { at: string; offset: [number, number, number] };
+  /** Personal quest. */
+  quest?: string;
+}
+
 // ---------------------------------------------------------------- NPCs
 export interface NpcDef {
   id: string;
@@ -372,8 +437,16 @@ export interface NpcDef {
   vendor?: string;
   essential?: boolean;
   health?: number;
-  schedule?: { from: number; to: number; activity: 'sleep' | 'work' | 'eat' | 'wander' | 'guard'; at: string }[];
+  /**
+   * Day schedule, first matching entry wins. `at` names a spot the NPC's
+   * prefab defines (NpcSpawn.spots); `tide` limits an entry to high
+   * (high/rising) or low (low/falling) water.
+   */
+  schedule?: { from: number; to: number; activity: NpcActivity; at: string; tide?: 'low' | 'high' }[];
+  /** Spot to take cover in during saltstorms. */
+  shelter?: string;
 }
+export type NpcActivity = 'sleep' | 'work' | 'eat' | 'wander' | 'guard';
 
 // ---------------------------------------------------------------- world
 export interface ZoneDef {

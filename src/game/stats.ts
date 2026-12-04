@@ -30,7 +30,8 @@
  *   boatSpeed / boatArmor / coreDrain / companionDmg  used by later systems (boat, suit, companions)
  */
 import { ATTRIBUTES, type AttributeId, type GameStateData, type ItemStack } from '../state/GameState';
-import { ITEM, PERK, MOD, BUFF, LEGENDARY } from '../data';
+import { ITEM, PERK, MOD, BUFF, LEGENDARY, COMPANION } from '../data';
+import { modEffect } from '../data/companions';
 import type { DamageType, StatMods, WeaponDef, ModDef } from '../data/types';
 
 export const DAMAGE_TYPES: readonly DamageType[] = ['ballistic', 'energy', 'toxin', 'electric'];
@@ -101,11 +102,27 @@ export interface Derived {
   dr: Record<DamageType, number>;
 }
 
+/** Unlocked companion perks plus the travelling companion's bonus. */
+export function companionStats(s: GameStateData): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const [id, c] of Object.entries(s.companions)) {
+    const def = COMPANION.get(id);
+    if (!def) continue;
+    if (c.perk) addMods(out, def.perk);
+    if (c.active) {
+      addMods(out, def.active);
+      addMods(out, modEffect(c.mods).stats);
+    }
+  }
+  return out;
+}
+
 export function derive(s: GameStateData): Derived {
   const mods = perkStats(s);
   const app = apparelStats(s);
   addMods(mods, app.stats);
   addMods(mods, buffStats(s));
+  addMods(mods, companionStats(s));
   const attrs = {} as Record<AttributeId, number>;
   for (const a of ATTRIBUTES) attrs[a] = Math.max(1, Math.min(15, s.player.attributes[a] + (mods[`attr.${a}`] ?? 0)));
   const dr = { ...app.dr };
@@ -131,6 +148,7 @@ export function focusRegen(d: Derived): number {
 }
 /** Multiplier on Toxin taken from the environment and wounds. */
 export function toxinMul(d: Derived): number {
+  if (stat(d, 'toxinImmune') > 0) return 0;
   return Math.max(0.1, (1 - stat(d, 'toxinRes')) * (1 - d.attrs.end * 0.02));
 }
 export function critChance(d: Derived, weaponCrit = 0): number {

@@ -437,6 +437,74 @@ const containerShip: Prefab = (ctx, loc) => {
   flag(ctx, x + 40, keel, z + 3, 6, '#8a2a1a', '#d0c0a0');
 };
 
+/**
+ * Vera Sund's tanker: an upright, anchored oil tanker in open water. Deck at
+ * loc.pos[1], bridge house aft with a forest of antennas, a gangway down to a
+ * floating landing on the starboard side.
+ */
+const tanker: Prefab = (ctx, loc) => {
+  const rng = rngFor(loc);
+  const [x, deck, z] = loc.pos;
+  const L = 96,
+    W = 18;
+  const g = groundY(x, z);
+  for (let s = -L / 2; s < L / 2; s += 8) {
+    const taper = s >= L / 2 - 16 ? Math.max(0.3, 1 - (s - (L / 2 - 16)) / 18) : 1;
+    const w = W * taper;
+    // Hull below the waterline (dark), the rusty black topsides, and the deck plate.
+    ctx.box('concrete', x + s + 4, g, z, 8, -1.5 - g, w, { color: '#3a2420', uvScale: [3, 3] }, true, 'metal');
+    ctx.box('metal', x + s + 4, -1.5, z, 8, deck + 1.2, w, { color: rng.pick(['#2a2a2c', '#302a28', '#2c2826']), jitter: 0.05 }, true, 'metal');
+    ctx.box('metal', x + s + 4, deck - 0.3, z, 8, 0.3, w, { color: '#5a3a2a', uvScale: [2, 2] }, true, 'metal');
+    // Waterline stripe and a rail along both sides.
+    for (const sd of [-1, 1]) {
+      ctx.box('metal', x + s + 4, -0.2, z + sd * (w / 2 + 0.02), 8, 0.5, 0.04, { color: '#8a2a22' }, false);
+      ctx.box('metal', x + s + 4, deck + 0.95, z + sd * (w / 2 - 0.15), 8, 0.08, 0.08, { color: '#8a8070' }, false);
+      for (let k = 0; k < 8; k += 2) ctx.box('metal', x + s + k + 0.5, deck, z + sd * (w / 2 - 0.15), 0.08, 1, 0.08, { color: '#8a8070' }, false);
+    }
+  }
+  // Pipe runs and tank hatches down the middle of the deck.
+  for (let s = -L / 2 + 22; s < L / 2 - 14; s += 8) {
+    ctx.box('metal', x + s + 4, deck, z - 2.2, 8, 0.45, 0.45, { color: '#6a6a50' }, false);
+    ctx.box('metal', x + s + 4, deck, z - 1.4, 8, 0.3, 0.3, { color: '#7a5a30' }, false);
+    ctx.cyl('metal', x + s + 4, deck, z + 3.5, 1.1, 1.1, 0.6, 10, '#6a4a30', true);
+  }
+  // Bow: anchor chain into the water.
+  ctx.box('metal', x + L / 2 - 6, -1.6, z + 2.5, 0.4, deck + 1.6, 0.4, { color: '#4a3a30', rotY: 0.2 }, false);
+  // Bridge house aft: three decks of cabins with lit windows.
+  const bx = x - L / 2 + 10;
+  const levels = [
+    { w: 14, d: 16, h: 3 },
+    { w: 12, d: 14, h: 3 },
+    { w: 9, d: 18, h: 2.8 },
+  ];
+  let y = deck;
+  for (const [i, lv] of levels.entries()) {
+    ctx.box('metal', bx, y, z, lv.w, lv.h, lv.d, { color: i === 2 ? '#d8d2c4' : '#cac2b0', uvScale: [2, 1] }, true, 'metal');
+    for (const sd of [-1, 1]) for (let k = -lv.d / 2 + 2; k < lv.d / 2 - 1; k += 2.6) ctx.box(rng.chance(0.6) ? 'glowWarm' : 'prop', bx + sd * (lv.w / 2 + 0.03), y + 1.1, z + k, 0.04, 1, 1.4, { color: '#ffd9a0' }, false);
+    y += lv.h;
+  }
+  // Funnel and antennas: Vera listens to everyone.
+  ctx.box('metal', bx - 3, y, z, 3, 4, 3, { color: '#2a3a4a' });
+  ctx.box('metal', bx - 3, y + 2.6, z - 1.52, 3, 0.8, 0.04, { color: '#d0c040' }, false);
+  for (let k = 0; k < 5; k++) ctx.box('metal', bx + 1 + k * 0.6, y, z - 6 + k * 3, 0.12, rng.range(4, 9), 0.12, { color: '#9a9a9a' }, false);
+  ctx.cyl('metal', bx + 2, y + 2, z + 5, 1.4, 0.2, 0.5, 10, '#c0c0c0', false);
+  ctx.cyl('metal', bx + 2, y + 2.8, z - 5, 1.0, 0.15, 0.4, 10, '#c0c0c0', false);
+  if (ctx.inClip(bx, z)) ctx.light({ x: bx + 8, y: deck + 2, z, color: '#ffd9a0', intensity: 6, distance: 26 });
+  // Stairs up the bridge front.
+  for (let k = 0; k < 7; k++) ctx.box('metal', bx + 7.6 + (6 - k) * 0.5, deck + k * 0.42, z + 5.5, 0.5, 0.42, 1.6, { color: '#6a6a60' });
+  // Vera's market stall on deck: an awning, crates, a lantern.
+  ctx.box('wood', x - 4, deck, z - 6.5, 3, 1, 1.2, { color: '#6a5030' });
+  ctx.box('cloth', x - 4, deck + 2.4, z - 6, 4, 0.08, 3, { color: '#3a5a6a' }, false);
+  for (const sx of [-6, -2]) ctx.box('wood', x + sx, deck, z - 7.4, 0.12, 2.4, 0.12, { color: '#4a3a2a' }, false);
+  if (ctx.inClip(x, z)) ctx.light({ x: x - 4, y: deck + 2, z: z - 6, color: '#ffc880', intensity: 4, distance: 14 });
+  // Gangway: a floating landing and a stair down the starboard side.
+  const gz = z + W / 2;
+  ctx.box('wood', x + 12, -0.6, gz + 3, 10, 0.6, 4, { color: '#6a5a40' });
+  if (ctx.inClip(x + 12, gz + 3)) ctx.markers.push({ id: `${loc.id}_landing`, x: x + 12, y: 0.2, z: gz + 3 });
+  const steps = Math.ceil((deck + 0.2) / 0.4);
+  for (let k = 0; k < steps; k++) ctx.box('metal', x + 7 - k * 0.55, -0.2 + k * 0.4, gz + 0.9, 0.6, 0.4, 1.6, { color: '#5a5a50' });
+};
+
 /** Lighthouse on a rock islet; still lit by someone, every night. */
 const lighthouse: Prefab = (ctx, loc) => {
   const rng = rngFor(loc);
@@ -731,6 +799,7 @@ export const ZONE_PREFABS: Record<string, Prefab> = {
   pump_station: pumpStation,
   container_yard: containerYard,
   container_ship: containerShip,
+  tanker,
   lighthouse,
   lab_dome: labDome,
   sea_platform: seaPlatform,

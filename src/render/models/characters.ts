@@ -28,6 +28,9 @@ const OUTFITS: Record<string, { top: string; bottom: string; acc: string }> = {
   tidewatch: { top: '#3a4a5a', bottom: '#2a3038', acc: '#b8c0c8' },
   consortium: { top: '#e2e6e8', bottom: '#b8c0c4', acc: '#c83a2a' },
   deepchild: { top: '#2a4a44', bottom: '#1e2e2a', acc: '#8ac0a0' },
+  rost: { top: '#6a4a32', bottom: '#2e2a26', acc: '#c86a2a' },
+  broker: { top: '#2a2a30', bottom: '#1e1e24', acc: '#a08a5a' },
+  medic: { top: '#d8d4c8', bottom: '#3a4a48', acc: '#3a8a6a' },
 };
 
 export interface HumanOpts {
