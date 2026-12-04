@@ -53,7 +53,7 @@ export const QUESTS: QuestDef[] = [
       },
       { n: 30, objectives: [{ id: 'report_hedda', kind: 'talk', target: 'hedda', at: 'takbyn' }], next: 'done' },
     ],
-    rewards: [{ xp: 150 }, { caps: 60 }, { give: 'salve', count: 2 }, { faction: { id: 'flottan', delta: 15 } }],
+    rewards: [{ xp: 150 }, { caps: 60 }, { give: 'salve', count: 2 }, { faction: { id: 'flottan', delta: 15 } }, { startQuest: 'mq03_sankan' }],
   },
   {
     id: 'sq_utkiken',

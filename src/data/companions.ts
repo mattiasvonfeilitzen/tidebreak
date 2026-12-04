@@ -70,6 +70,8 @@ export const COMPANIONS: CompanionDef[] = [
 ];
 
 /** Affinity thresholds. */
+/** Affinity at which a recruited companion's personal quest starts. */
+export const COMPANION_QUEST_AT = 40;
 export const AFFINITY_PERK = 75;
 export const AFFINITY_LEAVE = -50;
 

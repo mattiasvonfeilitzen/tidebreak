@@ -422,3 +422,12 @@ body[data-device='touch'] .tracker { right: auto; left: max(16px, env(safe-area-
 canvas.map { cursor: crosshair; }
 
 .desc.legendary { color: #f0c060; }
+
+/* ---------------------------------------------------------------- epilogue */
+.epilogue { z-index: 60; display: flex; align-items: center; justify-content: center; transition: background 2.5s ease; cursor: pointer; }
+.epi-box { max-width: 720px; padding: 32px 20px; text-align: center; }
+.epi-text { font-size: 1.25rem; line-height: 1.7; color: #e8e4dc; opacity: 0; transform: translateY(8px); transition: opacity 1.4s ease, transform 1.4s ease; white-space: pre-line; }
+.epi-text.in { opacity: 1; transform: none; }
+.epi-text.title { font-size: 2rem; letter-spacing: 0.25em; text-transform: uppercase; color: #f0e0c0; }
+.epi-foot { margin-top: 36px; display: flex; gap: 12px; justify-content: center; min-height: 40px; align-items: center; }
+@media (max-width: 600px) { .epi-text { font-size: 1.05rem; } .epi-text.title { font-size: 1.4rem; } }

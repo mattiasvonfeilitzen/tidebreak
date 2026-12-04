@@ -2,14 +2,16 @@
  * Content registry: indexes every data file by id and validates references
  * at startup (and in tests), so a typo in a data file fails loudly.
  */
-import { ITEMS } from './items';
+import { ITEMS as BASE_ITEMS } from './items';
 import { WEAPONS } from './weapons';
 import { ENEMIES } from './enemies';
 import { LOOT } from './loot';
 import type { ItemDef, WeaponDef, EnemyDef, LootTable, QuestDef, DialogueDef, NpcDef, BuildableDef } from './types';
-import { QUESTS } from './quests';
-import { DIALOGUES } from './dialogues';
-import { NPCS } from './npcs';
+import { QUESTS as BASE_QUESTS } from './quests';
+import { DIALOGUES as BASE_DIALOGUES } from './dialogues';
+import { NPCS as BASE_NPCS } from './npcs';
+import { STORY_ITEMS, STORY_QUESTS, STORY_DIALOGUES, STORY_NPCS, STORY_PLACEMENTS } from './story';
+import { ENDINGS } from './endings';
 import { BUILDABLES } from './buildables';
 import { LOCATIONS } from './locations';
 import { PERKS } from './perks';
@@ -26,6 +28,13 @@ import { COMPANIONS } from './companions';
 import type { PerkDef, BuffDef, ModDef, RecipeDef, VendorDef, TerminalDef } from './types';
 import { COMPONENTS } from './types';
 
+const ITEMS = [...BASE_ITEMS, ...STORY_ITEMS];
+const QUESTS = [...BASE_QUESTS, ...STORY_QUESTS];
+const DIALOGUES = [...BASE_DIALOGUES, ...STORY_DIALOGUES];
+const NPCS = [...BASE_NPCS, ...STORY_NPCS];
+export { QUESTS, DIALOGUES, NPCS, ENDINGS };
+export const PLACEMENTS = STORY_PLACEMENTS;
+
 function index<T extends { id: string }>(list: T[], kind: string): Map<string, T> {
   const m = new Map<string, T>();
   for (const x of list) {
@@ -41,6 +50,8 @@ export const ENEMY = index(ENEMIES, 'enemy');
 export const LOOT_TABLE = index(LOOT, 'loot');
 export const QUEST = index(QUESTS, 'quest');
 export const DIALOGUE = index(DIALOGUES, 'dialogue');
+export const PLACEMENT = index(PLACEMENTS, 'placement');
+export const ENDING = index(ENDINGS, 'ending');
 export const NPC = index(NPCS, 'npc');
 export const BUILDABLE = index(BUILDABLES, 'buildable');
 export const LOCATION = index(LOCATIONS, 'location');

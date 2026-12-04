@@ -35,9 +35,20 @@ export interface RulesEvents {
   act?(action: CompanionAction): void;
 }
 
+/**
+ * Story variables: a target written `$name` means the location id stored in
+ * world flag `var:name` (radiant quests pick their place at random).
+ */
+export function resolveVar(s: GameStateData, id: string): string {
+  if (!id.startsWith('$')) return id;
+  const v = s.world.flags[`var:${id.slice(1)}`];
+  return typeof v === 'string' ? v : id;
+}
+
 export function evalCondition(s: GameStateData, c: Condition): boolean {
   if ('not' in c) return !evalCondition(s, c.not);
   if ('any' in c) return c.any.some((x) => evalCondition(s, x));
+  if ('all' in c) return c.all.every((x) => evalCondition(s, x));
   if ('flag' in c) {
     const v = s.world.flags[c.flag];
     if (c.eq !== undefined) return v === c.eq;

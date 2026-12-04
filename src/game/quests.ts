@@ -8,7 +8,7 @@
 import type { GameStateData } from '../state/GameState';
 import type { ObjectiveDef, QuestStageDef } from '../data/types';
 import { QUEST, quest as questDef } from '../data';
-import { applyEffects, evalCondition, type RulesEvents } from './rules';
+import { applyEffects, evalCondition, resolveVar, type RulesEvents } from './rules';
 import { count } from './inventory';
 import { tidePhase } from './time';
 
@@ -93,9 +93,11 @@ export class QuestEngine {
     const q = this.s.quests[id];
     if (!q || q.status !== 'active' || q.done.includes(objId)) return;
     const st = this.stageDef(id);
-    if (!st?.objectives.some((o) => o.id === objId)) return;
+    const o = st?.objectives.find((x) => x.id === objId);
+    if (!o) return;
     q.done.push(objId);
     this.ev.objective(id, objId);
+    applyEffects(this.s, o.effects, this.rulesEvents);
     this.check(id);
   }
 
@@ -104,11 +106,14 @@ export class QuestEngine {
     const q = this.s.quests[id];
     const st = this.stageDef(id);
     if (!q || !st || q.status !== 'active') return;
-    // Collect objectives are satisfied by inventory state.
+    // Collect objectives are satisfied by inventory state, flag objectives by world flags.
     for (const o of st.objectives) {
-      if (o.kind === 'collect' && !q.done.includes(o.id) && count(this.s.inventory, o.target) >= (o.count ?? 1)) {
+      if (q.done.includes(o.id)) continue;
+      if ((o.kind === 'collect' && count(this.s.inventory, o.target) >= (o.count ?? 1)) || (o.kind === 'flag' && this.s.world.flags[o.target])) {
         q.done.push(o.id);
         this.ev.objective(id, o.id);
+        applyEffects(this.s, o.effects, this.rulesEvents);
+        if (this.s.quests[id]?.stage !== st.n || this.s.quests[id]?.status !== 'active') return;
       }
     }
     const required = st.objectives.filter((o) => !o.optional);
@@ -182,10 +187,7 @@ export class QuestEngine {
     this.bump('build', buildable);
   }
   onFlag(): void {
-    for (const id of this.active()) {
-      const st = this.stageDef(id);
-      for (const o of st?.objectives ?? []) if (o.kind === 'flag' && this.s.world.flags[o.target]) this.completeObjective(id, o.id);
-    }
+    for (const id of this.active()) this.check(id);
   }
   onInventoryChanged(): void {
     for (const id of this.active()) this.check(id);
@@ -197,7 +199,7 @@ export class QuestEngine {
       const q = this.s.quests[id]!;
       for (const o of st?.objectives ?? []) {
         if ((o.kind !== 'goto' && o.kind !== 'dive') || q.done.includes(o.id)) continue;
-        const p = resolve(o.target);
+        const p = resolve(resolveVar(this.s, o.target));
         if (!p) continue;
         if (Math.hypot(p[0] - x, p[2] - z) < (o.radius ?? 10) && Math.abs(p[1] - y) < Math.max(12, o.radius ?? 10)) this.completeObjective(id, o.id);
       }

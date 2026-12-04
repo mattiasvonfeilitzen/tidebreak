@@ -179,6 +179,71 @@ export const companionDlg = {
     },
     refuse: { text: 'Charmigt. Men jag jobbar inte för charm. Kom tillbaka när du har något mer intressant att erbjuda.', bye: 'Vi ses.' },
     joined: { text: 'Bra. Jag håller mig i skuggan, du håller dig i ljuset. Och gör inget dumt med Tidvaktarna. Jag har en historia där.', go: 'Kom.' },
+    route: { text: 'Mm?', go: '...' },
+    // ---- mq04_vera: drönarkärnan
+    mq04_intro: {
+      text: 'Vera Sund sitter i tankerns gamla pumprum bland skärmar som surrar som instängda getingar. Hon tittar inte upp. "Du luktar tunnelbana och Rostkrok. Och du har något i fickan som en Konsortiet-drönare hade i magen för tre dygn sedan. Lägg den på bordet. Försiktigt. Den biter inte, men den kan skrika."',
+      price: 'Kan du läsa den? Vad kostar det?',
+      alive: 'Säg bara en sak först. Lever min syster?',
+    },
+    mq04_alive: {
+      text: 'Hon vänder kärnan i handen som en sten hon funderar på att kasta. "Jag vet inte. Det är sanningen, och sanningen är det enda jag aldrig tar betalt för. Men Konsortiet bär inte döda ingenjörer genom halva stan. De är snåla med bränsle."',
+      price: 'Läs den. Vad vill du ha?',
+    },
+    mq04_offer: {
+      text: '"Kärnan är krypterad i tre lager. Det första är Konsortiets standard, det andra är deras paranoia och det tredje är någon som var uttråkad en tisdag. Det tar mig en kväll. Kvällar kostar. Tvåhundrafemtio kapsyler, eller en tjänst. Eller så övertygar du mig om att jag borde göra det gratis. Ingen har lyckats på sju år, men gör ett försök – det är underhållande."',
+      pay: '[Betala 250 kapsyler] Här. Läs den.',
+      favour: 'Vilken sorts tjänst?',
+      persuade: 'Du säger att du vet allt. Då vet du hur det är att förlora någon. Hjälp mig för att det är rätt, inte för att det lönar sig.',
+      later: 'Jag återkommer.',
+    },
+    mq04_persuaded: {
+      text: 'Hon är tyst länge. Sedan drar hon ut en kabel ur väggen och kopplar in kärnan. "Jag har också förlorat någon. Jag hade råd att köpa tillbaka honom, men ingen sålde. Sätt dig. Säg inget till någon om att jag har ett hjärta. Det är dåligt för affärerna."',
+      read: 'Tack, Vera.',
+    },
+    mq04_persuade_fail: {
+      text: '"Rörande. Verkligen. Jag fick nästan en tår i ögat, men det var bara dammet från ventilationen." Hon knackar på kärnan med en nagel. "Rätt och fel är dyra begrepp i den här stan. Kapsyler eller en tjänst."',
+      pay: '[Betala 250 kapsyler] Okej. Här.',
+      favour: 'Vilken tjänst, då?',
+      later: 'Jag återkommer.',
+    },
+    mq04_favour: {
+      text: 'Hon lägger en liten svart dosa i din hand. Den är varm, som om den andas. "Reläntennen i norra Kransjön. Konsortiets mast. Den lyssnar på allt som sänds mellan Takbyn och Glasrevet. Jag vill att den lyssnar åt mig också. Skruva fast dosan på kopplingsskåpet vid foten. Drönarna kring masten kommer inte att tycka om dig, men de tycker inte om någon."',
+      why: 'Vad tänker du lyssna på?',
+      ok: 'Jag fixar det.',
+    },
+    mq04_favour_why: {
+      text: '"Konsortiet, främst. Deras leveranser, deras patruller, deras små hemliga fester." Hon ler, inte särskilt vänligt. "Och allt annat masten hör. Takbyns radio. Fiskarnas skvaller. Någons kärleksbrev till någon på Flytmarknaden. Masten är inte kräsen, och det är inte jag heller. Information är som vatten – den hamnar alltid hos den som står lägst och väntar."',
+      ok: 'Jag fixar det. Men jag gillar det inte.',
+    },
+    mq04_waiting: {
+      text: '"Masten står kvar och lyssnar på fel personer. Dosan ligger i din ficka. Jag ser att du har märkt problemet."',
+      pay: '[Betala 250 kapsyler och ge tillbaka dosan] Jag betalar hellre.',
+      other: 'Något annat.',
+      bye: 'Jag är på väg.',
+    },
+    mq04_back: {
+      text: 'Hon har hörlurar på sig och ett nästan barnsligt leende. "Hör du? Nej, det gör du inte. Men jag gör. En Konsortiet-pilot klagar på maten, Hedda skäller på någon som heter Bosse och någon på Flytmarknaden friar via kortvågsradio. Det är vackert. Sätt dig, kärnan är redan inkopplad."',
+      read: 'Läs den.',
+    },
+    mq04_read: {
+      text: 'Skärmarna fylls av siffror och sedan av en karta. En röd linje från Kransjön till Sänkan, där den slutar tvärt. "Transportdrönare T-14. Störtade i tunnelbanan, precis som du såg. Men titta här: tolv minuter senare lastas något om till en eskortbåt. Last: en, levande. Kurs: Arken." Vera lutar sig tillbaka. "Hon överlevde kraschen. Konsortiet hämtade henne med båt. Grattis. Det var den goda nyheten."',
+      next: 'Och den dåliga?',
+    },
+    mq04_read2: {
+      text: '"Den dåliga är det här." Ett ord blinkar i manifestet, om och om igen. EBB. "Kalibrering av EBB återupptas när subjektet anländer. Kalibreringsnyckel: ej säkrad. Subjektet bedöms kunna återskapa den." Hon tittar på dig. "Din syster är inte en fånge, hon är en reservdel. Och det finns en ljudfil från kabinen. Den är trasig, men den är hennes."',
+      voice: 'Spela upp ljudet.',
+      next: 'Vad är EBB?',
+    },
+    mq04_voice: {
+      text: 'Brus. Motorljud. Sedan Ilses röst, tunn och lugn, sönderhackad av krypteringen: "...jag... med... skriv det... i loggen..." Mer brus. "...inte... för deras skull." Vera stänger av. "Tre ord och ett halvt. Jag har sålt mindre för mer. Men jag vet inte vad de betyder, och det irriterar mig."',
+      next: 'Vad är EBB?',
+    },
+    mq04_read3: {
+      text: '"EBB är HALCYONs geomotor. Den som skulle rädda Meridian, ungefär som en brandman räddar ett hus genom att dränka det. Alla trodde att den dog med projektet." Hon drar ut kärnan och stoppar den i en låda. Den lådan har inget lås; det behövs inte. "Kärnan pekar på HALCYONs labb i Djupet, sektion tre. Arkivet där nere har det Konsortiet inte vill att någon ska läsa. Om du ska in i Arken efter henne vill du veta vad du går in i. Lita på mig. Eller lita inte på mig, men gå dit ändå."',
+      join: 'Du verkar lika nyfiken som jag. Följ med.',
+      thanks: 'Tack, Vera. Jag går till Djupet.',
+    },
   },
   orca: {
     ...shared.orca,
@@ -186,7 +251,7 @@ export const companionDlg = {
     intro: {
       text: 'Drönaren svävar tyst i hallen. Konsortiets vita skal, men loggan är bortskrapad. En röd lampa blinkar. [ENHET ORCA-7. KONTAKT MED NÄTVERKET FÖRLORAD 211 DAGAR SEDAN. VÄNTAR PÅ ORDER.]',
       hack: 'Skriv om dess lojalitetsprotokoll.',
-      core: 'Ge den drönarkärnan. Den kanske känner igen sig.',
+      core: 'Byt ut dess brända kretskort mot två av dina.',
       scrap: 'Montera ner den för delar.',
       bye: 'Lämna den.',
     },

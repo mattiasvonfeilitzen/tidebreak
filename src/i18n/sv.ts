@@ -6,6 +6,7 @@
  */
 import { items, components, enemies, npcs, zones, locations, build } from './sv/items';
 import { quests } from './sv/quests';
+import { storyText } from './sv/story';
 import { dlg } from './sv/dialogue';
 import { perks, buffs, mods, terminals, hackWords } from './sv/rpg';
 import { interiors } from './sv/world';
@@ -13,11 +14,11 @@ import { arsenalItems, arsenalMods, legendary } from './sv/arsenal';
 import { companionNpcs, companion, companionUi, companionDlg, factionInfo } from './sv/companions';
 
 export const sv = {
-  items: { ...items, ...arsenalItems },
+  items: { ...items, ...arsenalItems, ...storyText.items },
   legendary,
   components,
   enemies,
-  npcs: { ...npcs, ...companionNpcs },
+  npcs: { ...npcs, ...companionNpcs, ...storyText.npcs },
   companion,
   companionUi,
   factionInfo,
@@ -25,8 +26,10 @@ export const sv = {
   locations,
   interiors,
   build,
-  quests,
-  dlg: { ...dlg, ...companionDlg },
+  quests: { ...quests, ...storyText.quests },
+  story: storyText.story,
+  endings: storyText.endings,
+  dlg: { ...dlg, ...companionDlg, ...storyText.dlg },
   perks,
   buffs,
   mods: { ...mods, ...arsenalMods },
@@ -432,6 +435,9 @@ export const sv = {
     companionKill: 'Din följeslagare fällde: {name}.',
     noCompanion: 'Ingen följeslagare med dig.',
     moduleInstalled: 'Installerade {item}.',
+    storyItem: 'Tog {item} ×{n}.',
+    noJobs: 'Inga nya jobb på tavlan just nu.',
+    jobPaid: 'Jobbet betalt: {caps} kapsyler, {xp} XP.',
     moduleNone: 'Ingen ny modul att installera.',
     equipped: 'Utrustad: {item}',
     used: 'Använde {item}.',
@@ -512,6 +518,40 @@ export const sv = {
     compStatus: { active: 'Med dig', waiting: 'Väntar', home: 'I Takbyn', left: 'Har lämnat dig' },
     you: 'Du',
     legend: 'Platser',
+  },
+  epilogue: {
+    next: 'klicka för att fortsätta',
+    continue: 'Fortsätt spela',
+    menu: 'Huvudmenyn',
+    takbyn: {
+      thriving: 'Takbyn växte. Tak blev till kvarter, kvarter till något som nästan liknade en stad. Barnen som föddes där lärde sig simma innan de lärde sig gå, och ingen av dem minns hur det var att vara rädd för vattnet.',
+      modest: 'Takbyn klarade sig. Inte mer, inte mindre. Sängarna räckte, vattnet smakade tak, och på kvällarna spelade någon dragspel lite för illa för att det skulle vara en slump.',
+      bare: 'Takbyn förblev ett tak med några skjul på. Folk kom och gick. Hedda sa aldrig att hon var besviken, vilket var det värsta hon kunde säga.',
+    },
+    companion: {
+      rost: {
+        close: 'Kalle "Rost" Rostberg slutade aldrig klaga. Men han slutade bära kniv när han sov, och det var första gången på tjugo år. Han sa att det var ditt fel. Han lät nöjd när han sa det.',
+        known: 'Rost försvann en morgon med en jolle och tre flaskor av Bosses sämsta. Han dök upp igen ett halvår senare, som om ingenting hänt, och frågade om du hade något arbete.',
+        left: 'Rost seglade vidare. Någon sa att han hade fått arbete som dörrvakt i Rostbukten igen. Ingen vågade fråga om dörren.',
+      },
+      vera: {
+        close: 'Vera Sund flyttade aldrig från tankern. Men hon lät dig behålla en nyckel, och på hennes vägg hänger en mapp med ditt namn. Den är tom. Hon säger att det är den finaste komplimang hon kan ge.',
+        known: 'Vera fortsatte sälja det som inte syns. Priserna gick upp. För dig gick de lite mindre upp.',
+        left: 'Veras mapp om dig blev tjockare. Den har aldrig sålts. Hon säger att den inte är till salu än.',
+      },
+      orca: {
+        close: 'ORCA-7 skrev om sitt eget namn i registret. Det står fortfarande ORCA-7 där. Men i fältet för ägare står det "ingen", och i fältet för vän står det ditt namn.',
+        known: 'ORCA-7 hjälper barnen i Takbyn att hitta det de tappar i vattnet. Den sparar fortfarande solnedgångar. Ingen vet hur många.',
+        left: 'ORCA-7 flög österut en kväll och kom inte tillbaka. Ibland blinkar en röd lampa över Kransjön. Den svarar inte på anrop.',
+      },
+      maren: {
+        close: 'Syster Maren öppnade en mottagning i Takbyn. Över dörren hänger en kåpa med symbolen bortskuren. Hon säger att den påminner henne om vad hon inte ska bli.',
+        known: 'Maren fortsatte lappa ihop folk, vilken fana de än bar. Hon frågade aldrig vilken. Hon frågade bara var det gjorde ont.',
+        left: 'Maren gick till fots längs taken, från by till by, med en väska full av förband. Hon nämnde aldrig ditt namn. Det var nog det snällaste hon kunde göra.',
+      },
+    },
+    tapes: 'Alla tolv banden från HALCYON ligger i en låda under din säng. Ibland lyssnar du på dem igen. Pappas röst låter yngre för varje gång.',
+    closing: 'Havet steg och sjönk, två gånger om dygnet, som det alltid hade gjort. Meridian mindes fortfarande inte hur torrt land kändes. Men någon i staden hade börjat berätta om det igen.',
   },
   factions: { flottan: 'Fria Flottan', tidvakt: 'Tidvaktarna', konsortiet: 'Konsortiet', barn: 'Djupets Barn', rostkrok: 'Rostkrokarna' },
   dialogue: { check: '[{attr} {d}]', success: 'Lyckades', fail: 'Misslyckades', end: '[Lämna]' },

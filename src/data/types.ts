@@ -273,7 +273,8 @@ export type Condition =
   /** Companion status: travelling with you, told to wait, recruited (at all), at home, or walked out. */
   | { companion: string; is: 'active' | 'waiting' | 'recruited' | 'home' | 'left' }
   | { not: Condition }
-  | { any: Condition[] };
+  | { any: Condition[] }
+  | { all: Condition[] };
 
 export type Effect =
   | { setFlag: string; value?: number | boolean | string }
@@ -313,6 +314,8 @@ export interface ObjectiveDef {
   requiresTide?: 'low' | 'high';
   /** Location id used for the compass/map marker when the target itself has no position. */
   at?: string;
+  /** Effects applied when this objective completes (e.g. set a flag another branch checks). */
+  effects?: Effect[];
 }
 export interface QuestStageDef {
   /** Stage number. Stages need not be contiguous (Fallout style: 10, 20, 30). */
@@ -333,6 +336,50 @@ export interface QuestDef {
   rewards?: Effect[];
   /** Recommended level. */
   level?: number;
+}
+
+// ---------------------------------------------------------------- story placements
+/**
+ * Something the story puts into the world while a condition holds: an NPC,
+ * a pickup, a usable object, a readable note or a group of enemies.
+ * Text: `story.<id>.label` (use prompt) for objects/items, `story.<id>.title`
+ * and `story.<id>.body` for notes.
+ */
+export interface PlacementDef {
+  id: string;
+  kind: 'npc' | 'item' | 'object' | 'note' | 'enemy';
+  /** Location id (outdoors, near loc.pos + offset) or interior id (placed in its far rooms). */
+  at: string;
+  /** Outdoors: offset in metres from the location's pos; the nearest free floor spot is used. */
+  offset?: [number, number, number];
+  /** npc: NPC id (data/npcs or a story module). Talking opens `dialogue` if set, else the NPC's own. */
+  npc?: string;
+  /** item: what is picked up. */
+  item?: string;
+  count?: number;
+  /** object: how it looks, and the dialogue it opens when used (speaker 'player' = narration). */
+  look?: 'console' | 'crate' | 'body' | 'radio' | 'relic' | 'beacon' | 'sensor' | 'grave' | 'tape' | 'board';
+  dialogue?: string;
+  /** enemy: type, how many, and the quest tag kill objectives count. */
+  enemy?: string;
+  tag?: string;
+  level?: number;
+  /** Present while this holds (default: always, until used). */
+  if?: Condition;
+  /** Applied when used (object without dialogue, item, note). */
+  effects?: Effect[];
+  /** Objects/notes stay after use (default: items and objects vanish, notes stay). */
+  repeat?: boolean;
+}
+
+// ---------------------------------------------------------------- endings
+/**
+ * One of the five endings. `slides` are shown in order when their condition
+ * holds. Text: `endings.<id>.title` and `endings.<id>.<slide>`.
+ */
+export interface EndingDef {
+  id: string;
+  slides: { id: string; if?: Condition }[];
 }
 
 // ---------------------------------------------------------------- dialogue

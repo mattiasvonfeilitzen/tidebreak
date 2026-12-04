@@ -31,19 +31,25 @@ import { WeaponSystem, FISTS, type CombatHost } from './Weapons';
 import { NpcManager } from './Npcs';
 import { Interactions, type Interactable, type InteractKind } from './Interactions';
 import { QuestEngine } from './quests';
-import { addXp, type RulesEvents } from './rules';
+import { addXp, applyEffects, resolveVar, type RulesEvents } from './rules';
 import { DialogueRunner } from './Dialogue';
 import { Settlements, BuildMode, SETTLEMENTS } from './Settlement';
 import { LOCATIONS } from '../data/locations';
-import { ITEM, LOCATION, NPC, ENEMY, item as itemDef, TERMINAL, BUFF, VENDOR, PERK, ZONE, INTERIOR, INTERIORS, LEGENDARY, FACTION, COMPANION, QUEST } from '../data';
+import { ITEM, LOCATION, NPC, ENEMY, item as itemDef, TERMINAL, BUFF, VENDOR, PERK, ZONE, INTERIOR, INTERIORS, LEGENDARY, FACTION, COMPANION, QUEST, DIALOGUE, PLACEMENTS } from '../data';
 import { hostileTo, changeRep, factionDiscount, ATTACK_PENALTY, KILL_PENALTY } from './factions';
 import { Companions, type CompanionHost } from './Companions';
 import { recruit as recruitCompanion, dismiss as dismissCompanion, companionState } from './affinity';
 import { DECK_Y } from '../render/models/boat';
-import type { InteriorDef } from '../data/types';
+import type { InteriorDef, PlacementDef } from '../data/types';
+import type { NpcSpawn } from '../world/ChunkCtx';
 import { buildInterior, type InteriorLayout } from '../world/interior';
 import type { DamageType, WeaponDef, LocationDef, ThrownInfo, BenchId, RecipeDef } from '../data/types';
 import { ORCA_MODS } from '../data/companions';
+import { Placements, type PlacementHost } from './Placements';
+import { chosenEnding, epilogueSlides } from './endings';
+import { pickRadiant, resetRadiant, radiantReward, questParams } from './radiant';
+import { COMPANION_QUEST_AT } from '../data/companions';
+import { EpilogueUi } from '../ui/epilogue';
 import type { ScheduleEnv } from './schedule';
 import { add, count, remove, rollLoot, weight, carryCapacity, scrap, legendaryDrop } from './inventory';
 import { playerDamage, enemyDamage, maxHp, xpForLevel, focusHitChance, applyArmor, type BodyPart } from './combat';
@@ -93,7 +99,7 @@ interface ElevatorData {
   index: number;
 }
 
-type Modal = 'none' | 'pip' | 'dialogue' | 'loot' | 'sleep' | 'death' | 'bench' | 'trade' | 'hack' | 'lock' | 'note' | 'storage' | 'yard';
+type Modal = 'none' | 'pip' | 'dialogue' | 'loot' | 'sleep' | 'death' | 'bench' | 'trade' | 'hack' | 'lock' | 'note' | 'storage' | 'yard' | 'epilogue';
 /** Modals that pause the world (everything except the death screen's slow fall). */
 const FROZEN: readonly Modal[] = ['pip', 'loot', 'sleep', 'dialogue', 'death', 'bench', 'trade', 'hack', 'lock', 'note', 'storage', 'yard'];
 
@@ -126,6 +132,8 @@ export class Game {
   readonly chunks: ChunkManager;
   readonly enemies: EnemyManager;
   readonly companions: Companions;
+  readonly placements: Placements;
+  private storyGroup = new THREE.Group();
   private pendingCompanionStorage: string | null = null;
   readonly npcs = new NpcManager();
   readonly interactions = new Interactions();
@@ -193,6 +201,8 @@ export class Game {
   private focusUi: FocusUi | null = null;
   private focus: FocusState | null = null;
   private pendingTrade: string | null = null;
+  private pendingEpilogue = false;
+  private epilogueUi: EpilogueUi | null = null;
   private limbRegen = 0;
 
   constructor(
@@ -215,7 +225,8 @@ export class Game {
     this.player = new PlayerController(this.collision);
     this.enemies = new EnemyManager(this.enemyHost());
     this.companions = new Companions(this.companionHost());
-    this.scene.add(this.enemies.group, this.npcs.group, this.companions.group);
+    this.placements = new Placements(this.placementHost(), () => this.allPlacements());
+    this.scene.add(this.enemies.group, this.npcs.group, this.companions.group, this.storyGroup);
     this.weapons = new WeaponSystem(this.combatHost());
     this.camera.add(this.weapons.holder);
     this.scene.add(this.weapons.projectileGroup);
@@ -327,22 +338,82 @@ export class Game {
       removeInteractable: (id) => this.interactions.remove(id),
       addNpc: (n, anchor) => {
         if (n.id === 'ilse' && this.state.world.flags.ilse_taken) return;
-        const inst = this.npcs.spawn(n, anchor);
-        if (!inst) return;
-        this.npcs.plan(this.scheduleEnv(), n.id);
-        this.interactions.add({ id: `npc:${n.id}`, kind: 'npc', pos: new THREE.Vector3(n.x, n.y + 1.3, n.z), anchor: null, reach: 0.6, data: n.id });
-        // NPC interactables follow the model's head.
-        const head = new THREE.Object3D();
-        head.position.set(0, 1.35, 0);
-        inst.model.root.add(head);
-        this.interactions.get(`npc:${n.id}`)!.anchor = head;
+        this.addNpc(n, anchor);
       },
-      removeNpc: (id) => {
-        this.npcs.remove(id);
-        this.interactions.remove(`npc:${id}`);
-      },
+      removeNpc: (id) => this.removeNpc(id),
       marker: (m, anchor) => this.markers.set(m.id, { pos: new THREE.Vector3(m.x, m.y, m.z), anchor }),
     };
+  }
+
+  /** Spawn an NPC model with a talk interactable that follows its head. */
+  private addNpc(n: NpcSpawn, anchor: THREE.Object3D | null): boolean {
+    const inst = this.npcs.spawn(n, anchor);
+    if (!inst) return false;
+    this.npcs.plan(this.scheduleEnv(), n.id);
+    this.interactions.add({ id: `npc:${n.id}`, kind: 'npc', pos: new THREE.Vector3(n.x, n.y + 1.3, n.z), anchor: null, reach: 0.6, data: n.id });
+    const head = new THREE.Object3D();
+    head.position.set(0, 1.35, 0);
+    inst.model.root.add(head);
+    this.interactions.get(`npc:${n.id}`)!.anchor = head;
+    return true;
+  }
+
+  private removeNpc(id: string): void {
+    this.npcs.remove(id);
+    this.interactions.remove(`npc:${id}`);
+  }
+
+  /** Static story placements plus the active radiant quests' ones. */
+  private allPlacements(): PlacementDef[] {
+    return PLACEMENTS;
+  }
+
+  private placementHost(): PlacementHost {
+    // eslint-disable-next-line @typescript-eslint/no-this-alias -- live getters over game state
+    const self = this;
+    return {
+      get state() {
+        return self.state;
+      },
+      world: this.collision,
+      group: this.storyGroup,
+      waterLevel: () => this.waterLevel,
+      player: () => this.player.body,
+      interior: () => (this.interiorDef && this.interiorLayout ? { id: this.interiorDef.id, layout: this.interiorLayout } : null),
+      addNpc: (id, x, y, z, yaw) => !this.npcs.get(id) && this.addNpc({ id, x, y, z, yaw }, null),
+      removeNpc: (id) => this.removeNpc(id),
+      addUse: (p, pos) => this.interactions.add({ id: `story:${p.id}`, kind: 'story', pos, anchor: null, data: p }),
+      removeUse: (id) => this.interactions.remove(`story:${id}`),
+      spawnEnemy: (enemy, id, tag, pos, level) => {
+        if (!this.enemies.find(id)) this.enemies.spawn(enemy, id, tag, pos, level);
+      },
+      removeEnemies: (prefix) => {
+        for (const e of [...this.enemies.list]) if (e.id.startsWith(prefix) && e.alive) this.removeEnemy(e);
+      },
+    };
+  }
+
+  /** Use a story object, pickup or note. */
+  private useStory(p: PlacementDef): void {
+    const s = this.state;
+    const first = !s.world.flags[`used:${p.id}`];
+    if (p.kind === 'item' && p.item) {
+      add(s.inventory, p.item, p.count ?? 1);
+      this.notify(t('notify.storyItem', { item: tr(`items.${p.item}.name`), n: p.count ?? 1 }), 'good');
+      sfx.ui('grant');
+    }
+    if (first || p.repeat) applyEffects(s, p.effects, this.quests.rulesEvents);
+    this.placements.use(p.id);
+    this.quests.onInteract(p.id);
+    this.quests.onInventoryChanged();
+    this.quests.onFlag();
+    if (p.kind === 'note') {
+      if (first) addXp(s, 5, this.quests.rulesEvents);
+      this.modal = 'note';
+      this.input.exitPointerLock();
+      sfx.ui('click');
+      this.noteUi = new NoteUi(this.uiRoot!, tr(`story.${p.id}.title`), tr(`story.${p.id}.body`), () => this.closeModal());
+    } else if (p.kind === 'object' && p.dialogue) this.startDialogue('player', p.dialogue);
   }
 
   private boatHost(): ConstructorParameters<typeof BoatSystem>[0] {
@@ -613,23 +684,30 @@ export class Game {
     return {
       started: (id: string) => {
         sfx.questChime(true);
-        this.notify(t('notify.questStarted', { q: tr(`quests.${id}.title`) }), 'quest');
+        this.notify(t('notify.questStarted', { q: tr(`quests.${id}.title`, questParams(this.state, id)) }), 'quest');
       },
       stage: (id: string) => {
-        this.notify(t('notify.questUpdated', { q: tr(`quests.${id}.title`) }), 'quest');
+        this.notify(t('notify.questUpdated', { q: tr(`quests.${id}.title`, questParams(this.state, id)) }), 'quest');
         this.requestAutosave();
       },
-      objective: (id: string, obj: string) => this.notify(t('notify.objectiveDone', { o: tr(`quests.${id}.obj.${obj}`) }), 'good'),
+      objective: (id: string, obj: string) => this.notify(t('notify.objectiveDone', { o: tr(`quests.${id}.obj.${obj}`, questParams(this.state, id)) }), 'good'),
       completed: (id: string) => {
         sfx.questChime(true);
         const qt = QUEST.get(id)?.type;
         if (qt === 'side' || qt === 'radiant') this.companions.react('help');
-        this.notify(t('notify.questDone', { q: tr(`quests.${id}.title`) }), 'quest');
+        if (qt === 'radiant') {
+          const r = radiantReward(this.state.player.level);
+          this.state.caps += r.caps;
+          addXp(this.state, r.xp, this.quests.rulesEvents);
+          this.repChange('flottan', r.rep);
+          this.notify(t('notify.jobPaid', { caps: r.caps, xp: r.xp }), 'good');
+        }
+        this.notify(t('notify.questDone', { q: tr(`quests.${id}.title`, questParams(this.state, id)) }), 'quest');
         this.requestAutosave();
       },
       failed: (id: string) => {
         sfx.questChime(false);
-        this.notify(`✗ ${tr(`quests.${id}.title`)}`, 'bad');
+        this.notify(`✗ ${tr(`quests.${id}.title`, questParams(this.state, id))}`, 'bad');
       },
     };
   }
@@ -928,7 +1006,62 @@ export class Game {
   // ================================================================ scripted events
   private scriptEvent(name: string): void {
     if (name === 'drone_attack') this.droneAttack();
+    else if (name === 'ending') {
+      // Shown once the dialogue that chose the ending has closed.
+      if (this.modal === 'dialogue') this.pendingEpilogue = true;
+      else this.playEpilogue();
+    } else if (name === 'radiant_offer') this.offerRadiant();
     else if (name.startsWith('companion_')) this.companionOrder(name.slice(10));
+  }
+
+  /** Companions open up (their personal quest) once affinity reaches COMPANION_QUEST_AT. */
+  private startCompanionQuests(): void {
+    const s = this.state;
+    for (const c of COMPANION.values()) {
+      const st = s.companions[c.id];
+      if (!c.quest || !st?.recruited || st.affinity < COMPANION_QUEST_AT || s.quests[c.quest] || !QUEST.has(c.quest)) continue;
+      this.quests.start(c.quest);
+    }
+  }
+
+  /** Takbyn's notice board: take the next radiant job. */
+  private offerRadiant(): void {
+    const s = this.state;
+    const pick = pickRadiant(s, new Rng(hashString(`rq:${Math.floor(s.world.time)}`) ^ s.world.seed));
+    if (!pick) return this.notify(t('notify.noJobs'), 'bad');
+    resetRadiant(s, pick.quest, pick.loc);
+    this.quests.start(pick.quest);
+    s.trackedQuest = pick.quest;
+  }
+
+  /** The ending's epilogue slideshow; afterwards the world stays open for play. */
+  playEpilogue(): void {
+    const ending = chosenEnding(this.state);
+    if (!ending || !this.uiRoot || this.epilogueUi) return;
+    this.modal = 'epilogue';
+    this.input.exitPointerLock();
+    this.music.combatLevel = 0;
+    const finish = () => {
+      this.epilogueUi = null;
+      this.state.world.flags.game_finished = true;
+      this.quests.onFlag();
+      this.modal = 'none';
+      this.input.reset();
+    };
+    this.epilogueUi = new EpilogueUi(
+      this.uiRoot,
+      epilogueSlides(this.state, ending),
+      () => {
+        finish();
+        this.requestAutosave();
+        if (this.input.lastDevice === 'keyboard') this.input.requestPointerLock();
+      },
+      () => {
+        finish();
+        this.requestAutosave();
+        this.events.emit('quit', {});
+      },
+    );
   }
 
   /** Hour, storm and tide for NPC schedules. */
@@ -1103,10 +1236,13 @@ export class Game {
         this.spawnTimer = 0.5;
         this.updateSpawns();
       }
+      this.placements.update(dt);
       this.questTimer -= dt;
       if (this.questTimer <= 0 && !this.interiorDef) {
         this.questTimer = 0.4;
         this.quests.onPosition(b.x, b.z, b.y, (id) => this.resolvePos(id));
+        this.quests.onFlag();
+        this.startCompanionQuests();
         this.checkDiscovery();
       }
       if (inBuild) this.updateBuild(eye, dir);
@@ -1406,6 +1542,7 @@ export class Game {
 
   /** Position for a quest target id: marker → location → NPC. */
   resolvePos(id: string): [number, number, number] | null {
+    if (id.startsWith('$')) id = resolveVar(this.state, id);
     const m = this.markers.get(id);
     if (m) {
       const p = m.anchor ? m.anchor.getWorldPosition(new THREE.Vector3()) : m.pos;
@@ -1500,6 +1637,10 @@ export class Game {
       }
       case 'npc':
         return { text: t('interact.talk', { name: tr(`npcs.${i.data as string}.name`) }) };
+      case 'story': {
+        const p = i.data as PlacementDef;
+        return { text: p.kind === 'note' ? t('interact.read', { name: tr(`story.${p.id}.title`) }) : tr(`story.${p.id}.label`) };
+      }
       case 'bed':
         return { text: t('interact.sleep') };
       case 'workshop':
@@ -1572,6 +1713,8 @@ export class Game {
       }
       case 'note':
         return this.openNote(i.data as { interior: string; note: string });
+      case 'story':
+        return this.useStory(i.data as PlacementDef);
     }
   }
 
@@ -1839,11 +1982,11 @@ export class Game {
     refresh();
   }
 
-  private startDialogue(npcId: string): void {
+  private startDialogue(npcId: string, dialogueId?: string): void {
     if (!this.uiRoot) return;
-    const def = NPC.get(npcId);
-    if (!def) return;
-    this.dialogue = new DialogueRunner(def.dialogue, npcId, this.state, this.quests.rulesEvents, undefined, (a) => (a === 'cha' ? speechCharisma(this.d) : this.d.attrs[a]));
+    const dlg = dialogueId ?? this.placements.dialogues.get(npcId) ?? NPC.get(npcId)?.dialogue;
+    if (!dlg || !DIALOGUE.has(dlg)) return;
+    this.dialogue = new DialogueRunner(dlg, npcId, this.state, this.quests.rulesEvents, undefined, (a) => (a === 'cha' ? speechCharisma(this.d) : this.d.attrs[a]));
     this.modal = 'dialogue';
     this.input.exitPointerLock();
     const n = this.npcs.get(npcId);
@@ -1851,6 +1994,8 @@ export class Game {
     this.dialogueUi = new DialogueUi(this.uiRoot, (opt) => {
       if (opt === null || !this.dialogue) return this.closeModal();
       this.dialogue.choose(opt);
+      this.quests.onFlag();
+      this.quests.onInventoryChanged();
       const v = this.dialogue.view();
       if (!v) return this.closeModal();
       this.dialogueUi?.show(v, this.dialogue.lastCheck);
@@ -2053,6 +2198,7 @@ export class Game {
   private showInterior(def: InteriorDef, placeAtDoor: boolean): void {
     const lay = buildInterior(def, INTERIORS.indexOf(def));
     this.encounters.clear();
+    this.placements.clear();
     for (const e of [...this.enemies.list]) this.removeEnemy(e);
     this.spawned.clear();
     this.interiorDef = def;
@@ -2092,6 +2238,7 @@ export class Game {
     this.showLoading(tr(`locations.${this.interiorDef.location}.name`), '');
     sfx.ui('unlock');
     await wait(600);
+    this.placements.clear();
     for (const e of [...this.enemies.list]) this.removeEnemy(e);
     this.chunks.exitInterior();
     this.env.indoor = false;
@@ -2500,9 +2647,12 @@ export class Game {
     this.dialogueUi?.remove();
     this.dialogueUi = null;
     if (this.dialogue) {
-      const n = this.npcs.get(this.dialogue.npc);
+      const npc = this.dialogue.npc;
+      const n = this.npcs.get(npc);
       if (n) n.talking = false;
       this.dialogue = null;
+      if (npc !== 'player') this.quests.onTalk(npc);
+      this.quests.onFlag();
     }
     this.lootUi?.remove();
     this.lootUi = null;
@@ -2530,6 +2680,12 @@ export class Game {
       this.pendingCompanionStorage = null;
       this.modal = 'none';
       this.openCompanionStorage(id);
+      return;
+    }
+    if (this.pendingEpilogue) {
+      this.pendingEpilogue = false;
+      this.modal = 'none';
+      this.playEpilogue();
       return;
     }
     if (was === 'dialogue' && this.pendingTrade) {
@@ -2658,7 +2814,7 @@ export class Game {
     const tracked = s.trackedQuest;
     const objectives = tracked
       ? this.quests.objectives(tracked).map((o) => ({
-          text: tr(`quests.${tracked}.obj.${o.id}`) + (o.count && o.count > 1 ? ` (${Math.min(o.progress, o.count)}/${o.count})` : ''),
+          text: tr(`quests.${tracked}.obj.${o.id}`, questParams(this.state, tracked)) + (o.count && o.count > 1 ? ` (${Math.min(o.progress, o.count)}/${o.count})` : ''),
           done: o.done,
           optional: !!o.optional,
         }))
@@ -2695,7 +2851,7 @@ export class Game {
         tideText: t(`hud.tide${cap(tidePhase(time))}` as 'hud.tideLow') + (this.env.storm > 0.3 && !this.interiorDef ? ` · ${t('hud.storm')}` : ''),
         tideLevel: tideLevel(time),
         tideRising: tideRising(time),
-        questTitle: tracked ? tr(`quests.${tracked}.title`) : '',
+        questTitle: tracked ? tr(`quests.${tracked}.title`, questParams(this.state, tracked)) : '',
         objectives,
         enemy: te && te.alive ? { name: (te.legendary ? `★ ${tr('legendary.tag')} ` : '') + tr(`enemies.${te.def.id}.name`), hp: te.hp / te.maxHp, level: te.variant ? tr(`enemies.variant.${te.variant}`) : '', boss: !!te.def.boss, legendary: te.legendary } : null,
         detection: det.level,
@@ -2746,6 +2902,7 @@ export class Game {
     this.settlements.dispose();
     this.enemies.clear();
     this.companions.clear();
+    this.placements.clear();
     this.npcs.clear();
     this.weapons.clear();
     this.scene.traverse((o) => {

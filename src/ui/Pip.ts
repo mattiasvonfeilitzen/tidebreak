@@ -20,6 +20,7 @@ import { ZONES } from '../data/zones';
 import type { TravelBlock } from '../game/travel';
 
 import { reputation } from '../game/rules';
+import { questParams } from '../game/radiant';
 
 export type PipTab = 'status' | 'inventory' | 'journal' | 'map' | 'radio' | 'data';
 const TABS: PipTab[] = ['status', 'inventory', 'journal', 'map', 'radio', 'data'];
@@ -345,7 +346,7 @@ export class Pip {
       if (!arr.length) return;
       list.appendChild(h('div', { class: 'sect' }, label));
       for (const id of arr) {
-        const row = h('div', { class: `inv-row ${this.selectedQuest === id ? 'sel' : ''} ${s.trackedQuest === id ? 'eq' : ''}`, 'data-quest': id }, h('span', { class: 'ic' }, QUEST.get(id)?.type === 'main' ? '◆' : '◇'), h('span', { class: 'nm' }, tr(`quests.${id}.title`)));
+        const row = h('div', { class: `inv-row ${this.selectedQuest === id ? 'sel' : ''} ${s.trackedQuest === id ? 'eq' : ''}`, 'data-quest': id }, h('span', { class: 'ic' }, QUEST.get(id)?.type === 'main' ? '◆' : '◇'), h('span', { class: 'nm' }, tr(`quests.${id}.title`, questParams(s, id))));
         row.addEventListener('click', () => {
           this.selectedQuest = id;
           this.render();
@@ -357,17 +358,17 @@ export class Pip {
     section(t('pip.completed'), done);
     const id = this.selectedQuest;
     const st = s.quests[id]!;
-    const detail = h('div', { class: 'inv-detail' }, h('h3', null, tr(`quests.${id}.title`)), h('p', { class: 'desc' }, tr(`quests.${id}.desc`)));
+    const detail = h('div', { class: 'inv-detail' }, h('h3', null, tr(`quests.${id}.title`, questParams(s, id))), h('p', { class: 'desc' }, tr(`quests.${id}.desc`, questParams(s, id))));
     // Journal entries for reached stages.
     const def = QUEST.get(id);
     for (const sd of def?.stages ?? []) {
       if (sd.n > st.stage) break;
-      detail.appendChild(h('p', { class: `entry ${sd.n === st.stage && st.status === 'active' ? 'cur' : ''}` }, tr(`quests.${id}.s${sd.n}`)));
+      detail.appendChild(h('p', { class: `entry ${sd.n === st.stage && st.status === 'active' ? 'cur' : ''}` }, tr(`quests.${id}.s${sd.n}`, questParams(s, id))));
     }
-    if (st.status === 'completed') detail.appendChild(h('p', { class: 'entry done' }, tr(`quests.${id}.done`)));
+    if (st.status === 'completed') detail.appendChild(h('p', { class: 'entry done' }, tr(`quests.${id}.done`, questParams(s, id))));
     for (const o of q.objectives(id)) {
       const n = o.count && o.count > 1 ? ` (${Math.min(o.progress, o.count)}/${o.count})` : '';
-      detail.appendChild(h('div', { class: `obj ${o.done ? 'done' : ''}` }, `${o.done ? '✓' : '◇'} ${tr(`quests.${id}.obj.${o.id}`)}${n}${o.optional ? ' ' + t('pip.optional') : ''}`));
+      detail.appendChild(h('div', { class: `obj ${o.done ? 'done' : ''}` }, `${o.done ? '✓' : '◇'} ${tr(`quests.${id}.obj.${o.id}`, questParams(s, id))}${n}${o.optional ? ' ' + t('pip.optional') : ''}`));
     }
     if (st.status === 'active')
       detail.appendChild(
