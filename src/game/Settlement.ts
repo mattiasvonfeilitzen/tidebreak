@@ -10,11 +10,11 @@
  * grid for structural parts and 90° rotations. Placement is validated
  * against the settlement area, overlaps and available components.
  */
-import { perkStats } from './stats';
+import { stats as simStats, tideRate, hasSpec, type SettlementStats } from './settlementSim';
 import * as THREE from 'three';
-import type { BuildableDef } from '../data/types';
+import type { BuildableDef, SettlementDef } from '../data/types';
 import { BUILDABLES } from '../data/buildables';
-import { BUILDABLE, LOCATION } from '../data';
+import { BUILDABLE, LOCATION, SETTLEMENT_DEFS } from '../data';
 import { ChunkCtx, type MatKey } from '../world/ChunkCtx';
 import { drawBuildable } from '../render/models/buildables';
 import type { CollisionWorld, Collider } from './physics';
@@ -23,19 +23,14 @@ import { add } from './inventory';
 import { canAffordShared, payShared } from './boatLogic';
 import { facadeMaterials, concreteMaterial, woodMaterial, metalMaterial, propMaterial, clothMaterial, glowMaterial } from '../render/materials';
 import { rayGround } from './Weapons';
+import { TIDE_MEAN, TIDE_AMP } from './time';
 
-export interface SettlementArea {
-  id: string;
-  /** Location providing the centre. */
-  location: string;
-  /** Half-size of the square build area (m). */
-  half: number;
-  /** Lowest/highest build height relative to the location y. */
-  minY: number;
-  maxY: number;
-}
+/** Where floating pieces sit: just above the high-water mark. */
+const FLOAT_Y = TIDE_MEAN + TIDE_AMP + 0.15;
 
-export const SETTLEMENTS: SettlementArea[] = [{ id: 'takbyn', location: 'takbyn', half: 15.5, minY: -1, maxY: 8 }];
+export type SettlementArea = SettlementDef;
+/** Every settlement (data/settlements.ts); the player owns those whose claim holds. */
+export const SETTLEMENTS: SettlementArea[] = SETTLEMENT_DEFS;
 
 export function matFor(k: MatKey): THREE.Material {
   switch (k) {
@@ -69,14 +64,7 @@ interface Built {
   lights: THREE.PointLight[];
 }
 
-export interface SettlementStats {
-  food: number;
-  water: number;
-  power: number;
-  defense: number;
-  beds: number;
-  happiness: number;
-}
+export type { SettlementStats };
 
 export interface SettlementHooks {
   /** A placed object you can use (bed, workbench, detox station). */
@@ -184,28 +172,9 @@ export class Settlements {
     return this.built.get(sid)?.get(uid)?.group ?? null;
   }
 
+  /** Production, needs and happiness (game/settlementSim.ts). */
   stats(sid: string): SettlementStats {
-    const s: SettlementStats = { food: 0, water: 0, power: 0, defense: 0, beds: 0, happiness: 0 };
-    let happy = 0;
-    let powerNeed = 0;
-    for (const o of this.data(sid).objects) {
-      const d = BUILDABLE.get(o.b);
-      if (!d) continue;
-      const p = d.provides ?? {};
-      s.food += p.food ?? 0;
-      s.water += p.water ?? 0;
-      s.power += p.power ?? 0;
-      s.defense += p.defense ?? 0;
-      s.beds += p.beds ?? 0;
-      happy += p.happiness ?? 0;
-      powerNeed += d.power ?? 0;
-    }
-    // Three existing settlers live in Takbyn; happiness reacts to their needs being met.
-    const settlers = 3;
-    const need = (have: number) => Math.min(1, have / settlers);
-    s.happiness = Math.round(Math.min(100, 30 + need(s.food) * 20 + need(s.water) * 20 + need(s.beds) * 15 + Math.min(15, happy * 3) - (powerNeed > s.power ? 10 : 0) + (perkStats(this.state).settlerHappiness ?? 0)));
-    s.food = Math.round(s.food * 10) / 10;
-    return s;
+    return simStats(this.state, sid, { tideRate: tideRate(this.state.world.time) });
   }
 
   inArea(sid: string, x: number, y: number, z: number): boolean {
@@ -229,7 +198,7 @@ export class BuildMode {
   rot = 0;
   removing = false;
   valid = false;
-  reason: 'ok' | 'outside' | 'blocked' | 'cost' | 'none' = 'none';
+  reason: 'ok' | 'outside' | 'blocked' | 'cost' | 'spec' | 'water' | 'none' = 'none';
   readonly ghost = new THREE.Group();
   private ghostMat = new THREE.MeshBasicMaterial({ color: '#40ff80', transparent: true, opacity: 0.38, depthWrite: false });
   private ghostFor = '';
@@ -316,8 +285,19 @@ export class BuildMode {
     let d = hit ? hit.dist : reach;
     const g = rayGround(eye, dir, d);
     if (g !== null && g < d) d = g;
+    // Floating pieces rest on the water (at the high-water mark, moored to posts at ebb).
+    const def = this.def;
+    let onWater = false;
+    if (def.floats && dir.y < -0.01) {
+      const tw = (FLOAT_Y - eye.y) / dir.y;
+      if (tw > 0 && tw < d + 0.01) {
+        d = tw;
+        onWater = true;
+      }
+    }
     const p = this.pos.copy(eye).addScaledVector(dir, d);
-    if (hit && d === hit.dist) {
+    if (onWater) p.y = FLOAT_Y;
+    else if (hit && d === hit.dist) {
       if (hit.ny > 0.5) p.y = hit.y;
       else {
         // Against a wall: back off and drop to the floor below.
@@ -327,7 +307,6 @@ export class BuildMode {
         p.y = down ? p.y + 0.1 - down.dist : p.y;
       }
     }
-    const def = this.def;
     const c = this.settlements.center(this.sid);
     if (def.snap > 0) {
       const thin = def.size[2] < 0.5; // walls/railings sit on cell edges
@@ -336,7 +315,7 @@ export class BuildMode {
       const alongX = q % 2 === 0;
       p.x = c.x + (thin && !alongX ? Math.round((p.x - c.x) / sn) * sn : Math.floor((p.x - c.x) / sn) * sn + sn / 2);
       p.z = c.z + (thin && alongX ? Math.round((p.z - c.z) / sn) * sn : Math.floor((p.z - c.z) / sn) * sn + sn / 2);
-      if (def.id.startsWith('floor') || def.id === 'pier_floater') p.y = Math.round((p.y - c.y) / 0.2) * 0.2 + c.y + (def.id === 'pier_floater' ? 0 : 0.2);
+      if (!onWater && (def.id.startsWith('floor') || def.floats)) p.y = Math.round((p.y - c.y) / 0.2) * 0.2 + c.y + (def.floats ? 0 : 0.2);
     }
     this.ghost.position.copy(p);
     this.ghost.rotation.y = this.rot;
@@ -344,9 +323,23 @@ export class BuildMode {
     this.reason = 'ok';
     if (!this.settlements.inArea(this.sid, p.x, p.y, p.z)) this.reason = 'outside';
     else if (this.overlaps(p)) this.reason = 'blocked';
+    else if (def.needsSpec && !hasSpec(this.state, def.needsSpec)) this.reason = 'spec';
+    else if (def.nearWater && !this.nearWater(p)) this.reason = 'water';
     else if (!canAffordShared(this.state, def.cost)) this.reason = 'cost';
     this.valid = this.reason === 'ok';
     this.ghostMat.color.set(this.valid ? '#40ff80' : '#ff5040');
+  }
+
+  /** Open water within a hose's reach (a few metres out, below the spot). */
+  private nearWater(p: THREE.Vector3): boolean {
+    for (let k = 0; k < 8; k++) {
+      const a = (k / 8) * Math.PI * 2;
+      const x = p.x + Math.cos(a) * 3,
+        z = p.z + Math.sin(a) * 3;
+      const down = this.world.raycast(x, p.y + 0.3, z, 0, -1, 0, p.y + 0.3 - (TIDE_MEAN - TIDE_AMP) + 1);
+      if (!down || p.y + 0.3 - down.dist < TIDE_MEAN + TIDE_AMP) return true;
+    }
+    return false;
   }
 
   private overlaps(p: THREE.Vector3): boolean {

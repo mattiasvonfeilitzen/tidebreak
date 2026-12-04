@@ -4,6 +4,7 @@
  * Up to 4 options per node, Fallout 4 style, but with the full line visible.
  */
 import type { DialogueDef } from './types';
+import { COMPANION_DIALOGUES } from './companionDialogues';
 
 const Q1 = 'mq01_flotten';
 const Q2 = 'mq02_takbyn';
@@ -232,4 +233,5 @@ export const DIALOGUES: DialogueDef[] = [
       { id: 'discount_fail', speaker: 'bosse', options: [{ id: 'trade', tone: 'yes', effects: [{ openTrade: 'bosse' }] }, { id: 'bye', tone: 'neutral' }] },
     ],
   },
+  ...COMPANION_DIALOGUES,
 ];

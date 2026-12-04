@@ -12,10 +12,10 @@ Läs också `DECISIONS.md` och `docs/GAME_DESIGN.md` (originaluppdraget).
 | 1 – Vertikal skiva | ✅ Spelbar |
 | 2 – RPG-system | ✅ Klar |
 | 3 – Värld | ✅ Klar |
-| 4 – Innehåll | ⏳ Nästa |
-| 5 – Bosättningar | ☐ |
-| 6 – Polish | ☐ |
-| 7 – Leverans | ☐ |
+| 4 – Innehåll | ✅ Klar |
+| 5 – Bosättningar | ✅ Klar |
+| 6 – Polish | ✅ Klar |
+| 7 – Leverans | ✅ Klar |
 
 ## Fas 0 – klart
 - Vite + TypeScript (strict) + Three.js, ESLint (typescript-eslint), Vitest, Playwright.
@@ -80,17 +80,98 @@ Läs också `DECISIONS.md` och `docs/GAME_DESIGN.md` (originaluppdraget).
 - Perkeffekter som nu verkar: `safeDepth` (Djupdykare), `boatSpeed`/`boatArmor` (Sjöbjörn).
 - Tester: 99 enhetstester (+ båtdata, uppgraderingar, delad lagring, bärgning, båtfysik, väder, slumpmöten, snabbresa). Röktestet kör båten, går in i och ut ur en interiör och snabbreser med båten från kartan.
 
-## Återstår (nästa steg)
-- Fas 4: huvudstory, sidouppdrag, fraktioner, kamrater, fler fiendetyper (i dag fem: lerkrabba, räder, spaningsdrönare, rostkroksekor, tångorm) och fler handlare (i dag bara Bosse).
-- Perkeffekter som väntar på senare system: `coreDrain` (Kärnfysiker – energikärnor/dräkt i fas 4), `companionDmg` (Föregångare – kamrater i fas 4), `settlementSupply` (Kvartermästare – försörjningslinjer i fas 5).
-- Vapenhjul: touch-knappen "Vapen" och mushjulet växlar till nästa vapen; ett riktigt hjul kommer senare.
-- Regn/stänk-partiklar under storm saknas (stormen syns som dimma, ljus och vågor).
-- Engelska texter för fas 3 saknas delvis (faller tillbaka på svenska).
+## Fas 4 – klart (Innehåll)
+- **Arsenalen (4a):** 17 vapentyper (närstrid, pistoler, gevär, hagel, harpuner, energi, kastvapen och minor) med moddar, unika vapen och legendariska effekter på föremålsstacken. Sonar som verktyg.
+- **Fienderna (4b):** fiendetyper i elva arketyper (närstrid, avstånd, bombare, drönare, kamikaze, torn, båt, orm och svärm, vattenrobot, mek, boss). Bossarna är Kaptenen, Leviatan och meken. Legendariska varianter (4–10 % från nivå 5) släpper vapen eller rustning med legendarisk effekt.
+- **Fraktioner och kompanjoner (4c):** anseende i fyra band, där rivaler påverkar varandra och fientliga fraktioner skjuter. Kompanjonerna Rost, Vera Sund, ORCA-7 och Maren kan ta order (följ, gå dit, anfall, vänta, gå hem), har gillande med förmån vid 75 och lämnar en vid −50. ORCA-7 kan uppgraderas. NPC:erna i Takbyn har scheman (sover, äter, arbetar, söker skydd vid storm) och Veras tanker är en snabbresepunkt.
+- **Storyn (4d), 48 uppdrag:**
+  - **Huvudstory i tio uppdrag (mq01–mq10):** prologen, Sänkans drönarvrak, Vera, HALCYON-labbet och pappas loggar, sex vägar in i Arken, vändningen med Ilse, valet av sida, bossen och EBB. Fem slut: fyra per fraktion och ett hemligt med Ilse, som kräver tillräckligt band med henne och pappas bakdörr.
+  - **Fyra fraktionslinjer** med tre uppdrag var, där det tredje låser sidan. Dessutom en muta till Rostkrokarna.
+  - **14 sidouppdrag** med flera utfall var (mordgåta på marknaden, hiss-AI:n, pumpen, orkidén, ubåten, kören, krabbkungen …).
+  - **Fyra kompanjonsuppdrag**, som öppnas vid gillande 40.
+  - **Fem radiantjobb** från anslagstavlan i Takbyn: plats efter nivå, belöning efter nivå.
+  - **Miljöberättande:** tolv HALCYON-band och 40 anteckningar och lappar.
+- **Storymotorn:**
+  - Placeringar sätter in NPC:er, föremål, objekt, anteckningar och fiender när villkor gäller.
+  - Mål kan vara flaggor, kan peka på `$variabler` och kan ha egna effekter.
+  - Pratmål väntar på dialogens val.
+  - Fiender kan ha en dödsflagga (Kaptenen).
+  - Där inget går att stå på i öppet vatten läggs en ponton ut, med steg som går att klättra upp på vid alla tidvatten.
+- **Epilogen:** ett bildspel med slutet (med villkorade bilder), Takbyn efter antal byggda objekt, en rad per kompanjon, 106 utfallsrader från uppdragen och banden. Efteråt kan man spela vidare.
+- **Omfattning:** 92 dialoger, 59 NPC:er, 173 placeringar. `tests/story.test.ts` validerar varje referens och text. Kontraktet för innehåll står i `docs/STORY.md`.
+- **Tester:** 144 enhetstester. Placeringssvepet (alla 60 platser i webbläsaren) hittar en plats för varje placering.
+
+## Fas 5 – klart (Bosättningar)
+- **Fem bosättningar:** Takbyn är din från start. Pontonen, tankern Sigrid, Vattentornet och Observationsdäcket tas över med var sitt uppdrag (flera lösningar och utfall: muta, utpressning, hot, strid, övertalning, hackning). Utfallen styr vilka story-NPC:er som bor kvar.
+- **Simuleringen** körs varje timme:
+  - Mat, vatten, el, försvar, sängar, lycka och butikernas kapsyler.
+  - Bosättare kommer när det finns sängar och går om de är olyckliga.
+  - Räder och varelseattacker (vid högvatten). Om du är där strider du själv, annars räknas försvaret.
+  - Stormskador, önskemål om föremål och gräl som du kan medla i med Karisma.
+  - Logg över det som hänt.
+- **Bosättare:** genererade namn och utseenden, 12 egenskaper, 6 specialiseringar och 7 jobb. De står i byn, säger repliker efter humör och egenskap, och du ger dem jobb, rutter eller flyttar dem i en egen panel.
+- **Vågen-fliken Byar:** siffror per bosättning, laga allt, ge önskat föremål, medla, jobb per bosättare och logg.
+- **Handelsrutter:** en smugglare (eller perken Kvartermästare) kör en pråm mellan två bosättningar. Förråden jämnas ut, karavanen kan gå förlorad, pråmen syns vid bryggan och rutten och båten syns på kartan.
+- **60 byggobjekt:**
+  - Grödor och marknadsstånd kräver en bosättare som arbetar.
+  - Tidvattenturbinens el följer tidvattnet, och rekryteringsradion drar till sig folk.
+  - Sjukbädden kräver en läkare, och pumpen måste stå vid vatten.
+  - Flytande objekt läggs på vattnet.
+- **Djuphavsdräkten:**
+  - Hittas på Rostkrokarnas containergård. Du kliver in och ur (H), och kärncellen räknas ner.
+  - Sex delar i tre märken med egen hållbarhet. Träffar tas av delarna.
+  - Tät dräkt ger 140 m djup, egen luft och skydd mot toxin. Den bär och slår mer och jetar i vatten.
+  - Tio moddar. Lagning och moddar kräver en egen bosättning.
+  - Delar finns som loot, och perken Kärnfysiker sänker förbrukningen.
+- **Tester:** 165 enhetstester (bosättningssimulering, karavaner och dräkt). Placeringssvepet hittar plats för alla placeringar, även de nya uppdragens. E2E-smoke 3/3.
+
+## Fas 6 – klart (Polish)
+- **Tutorialtips:** korta tips första gången något händer (röra sig, använda, Vågen, skjuta, Fokus, dyka, tidvatten, båt, bygga, bosättning, dräkt, toxin, perkpoäng, kompanjon, skadad lem). Visas en gång per sparfil och kan stängas av.
+- **Tillgänglighet:** textstorlek, skakning av kameran (0–100 %), tips av/på, färgblindläge, sikthjälp och autoskjut på touch. Notiser flyttas ner när Vågen eller en dialog är öppen.
+- **Partiklar:**
+  - Regnstreck som följer kameran och lutar med vinden i stormar.
+  - Stänk vid vattenytan.
+  - Svävande silt under vattnet.
+  - Två draw calls totalt, skalat efter grafikinställningen.
+- **Ljud:** syntetiserade ljud för djuphavsdräkten (kliva in och ur, kärncell, trasig del). Undervattensfiltret fanns redan.
+- **Balansering** (`npm run balance` och `tests/balance.test.ts`):
+  - Spelarens pansar räknas som kvot i stället för tröskel. Fiender skalar 3 % per nivå.
+  - Två bossar och en elitvariant tonades ned.
+  - Inga köp–tillverka–sälj-loopar finns.
+  - Story och placerade fiender räcker till ungefär nivå 21.
+  - Se D92–D94.
+- **Fler handlare:** Vera på tankern och en marknad i varje bosättning (via en bosättare i butiken). "Köp alla" stannar vid det kassan räcker till.
+- **Prestanda på Låg:**
+  - Vattnets rutnät byggs om när kvaliteten byts. Det halverade trianglarna.
+  - Världsströmningen har en tidsbudget per bildruta: p95 16 → 8 ms.
+  - Mätningar i `docs/PERFORMANCE.md`.
+- **Textgenomgång:** cirka 150 rättelser i alla svenska texter (termer, stavning, citattecken, tangenthänvisningar). Kanon i D91.
+
+## Fas 7 – klart (Leverans)
+- **README:** köra lokalt, bygga, testa, publicera på GitHub Pages eller annan värd, installera som app på Android, iOS och dator, kontroller, sparfiler och felsökningsläget.
+- **Felsökningsläge** (F9, eller tre snabba tryck på klockan på pekskärm):
+  - Odödlighet: ingen skada, syre eller toxin.
+  - Teleport till alla platser.
+  - Ge föremål via id eller namn, kapsyler, XP och full hälsa.
+  - Nästa ebb eller flod, tid framåt, storm av/på.
+  - Valfritt uppdrag till valfritt steg, eller slutföra det.
+- **Vapenhjulet:** Z, handkontrollens knapp 14 eller ett långt tryck på touch-knappen Vapen. Det visar allt du bär med ammunition, och världen väntar medan du väljer.
+- **Tester:** 174 enhetstester. E2E-smoke 4/4, inklusive felsökningspanelen. Placeringssvepet går igenom alla placeringar.
+
+## Återstår (efter leverans)
+- **Engelska texter:** saknas för fas 3–7 (spelet faller tillbaka på svenska).
+- **Grafik:** figurer är byggda av lådor per lem, och modeller och material kan få mer omsorg.
+- **LOD-chunks** genererar hela chunkens innehåll innan de förenklas; ett eget LOD-pass skulle halvera kostnaden (se `docs/PERFORMANCE.md`).
 
 ## Kända buggar / begränsningar
-- **Prestanda:** LOD-ringen laddar många chunkar (≈350 på Hög); 80–250 draw calls. Ska batchas/instansieras i fas 6. Headless-testet (SwiftShader) kör ~5 fps och säger inget om riktig prestanda.
+- **Dialogformatet:** det har ingen villkorad text i en och samma nod; varianter är separata noder via `redirect`. Våld mot en NPC mitt i ett samtal görs genom att NPC:n försvinner och fiender placeras ut.
+- **Kompanjonsuppdragens scener** förutsätter att kompanjonen är med; annars visas en kort "hen borde vara här"-rad.
+- **Profeten Hild** står vid kapellet och, medan cq_maren pågår, även i kryptan (två scener, aldrig synliga samtidigt).
+- **Prestanda:** på Hög laddas upp till ≈350 chunks (100–440 draw calls); på Låg 97 chunks och 66–175 draw calls. Headless-testet (SwiftShader) kör ~5 fps och säger inget om riktig bildtakt.
 - Kollision är bara axelparallella lådor – roterade objekt får en omslutande låda (lite osynlig kant runt snedställda flottar).
 - Världen fryses (tid, fiender) när Vågen, loot, dialog, sömn, bänkar, handel, hackning eller dyrkning är öppna – medvetet val (se DECISIONS D25).
-- Grafiken är blockig (lådor och cylindrar); modeller och material får mer omsorg i fas 6.
+- **Karavanpråmen** syns bara vid bryggorna; ute på vattnet syns den bara på kartan (D87).
+- **Flytande byggobjekt** följer inte tidvattnet utan står på högvattenmärket (D88).
+- Grafiken är blockig (lådor och cylindrar), som en medveten low-poly-stil, men figurerna kunde vara mer detaljerade.
 - Platsnamn på världskartan kan överlappa zonnamn (t.ex. Riggen/Djupet).
 - iOS Safari saknar Fullscreen API för element och orienteringslås – spelet fungerar i fönsterläge där.

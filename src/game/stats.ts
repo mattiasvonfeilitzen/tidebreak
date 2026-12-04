@@ -29,8 +29,10 @@
  *   settlerHappiness / settlementSupply             settlement bonuses
  *   boatSpeed / boatArmor / coreDrain / companionDmg  used by later systems (boat, suit, companions)
  */
+import { suitStats } from './suit';
 import { ATTRIBUTES, type AttributeId, type GameStateData, type ItemStack } from '../state/GameState';
-import { ITEM, PERK, MOD, BUFF } from '../data';
+import { ITEM, PERK, MOD, BUFF, LEGENDARY, COMPANION } from '../data';
+import { modEffect } from '../data/companions';
 import type { DamageType, StatMods, WeaponDef, ModDef } from '../data/types';
 
 export const DAMAGE_TYPES: readonly DamageType[] = ['ballistic', 'energy', 'toxin', 'electric'];
@@ -66,11 +68,19 @@ export function wornStacks(s: GameStateData): { slot: ArmorSlot; stack: ItemStac
 export function apparelStats(s: GameStateData): { stats: Record<string, number>; dr: Record<DamageType, number> } {
   const stats: Record<string, number> = {};
   const dr: Record<DamageType, number> = { ballistic: 0, energy: 0, toxin: 0, electric: 0 };
-  for (const { stack } of wornStacks(s)) {
+  // Inside the suit only what is worn under it counts.
+  const inSuit = !!s.suit?.wearing;
+  for (const { slot, stack } of wornStacks(s)) {
+    if (inSuit && slot !== 'under') continue;
     const a = ITEM.get(stack.id)?.apparel;
     if (!a) continue;
     for (const t of DAMAGE_TYPES) dr[t] += a.dr[t] ?? 0;
     addMods(stats, a.stats);
+    const leg = stack.legendary ? LEGENDARY.get(stack.legendary) : undefined;
+    if (leg?.kind === 'armor') {
+      for (const t of DAMAGE_TYPES) dr[t] += leg.stats?.[`dr.${t}`] ?? 0;
+      addMods(stats, Object.fromEntries(Object.entries(leg.stats ?? {}).filter(([k]) => !k.startsWith('dr.'))));
+    }
     for (const modId of Object.values(stack.mods ?? {})) {
       const m = MOD.get(modId);
       if (!m?.armor) continue;
@@ -96,11 +106,30 @@ export interface Derived {
   dr: Record<DamageType, number>;
 }
 
+/** Unlocked companion perks plus the travelling companion's bonus. */
+export function companionStats(s: GameStateData): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const [id, c] of Object.entries(s.companions)) {
+    const def = COMPANION.get(id);
+    if (!def) continue;
+    if (c.perk) addMods(out, def.perk);
+    if (c.active) {
+      addMods(out, def.active);
+      addMods(out, modEffect(c.mods).stats);
+    }
+  }
+  return out;
+}
+
 export function derive(s: GameStateData): Derived {
   const mods = perkStats(s);
   const app = apparelStats(s);
   addMods(mods, app.stats);
+  const suit = suitStats(s);
+  addMods(mods, suit.stats);
+  for (const t of DAMAGE_TYPES) app.dr[t] += suit.dr[t];
   addMods(mods, buffStats(s));
+  addMods(mods, companionStats(s));
   const attrs = {} as Record<AttributeId, number>;
   for (const a of ATTRIBUTES) attrs[a] = Math.max(1, Math.min(15, s.player.attributes[a] + (mods[`attr.${a}`] ?? 0)));
   const dr = { ...app.dr };
@@ -126,6 +155,7 @@ export function focusRegen(d: Derived): number {
 }
 /** Multiplier on Toxin taken from the environment and wounds. */
 export function toxinMul(d: Derived): number {
+  if (stat(d, 'toxinImmune') > 0) return 0;
   return Math.max(0.1, (1 - stat(d, 'toxinRes')) * (1 - d.attrs.end * 0.02));
 }
 export function critChance(d: Derived, weaponCrit = 0): number {
@@ -153,6 +183,7 @@ export function effectiveWeapon(w: WeaponDef, mods: Record<string, string> | und
     if (ws.damageMul) out.damage *= ws.damageMul;
     if (ws.rateMul) out.rate *= ws.rateMul;
     if (ws.magazineAdd) out.magazine += ws.magazineAdd;
+    if (ws.magazineMul) out.magazine = Math.max(out.magazine + 1, Math.round(out.magazine * ws.magazineMul));
     if (ws.spreadMul) out.spread = [out.spread[0] * ws.spreadMul, out.spread[1] * ws.spreadMul];
     if (ws.rangeMul) out.range *= ws.rangeMul;
     if (ws.recoilMul) out.recoil *= ws.recoilMul;

@@ -21,7 +21,7 @@ import type { Input } from '../input/Input';
 import type { GameStateData } from '../state/GameState';
 import type { Settings } from '../core/Settings';
 import { DIFFICULTY } from '../core/Settings';
-import { TIDE_MEAN, tideLevel, tideRising, tidePhase, gameSecondsPerRealSecond, clockString, dayOf, timeUntilTide, hourOf, HOUR } from './time';
+import { TIDE_MEAN, TIDE_AMP, tideLevel, tideRising, tidePhase, gameSecondsPerRealSecond, clockString, dayOf, timeUntilTide, hourOf, HOUR } from './time';
 import { Hud, type CompassMarker } from '../ui/Hud';
 import { EventBus } from '../core/EventBus';
 import { ChunkManager, type WorldHooks } from '../world/ChunkManager';
@@ -31,15 +31,38 @@ import { WeaponSystem, FISTS, type CombatHost } from './Weapons';
 import { NpcManager } from './Npcs';
 import { Interactions, type Interactable, type InteractKind } from './Interactions';
 import { QuestEngine } from './quests';
-import { addXp, type RulesEvents } from './rules';
+import { addXp, applyEffects, resolveVar, type RulesEvents } from './rules';
 import { DialogueRunner } from './Dialogue';
 import { Settlements, BuildMode, SETTLEMENTS } from './Settlement';
 import { LOCATIONS } from '../data/locations';
-import { ITEM, LOCATION, NPC, ENEMY, item as itemDef, TERMINAL, BUFF, VENDOR, PERK, ZONE, INTERIOR, INTERIORS } from '../data';
-import type { InteriorDef } from '../data/types';
+import { ITEM, LOCATION, NPC, ENEMY, item as itemDef, TERMINAL, BUFF, VENDOR, PERK, ZONE, INTERIOR, INTERIORS, LEGENDARY, FACTION, COMPANION, QUEST, DIALOGUE, PLACEMENTS, SETTLEMENT, ITEMS_LIST } from '../data';
+import { hostileTo, changeRep, factionDiscount, ATTACK_PENALTY, KILL_PENALTY } from './factions';
+import { Companions, type CompanionHost } from './Companions';
+import { recruit as recruitCompanion, dismiss as dismissCompanion, companionState } from './affinity';
+import { DECK_Y } from '../render/models/boat';
+import type { InteriorDef, PlacementDef } from '../data/types';
+import type { NpcSpawn } from '../world/ChunkCtx';
 import { buildInterior, type InteriorLayout } from '../world/interior';
 import type { DamageType, WeaponDef, LocationDef, ThrownInfo, BenchId, RecipeDef } from '../data/types';
-import { add, count, remove, rollLoot, weight, carryCapacity, scrap } from './inventory';
+import { ORCA_MODS } from '../data/companions';
+import { Placements, type PlacementHost, findSpot } from './Placements';
+import { simulate, ensure as settlementState, isOwned, resolveAttack, collectCaps, tideRate as tideRateAt, findSettler, settlerLook, assignJob, routes as settlementRoutes, caravanAt, dockPos, moveSettler, repairAll, giveRequest, settleConflict, CALM_DIFFICULTY } from './settlementSim';
+import { SettlerUi, eventText, type SettlementUiHost } from '../ui/settlementUi';
+import { DebugUi, type DebugHost } from '../ui/debugUi';
+import { WeaponWheel } from '../ui/weaponWheel';
+import { SuitUi } from '../ui/suitUi';
+import { suitFrameModel } from '../render/models/suit';
+import { caravanBarge } from '../render/models/boat';
+import { Precip } from '../render/Precip';
+import * as suitLogic from './suit';
+import { SUIT_PART, SUIT_FRAME, type SuitSlot } from '../data/suit';
+import { checkChance } from './Dialogue';
+import { chosenEnding, epilogueSlides } from './endings';
+import { pickRadiant, resetRadiant, radiantReward, questParams } from './radiant';
+import { COMPANION_QUEST_AT } from '../data/companions';
+import { EpilogueUi } from '../ui/epilogue';
+import type { ScheduleEnv } from './schedule';
+import { add, count, remove, rollLoot, weight, carryCapacity, scrap, legendaryDrop } from './inventory';
 import { playerDamage, enemyDamage, maxHp, xpForLevel, focusHitChance, applyArmor, type BodyPart } from './combat';
 import { derive, stat, toxinMul, critChance, damageBonus, speechCharisma, oxygenCapacity, focusMax, focusRegen, takePerk, raiseAttribute, skillRank, type Derived } from './stats';
 import { equipWeaponStack, wear, takeOff } from './equipment';
@@ -50,7 +73,9 @@ import { LockPick, canPick } from './lockpick';
 import { WorkbenchUi, TradeUi, HackUi, LockUi, FocusUi, type FocusTargetView } from '../ui/rpgPanels';
 import { Rng, hashString } from '../core/Rng';
 import { clamp, damp } from '../core/math';
-import { t, tr, tList } from '../i18n';
+import { t, tr, tList, registerStrings } from '../i18n';
+import { settlementsText } from '../i18n/sv/settlements';
+import { tipsText, type TipId } from '../i18n/sv/tips';
 import { toast, h } from '../ui/dom';
 import { Pip, itemName, type PipTab } from '../ui/Pip';
 import { DialogueUi, LootUi, BuildUi, SleepUi, DeathUi, NoteUi } from '../ui/panels';
@@ -60,7 +85,7 @@ import { Ambience } from '../audio/Ambience';
 import { Music } from '../audio/Music';
 import { transportDrone, humanoid, type CharModel } from '../render/models/characters';
 import { BoatSystem } from './BoatSystem';
-import { buyUpgrade, repair, sharedComponents, storeJunk, transfer } from './boatLogic';
+import { buyUpgrade, repair, sharedComponents, storeJunk, transfer, transferBetween } from './boatLogic';
 import { StorageUi, ShipyardUi } from '../ui/boatPanels';
 import { EncounterSystem } from './encounters';
 import { stepWeather, stormAt, STORM_TOXIN } from './weather';
@@ -87,9 +112,9 @@ interface ElevatorData {
   index: number;
 }
 
-type Modal = 'none' | 'pip' | 'dialogue' | 'loot' | 'sleep' | 'death' | 'bench' | 'trade' | 'hack' | 'lock' | 'note' | 'storage' | 'yard';
+type Modal = 'none' | 'wheel' | 'debug' | 'suit' | 'settler' | 'pip' | 'dialogue' | 'loot' | 'sleep' | 'death' | 'bench' | 'trade' | 'hack' | 'lock' | 'note' | 'storage' | 'yard' | 'epilogue';
 /** Modals that pause the world (everything except the death screen's slow fall). */
-const FROZEN: readonly Modal[] = ['pip', 'loot', 'sleep', 'dialogue', 'death', 'bench', 'trade', 'hack', 'lock', 'note', 'storage', 'yard'];
+const FROZEN: readonly Modal[] = ['wheel', 'debug', 'pip', 'loot', 'sleep', 'dialogue', 'death', 'bench', 'trade', 'hack', 'lock', 'note', 'storage', 'yard'];
 
 /** Fokus-läge: Focus points per queued shot (before perks). */
 const FOCUS_COST = 22;
@@ -119,6 +144,10 @@ export class Game {
   readonly events = new EventBus<GameEvents>();
   readonly chunks: ChunkManager;
   readonly enemies: EnemyManager;
+  readonly companions: Companions;
+  readonly placements: Placements;
+  private storyGroup = new THREE.Group();
+  private pendingCompanionStorage: string | null = null;
   readonly npcs = new NpcManager();
   readonly interactions = new Interactions();
   readonly effects = new Effects();
@@ -139,6 +168,10 @@ export class Game {
   private spawnTimer = 0;
   private questTimer = 0;
   private modal: Modal = 'none';
+  private debugUi: DebugUi | null = null;
+  private wheel: WeaponWheel | null = null;
+  /** Debug: no damage, oxygen or toxin. */
+  private god = false;
   private pip: Pip | null = null;
   private dialogueUi: DialogueUi | null = null;
   private dialogue: DialogueRunner | null = null;
@@ -147,6 +180,23 @@ export class Game {
   private buildUi: BuildUi | null = null;
   private sleepUi: SleepUi | null = null;
   private noteUi: NoteUi | null = null;
+  private settlerUi: SettlerUi | null = null;
+  private suitUi: SuitUi | null = null;
+  /** The empty suit frame standing in the world. */
+  private suitFrame: { group: THREE.Group; key: string } | null = null;
+  /** Where the frame waits before it is found. */
+  private suitHome: THREE.Vector3 | null = null;
+  private suitWarn = 100;
+  /** Rain streaks and underwater silt around the camera. */
+  private precip = new Precip();
+  private sprayT = 0;
+  /** Tips waiting for the current one to fade. */
+  private tipQueue: TipId[] = [];
+  private tipTimer = 0;
+  /** Caravan barges moored at docks near the player: route key → model. */
+  private caravans = new Map<string, THREE.Group>();
+  /** Settlers standing in the world: settler id → settlement id. */
+  private settlerNpcs = new Map<string, string>();
   private storageUi: StorageUi | null = null;
   private yardUi: ShipyardUi | null = null;
   readonly boats: BoatSystem;
@@ -185,6 +235,8 @@ export class Game {
   private focusUi: FocusUi | null = null;
   private focus: FocusState | null = null;
   private pendingTrade: string | null = null;
+  private pendingEpilogue = false;
+  private epilogueUi: EpilogueUi | null = null;
   private limbRegen = 0;
 
   constructor(
@@ -203,16 +255,21 @@ export class Game {
     this.water = new Water(renderer.preset.waterSegments);
     this.scene.add(this.water.mesh);
     this.effects.budget = renderer.preset.particles;
+    this.precip.budget = Math.min(1, renderer.preset.particles);
     this.scene.add(this.effects.group);
+    this.scene.add(this.precip.group);
     this.player = new PlayerController(this.collision);
     this.enemies = new EnemyManager(this.enemyHost());
-    this.scene.add(this.enemies.group, this.npcs.group);
+    this.companions = new Companions(this.companionHost());
+    this.placements = new Placements(this.placementHost(), () => this.allPlacements());
+    this.scene.add(this.enemies.group, this.npcs.group, this.companions.group, this.storyGroup);
     this.weapons = new WeaponSystem(this.combatHost());
     this.camera.add(this.weapons.holder);
     this.scene.add(this.weapons.projectileGroup);
     this.quests = new QuestEngine(state, this.questEvents(), this.rulesEvents());
     this.chunks = new ChunkManager(this.collision, this.worldHooks(), renderer.preset.shadows);
     this.chunks.setRadii(renderer.preset.chunkRadius, renderer.preset.drawDistance);
+    this.chunks.frameMs = renderer.preset.streamMs;
     this.scene.add(this.chunks.root);
     this.settlements = new Settlements(
       this.collision,
@@ -255,6 +312,7 @@ export class Game {
     this.wirePlayer();
     if (uiRoot) {
       this.hud = new Hud(uiRoot);
+      this.hud.onSecret = () => this.openDebug();
       this.fadeEl = h('div', { class: 'fade passive' });
       uiRoot.appendChild(this.fadeEl);
       this.ambience.start();
@@ -318,21 +376,82 @@ export class Game {
       removeInteractable: (id) => this.interactions.remove(id),
       addNpc: (n, anchor) => {
         if (n.id === 'ilse' && this.state.world.flags.ilse_taken) return;
-        const inst = this.npcs.spawn(n, anchor);
-        if (!inst) return;
-        this.interactions.add({ id: `npc:${n.id}`, kind: 'npc', pos: new THREE.Vector3(n.x, n.y + 1.3, n.z), anchor: null, reach: 0.6, data: n.id });
-        // NPC interactables follow the model's head.
-        const head = new THREE.Object3D();
-        head.position.set(0, 1.35, 0);
-        inst.model.root.add(head);
-        this.interactions.get(`npc:${n.id}`)!.anchor = head;
+        this.addNpc(n, anchor);
       },
-      removeNpc: (id) => {
-        this.npcs.remove(id);
-        this.interactions.remove(`npc:${id}`);
-      },
+      removeNpc: (id) => this.removeNpc(id),
       marker: (m, anchor) => this.markers.set(m.id, { pos: new THREE.Vector3(m.x, m.y, m.z), anchor }),
     };
+  }
+
+  /** Spawn an NPC model with a talk interactable that follows its head. */
+  private addNpc(n: NpcSpawn, anchor: THREE.Object3D | null): boolean {
+    const inst = this.npcs.spawn(n, anchor);
+    if (!inst) return false;
+    this.npcs.plan(this.scheduleEnv(), n.id);
+    this.interactions.add({ id: `npc:${n.id}`, kind: 'npc', pos: new THREE.Vector3(n.x, n.y + 1.3, n.z), anchor: null, reach: 0.6, data: n.id });
+    const head = new THREE.Object3D();
+    head.position.set(0, 1.35, 0);
+    inst.model.root.add(head);
+    this.interactions.get(`npc:${n.id}`)!.anchor = head;
+    return true;
+  }
+
+  private removeNpc(id: string): void {
+    this.npcs.remove(id);
+    this.interactions.remove(`npc:${id}`);
+  }
+
+  /** Static story placements plus the active radiant quests' ones. */
+  private allPlacements(): PlacementDef[] {
+    return PLACEMENTS;
+  }
+
+  private placementHost(): PlacementHost {
+    // eslint-disable-next-line @typescript-eslint/no-this-alias -- live getters over game state
+    const self = this;
+    return {
+      get state() {
+        return self.state;
+      },
+      world: this.collision,
+      group: this.storyGroup,
+      waterLevel: () => this.waterLevel,
+      player: () => this.player.body,
+      interior: () => (this.interiorDef && this.interiorLayout ? { id: this.interiorDef.id, layout: this.interiorLayout } : null),
+      addNpc: (id, x, y, z, yaw) => !this.npcs.get(id) && this.addNpc({ id, x, y, z, yaw }, null),
+      removeNpc: (id) => this.removeNpc(id),
+      addUse: (p, pos) => this.interactions.add({ id: `story:${p.id}`, kind: 'story', pos, anchor: null, data: p }),
+      removeUse: (id) => this.interactions.remove(`story:${id}`),
+      spawnEnemy: (enemy, id, tag, pos, level) => {
+        if (!this.enemies.find(id)) this.enemies.spawn(enemy, id, tag, pos, level);
+      },
+      removeEnemies: (prefix) => {
+        for (const e of [...this.enemies.list]) if (e.id.startsWith(prefix) && e.alive) this.removeEnemy(e);
+      },
+    };
+  }
+
+  /** Use a story object, pickup or note. */
+  private useStory(p: PlacementDef): void {
+    const s = this.state;
+    const first = !s.world.flags[`used:${p.id}`];
+    if (p.kind === 'item' && p.item) {
+      add(s.inventory, p.item, p.count ?? 1);
+      this.notify(t('notify.storyItem', { item: tr(`items.${p.item}.name`), n: p.count ?? 1 }), 'good');
+      sfx.ui('grant');
+    }
+    if (first || p.repeat) applyEffects(s, p.effects, this.quests.rulesEvents);
+    this.placements.use(p.id);
+    this.quests.onInteract(p.id);
+    this.quests.onInventoryChanged();
+    this.quests.onFlag();
+    if (p.kind === 'note') {
+      if (first) addXp(s, 5, this.quests.rulesEvents);
+      this.modal = 'note';
+      this.input.exitPointerLock();
+      sfx.ui('click');
+      this.noteUi = new NoteUi(this.uiRoot!, tr(`story.${p.id}.title`), tr(`story.${p.id}.body`), () => this.closeModal());
+    } else if (p.kind === 'object' && p.dialogue) this.startDialogue('player', p.dialogue);
   }
 
   private boatHost(): ConstructorParameters<typeof BoatSystem>[0] {
@@ -418,7 +537,13 @@ export class Game {
         return self.state.player.level;
       },
       hitPlayer: (dmg, type, from, toxin) => this.damagePlayer(dmg, type, from, 'enemy', toxin),
-      tracer: (a, b) => this.effects.tracer(a, b),
+      tracer: (a, b, c) => this.effects.tracer(a, b, c),
+      lob: (from, to, info) => this.weapons.lob(from, to, info),
+      shake: (a) => (this.shakeAmt = Math.min(0.8, this.shakeAmt + a)),
+      isHostile: (e) => hostileTo(this.state, e.def),
+      onProvoked: (e) => this.repChange(e.def.faction, ATTACK_PENALTY),
+      allies: () => this.companions.targets(),
+      hitAlly: (id, dmg, type, from) => this.companions.damage(id, dmg, type, from),
       get storm() {
         return self.env.storm;
       },
@@ -464,7 +589,11 @@ export class Game {
         return self.player.headUnder;
       },
       shake: (a) => (this.shakeAmt = Math.min(0.6, this.shakeAmt + a)),
-      explode: (pos, info) => this.explode(pos, info),
+      explode: (pos, info, source) => this.explode(pos, info, false, source),
+      get feetWet() {
+        return self.waterLevel > self.player.body.y + 0.15;
+      },
+      sonar: (r) => this.sonarPulse(r),
     };
   }
 
@@ -491,29 +620,132 @@ export class Game {
       },
       heal: (n) => (this.state.player.hp = Math.min(this.maxHp().effective, this.state.player.hp + n)),
       toxin: (n) => this.addToxin(n),
-      recruit: () => {},
+      recruit: (id) => {
+        if (recruitCompanion(this.state, id)) {
+          this.notify(t('notify.companionJoined', { name: tr(`npcs.${id}.name`) }), 'good');
+          this.companions.sync(true);
+        }
+      },
+      act: (a) => this.companions.react(a),
     };
+  }
+
+  private companionHost(): CompanionHost {
+    // eslint-disable-next-line @typescript-eslint/no-this-alias -- live getters over game state
+    const self = this;
+    return {
+      world: this.collision,
+      get state() {
+        return self.state;
+      },
+      get enemies() {
+        return self.enemies;
+      },
+      get waterLevel() {
+        return self.waterLevel;
+      },
+      get player() {
+        const p = self.player;
+        return { x: p.body.x, y: p.body.y, z: p.body.z, yaw: p.yaw, eyeY: p.eyeY, crouched: p.crouching, headUnder: p.headUnder, dead: self.state.player.hp <= 0 };
+      },
+      boatSeat: (out) => (this.boats?.driving ? { pos: this.boats.boat.toWorld(0.9, DECK_Y, -1.4, out), yaw: this.state.boat.yaw } : null),
+      hitEnemy: (e, dmg, from, point) => {
+        const killed = this.enemies.damage(e, dmg * DIFFICULTY[this.state.difficulty].dmgDealt, from, point, 'torso', 1, false);
+        if (killed) this.notify(t('notify.companionKill', { name: tr(`enemies.${e.def.id}.name`) }));
+      },
+      tracer: (a, b, c) => this.effects.tracer(a, b, c),
+      healPlayer: (hp, toxin) => {
+        const p = this.state.player;
+        if (p.hp >= this.maxHp().effective * 0.9 && p.toxin < 5) return false;
+        p.hp = Math.min(this.maxHp().effective, p.hp + hp);
+        this.addToxin(-toxin);
+        return true;
+      },
+      playerHpFrac: () => this.state.player.hp / Math.max(1, this.maxHp().effective),
+      inCombat: () => this.enemies.detection.combat || this.enemies.list.some((e) => e.alive && e.state === 'combat' && e.target !== null),
+      notify: (text, kind) => this.notify(text, kind),
+      addTalk: (id, anchor) => this.interactions.add({ id, kind: 'npc', pos: new THREE.Vector3(), anchor, reach: 0.6, data: id.slice(4) }),
+      removeTalk: (id) => this.interactions.remove(id),
+      bark: (id, key) => this.notify(`${tr(`npcs.${id}.name`)}: ${tr(`companion.${id}.${key}`)}`, key === 'leave' || key === 'down' ? 'bad' : key === 'perk' ? 'quest' : 'info'),
+    };
+  }
+
+  /** The command key: send the companion at what you're looking at, or call them back. */
+  private orderCompanion(eye: THREE.Vector3, dir: THREE.Vector3): void {
+    const a = this.companions.active;
+    if (!a) {
+      this.notify(t('notify.noCompanion'), 'bad');
+      return;
+    }
+    const r = this.companions.command(eye, dir);
+    if (r) this.notify(`${tr(`npcs.${a.def.id}.name`)}: ${tr(`companion.${a.def.id}.order_${r}`)}`);
+  }
+
+  /** Two-way item transfer with a companion's pack. */
+  private openCompanionStorage(id: string): void {
+    if (!this.uiRoot) return;
+    const s = this.state;
+    const c = companionState(s, id);
+    const inv = (c.inv ??= []);
+    const cap = COMPANION.get(id)?.carry ?? 50;
+    const name = tr(`npcs.${id}.name`);
+    this.modal = 'storage';
+    this.input.exitPointerLock();
+    this.storageUi = new StorageUi(
+      this.uiRoot,
+      s,
+      (dir, i) => {
+        const moved = transferBetween(s.inventory, inv, cap, dir, i);
+        if (moved > 0) sfx.pickup();
+        else {
+          sfx.ui('deny');
+          if (dir === 'store') this.notify(t('companionUi.full', { name }), 'bad');
+        }
+        this.weapons.syncFromState();
+        this.quests.onInventoryChanged();
+        this.storageUi?.render();
+      },
+      () => {
+        // "Store junk" hands every junk item over.
+        let moved = 0;
+        for (let i = s.inventory.length - 1; i >= 0; i--) if (ITEM.get(s.inventory[i]!.id)?.category === 'junk') moved += transferBetween(s.inventory, inv, cap, 'store', i);
+        if (moved > 0) sfx.pickup();
+        else sfx.ui('deny');
+        this.storageUi?.render();
+      },
+      () => this.closeModal(),
+      { title: t('companionUi.title', { name }), sub: t('companionUi.sub', { name }), otherLabel: name, other: () => inv, cap: () => t('boat.storage.cap', { w: weight(inv).toFixed(1), max: cap }), empty: t('companionUi.empty') },
+    );
   }
 
   private questEvents() {
     return {
       started: (id: string) => {
         sfx.questChime(true);
-        this.notify(t('notify.questStarted', { q: tr(`quests.${id}.title`) }), 'quest');
+        this.notify(t('notify.questStarted', { q: tr(`quests.${id}.title`, questParams(this.state, id)) }), 'quest');
       },
       stage: (id: string) => {
-        this.notify(t('notify.questUpdated', { q: tr(`quests.${id}.title`) }), 'quest');
+        this.notify(t('notify.questUpdated', { q: tr(`quests.${id}.title`, questParams(this.state, id)) }), 'quest');
         this.requestAutosave();
       },
-      objective: (id: string, obj: string) => this.notify(t('notify.objectiveDone', { o: tr(`quests.${id}.obj.${obj}`) }), 'good'),
+      objective: (id: string, obj: string) => this.notify(t('notify.objectiveDone', { o: tr(`quests.${id}.obj.${obj}`, questParams(this.state, id)) }), 'good'),
       completed: (id: string) => {
         sfx.questChime(true);
-        this.notify(t('notify.questDone', { q: tr(`quests.${id}.title`) }), 'quest');
+        const qt = QUEST.get(id)?.type;
+        if (qt === 'side' || qt === 'radiant') this.companions.react('help');
+        if (qt === 'radiant') {
+          const r = radiantReward(this.state.player.level);
+          this.state.caps += r.caps;
+          addXp(this.state, r.xp, this.quests.rulesEvents);
+          this.repChange('flottan', r.rep);
+          this.notify(t('notify.jobPaid', { caps: r.caps, xp: r.xp }), 'good');
+        }
+        this.notify(t('notify.questDone', { q: tr(`quests.${id}.title`, questParams(this.state, id)) }), 'quest');
         this.requestAutosave();
       },
       failed: (id: string) => {
         sfx.questChime(false);
-        this.notify(`✗ ${tr(`quests.${id}.title`)}`, 'bad');
+        this.notify(`✗ ${tr(`quests.${id}.title`, questParams(this.state, id))}`, 'bad');
       },
     };
   }
@@ -540,6 +772,7 @@ export class Game {
   }
 
   private addToxin(n: number): void {
+    if (this.god && n > 0) return;
     const p = this.state.player;
     const before = p.toxin;
     p.toxin = clamp(p.toxin + n, 0, this.maxHp().base - 10);
@@ -549,16 +782,16 @@ export class Game {
 
   private damagePlayer(amount: number, type: DamageType, from: THREE.Vector3 | null, source: 'enemy' | 'fall' | 'drown', toxin = 0): void {
     const s = this.state;
-    if (s.player.hp <= 0 || this.attract) return;
+    if (s.player.hp <= 0 || this.attract || this.god) return;
     if (source === 'enemy') amount = this.boats.absorb(amount);
     const dmg = source === 'enemy' ? enemyDamage(amount, type, this.d.dr[type], s.difficulty, this.player.depth > 0.4) : amount;
     s.player.hp -= dmg;
     if (toxin) this.addToxin(toxin * DIFFICULTY[s.difficulty].dmgTaken * toxinMul(this.d));
     if (source === 'enemy' && type === 'toxin') this.addToxin(dmg * 0.3 * toxinMul(this.d));
-    if (source === 'fall') this.hurtLimb(Math.random() < 0.5 ? 'legL' : 'legR', dmg * 1.5);
+    if (source === 'fall') this.hurtLimb(Math.random() < 0.5 ? 'legL' : 'legR', dmg * 1.5, amount);
     else if (source === 'enemy') {
       const r = Math.random();
-      this.hurtLimb(r < 0.12 ? 'head' : r < 0.5 ? 'torso' : r < 0.62 ? 'armL' : r < 0.74 ? 'armR' : r < 0.87 ? 'legL' : 'legR', dmg);
+      this.hurtLimb(r < 0.12 ? 'head' : r < 0.5 ? 'torso' : r < 0.62 ? 'armL' : r < 0.74 ? 'armR' : r < 0.87 ? 'legL' : 'legR', dmg, amount);
     }
     this.hurtFlash = Math.min(1, this.hurtFlash + dmg / 30);
     this.shakeAmt = Math.min(0.5, this.shakeAmt + dmg / 60);
@@ -572,48 +805,101 @@ export class Game {
     if (s.player.hp <= 0) this.die(source === 'drown');
   }
 
-  private hurtLimb(limb: keyof GameStateData['player']['limbs'], dmg: number): void {
+  private hurtLimb(limb: keyof GameStateData['player']['limbs'], dmg: number, raw = dmg): void {
     const p = this.state.player;
+    // In the suit, the part over the limb takes the hit while it holds.
+    const hit = suitLogic.hitPart(this.state, limb as SuitSlot, raw);
+    if (hit.absorbed) {
+      if (hit.broke) {
+        sfx.suit('break');
+        this.notify(t('suit.notify.partBroke', { part: tr(`suit.slots.${limb}`).toLowerCase() }), 'bad');
+        if (limb === 'head' || limb === 'torso') this.notify(t('suit.notify.unsealed'), 'bad');
+        this.d = derive(this.state);
+      }
+      return;
+    }
     const before = p.limbs[limb];
     p.limbs[limb] = clamp(before - dmg / (this.maxHp().base * 0.35), 0, 1);
-    if (before > 0 && p.limbs[limb] <= 0) this.notify(t('notify.youCrippled', { part: t(`perksUi.limb.${limb}`).toLowerCase() }), 'bad');
+    if (before > 0 && p.limbs[limb] <= 0) {
+      this.notify(t('notify.youCrippled', { part: t(`perksUi.limb.${limb}`).toLowerCase() }), 'bad');
+      this.tip('crippled');
+    }
+  }
+
+  private sonarUntil = 0;
+  private sonarRange = 0;
+
+  /** Sonar pulse gadget: enemies within range show on the compass for a while. */
+  private sonarPulse(radius: number): void {
+    this.sonarUntil = this.realTime + 12;
+    this.sonarRange = radius;
+    sfx.sonar();
+    const b = this.player.body;
+    const at = new THREE.Vector3(b.x, Math.max(b.y + 0.5, this.waterLevel), b.z);
+    for (let i = 0; i < 16; i++) {
+      const a = (i / 16) * Math.PI * 2;
+      this.effects.tracer(at.clone().add(new THREE.Vector3(Math.cos(a) * 2, 0, Math.sin(a) * 2)), at.clone().add(new THREE.Vector3(Math.cos(a + 0.4) * 2, 0, Math.sin(a + 0.4) * 2)), '#7ff0ff', 0.5);
+    }
+    const n = this.enemies.list.filter((e) => e.alive && e.center.distanceTo(at) < radius).length;
+    this.notify(t('notify.sonar', { n }), 'info');
   }
 
   private hitEnemy(e: Enemy, w: WeaponDef, part: BodyPart, point: THREE.Vector3, from: THREE.Vector3, extraMul = 1): void {
     const s = this.state;
     const d = this.d;
     const crit = Math.random() < critChance(d, (w as WeaponDef & { critAdd?: number }).critAdd ?? 0);
-    const pen = Math.min(0.9, stat(d, 'armorPen'));
+    const leg = w.legendary ? LEGENDARY.get(w.legendary) : undefined;
+    const pen = Math.min(0.9, stat(d, 'armorPen') + (leg?.stats?.armorPen ?? 0));
     const target = pen ? { ...e.def, armor: Object.fromEntries(Object.entries(e.def.armor).map(([k, v]) => [k, (v ?? 0) * (1 - pen)])) } : e.def;
     let dmg = playerDamage(w, { attributes: d.attrs, perkBonus: damageBonus(d, w.class, w.damageType) }, target, part, s.difficulty, crit);
     if (crit) dmg *= 1 + stat(d, 'critDmg');
     if (w === FISTS || w.class === 'melee') dmg *= 1 + (d.attrs.str - 1) * 0.05;
     // Smygattack: unaware targets take extra damage.
     if (e.alive && e.state !== 'combat' && e.awareness < 0.9) {
-      const mul = 2 + stat(d, 'sneakDmg');
+      const mul = (2 + stat(d, 'sneakDmg')) * (w.sneakMul ?? 1);
       dmg *= mul;
       toast(t('notify.sneak', { n: mul.toFixed(1) }), 'good', 900);
     } else if (crit) toast(t('notify.critical'), 'good', 800);
     dmg *= extraMul;
+    // Legendary on-hit effects.
+    const fx = leg?.effect;
+    if (fx === 'tidal' && (this.waterLevel > this.player.body.y + 0.15 || e.body.y < this.waterLevel)) dmg *= 1.4;
+    if (fx === 'merciless' && e.hp >= e.maxHp) dmg *= 1.5;
+    if (fx === 'toxic') dmg += applyArmor(dmg * 0.35 * (e.def.weakness?.toxin ?? 1), e.def.armor.toxin ?? 0);
     const killed = this.enemies.damage(e, dmg, from, point, part, w.class === 'melee' || w.class === 'shotgun' ? 1.3 : 1);
+    if (fx === 'leech') this.state.player.hp = Math.min(this.maxHp().effective, this.state.player.hp + 4);
+    if (fx === 'explosive') this.explode(point.clone(), { damage: 14, type: 'ballistic', radius: 1.6, fuse: 0, effect: 'frag' }, true);
+    if (fx === 'storm' && Math.random() < 0.25) {
+      const near = this.enemies.list.find((o) => o !== e && o.alive && o.center.distanceTo(point) < 8);
+      if (near) {
+        this.effects.arc(point.clone(), near.center.clone());
+        sfx.shot('arc', point, 0.6);
+        this.enemies.damage(near, applyArmor(20 * (near.def.weakness?.electric ?? 1), near.def.armor.electric ?? 0), point, near.center.clone(), 'torso', 0.5);
+      }
+    }
     this.hud?.hitMarker(killed);
     this.targetEnemy = { e, t: 3 };
     if (part === 'head' && !killed) sfx.impact('flesh', point);
   }
 
   /** Grenade / explosive detonation: radial damage with falloff and cover. */
-  private explode(pos: THREE.Vector3, info: ThrownInfo): void {
+  /** `small`: a legendary on-hit blast – quieter, and never hurts the player. */
+  private explode(pos: THREE.Vector3, info: ThrownInfo, small = false, source: 'player' | 'enemy' = 'player'): void {
     const s = this.state;
     const emp = info.effect === 'emp';
     const under = pos.y < this.waterLevel;
     if (emp) for (let i = 0; i < 6; i++) this.effects.sparks(pos.clone(), new THREE.Vector3(Math.random() - 0.5, 1, Math.random() - 0.5));
+    else if (small) this.effects.sparks(pos.clone(), new THREE.Vector3(0, 1, 0));
     else this.effects.explosion(pos.clone());
     if (under) this.effects.bubbles(pos.clone(), 24);
     if (Math.abs(pos.y - this.waterLevel) < 1.5) this.effects.splash(new THREE.Vector3(pos.x, this.waterLevel, pos.z), 2.2);
-    sfx.explosion(pos, emp);
-    this.enemies.noise(pos, 45);
+    if (small) sfx.impact('metal', pos);
+    else sfx.explosion(pos, emp);
+    this.enemies.noise(pos, small ? 15 : 45);
+    const hostile = source === 'enemy';
     const bonus = 1 + damageBonus(this.d, 'thrown', info.type);
-    const mul = DIFFICULTY[s.difficulty].dmgDealt * bonus;
+    // Enemy explosives hurt their own side less, and the player's perks don't apply.
+    const mul = hostile ? 0.5 : DIFFICULTY[s.difficulty].dmgDealt * bonus;
     for (const e of [...this.enemies.list]) {
       if (!e.alive) continue;
       const c = e.center.clone();
@@ -631,11 +917,13 @@ export class Game {
           this.enemies.stun(e, 4 * fall + 1.5);
         } else dmg *= 0.25;
       }
-      dmg = applyArmor(dmg, (e.def.armor[info.type] ?? 0) * (1 - Math.min(0.9, stat(this.d, 'armorPen'))));
-      const killed = this.enemies.damage(e, dmg, pos, c, 'leg', 0.6);
+      dmg = applyArmor(dmg, (e.def.armor[info.type] ?? 0) * (hostile ? 1 : 1 - Math.min(0.9, stat(this.d, 'armorPen'))));
+      const killed = this.enemies.damage(e, dmg, pos, c, 'leg', 0.6, !hostile);
+      if (hostile) continue;
       this.hud?.hitMarker(killed);
       this.targetEnemy = { e, t: 3 };
     }
+    if (small) return;
     // The player is not immune to their own grenades.
     const b = this.player.body;
     const pc = new THREE.Vector3(b.x, b.y + 0.9, b.z);
@@ -643,20 +931,42 @@ export class Game {
     this.shakeAmt = Math.min(0.8, this.shakeAmt + Math.max(0, 1 - pd / 30) * 0.7);
     if (pd < info.radius && !emp) {
       const fall = 1 - (pd / info.radius) * 0.7;
-      this.damagePlayer(info.damage * fall * 0.6, info.type, pos, 'enemy');
+      this.damagePlayer(info.damage * fall * (hostile ? 1 : 0.6), info.type, pos, 'enemy');
     }
     if (info.effect === 'toxin' && pd < info.radius) this.addToxin(10 * toxinMul(this.d));
+  }
+
+  /** Change reputation (with rivals) and tell the player. */
+  repChange(faction: string, delta: number): void {
+    for (const c of changeRep(this.state, faction, delta)) this.notify(t(c.delta >= 0 ? 'notify.factionUp' : 'notify.factionDown', { f: tr(`factions.${c.id}`) }), c.delta >= 0 ? 'good' : 'bad');
   }
 
   private onEnemyKilled(e: Enemy): void {
     const s = this.state;
     s.stats.kills++;
+    // Killing a member of a faction that wasn't at war with you costs standing.
+    if (!hostileTo(s, e.def) && FACTION.has(e.def.faction)) this.repChange(e.def.faction, KILL_PENALTY);
+    this.companions.react(e.def.kind === 'human' ? (e.provoked || !hostileTo(s, e.def) ? 'kill_innocent' : 'kill_human') : e.def.kind === 'machine' ? 'kill_machine' : 'kill_creature');
     if (!e.id.startsWith('event:') && !e.id.startsWith('enc:')) s.world.killed.push(e.id);
     addXp(s, e.def.xp * (e.variant === 'young' || e.variant === 'scum' ? 0.8 : 1), this.quests.rulesEvents);
+    if (e.def.deathFlag) s.world.flags[e.def.deathFlag] = true;
     this.quests.onKill(e.tag);
-    const loot = rollLoot(e.def.loot, new Rng(hashString(e.id) ^ s.world.seed), this.d.attrs.ins + stat(this.d, 'loot') * 3);
+    this.quests.onFlag();
+    const rng = new Rng(hashString(e.id) ^ s.world.seed);
+    const loot = rollLoot(e.def.loot, rng, this.d.attrs.ins + stat(this.d, 'loot') * 3);
     e.loot = loot.items;
     e.caps = loot.caps;
+    if (e.legendary) {
+      const drop = legendaryDrop(rng, s.player.level);
+      if (drop) e.loot.push(drop);
+      e.caps += 30 + s.player.level * 4;
+      this.notify(t('notify.legendaryKill', { name: tr(`enemies.${e.def.id}.name`) }), 'good');
+    }
+    // Bloaters and kamikaze drones go off when they die.
+    if (e.def.burst) {
+      const bu = e.def.burst;
+      this.explode(e.center.clone(), { damage: bu.damage * e.dmgMul, type: bu.type, radius: bu.radius, fuse: 0, effect: bu.toxin ? 'toxin' : 'frag' }, false, 'enemy');
+    }
     const id = `corpse:${e.id}`;
     this.interactions.add({ id, kind: 'corpse', pos: new THREE.Vector3(), anchor: e.model.root, data: e });
     // Corpse interaction point a bit above the root.
@@ -723,6 +1033,7 @@ export class Game {
     const level = Math.min(band[1], Math.max(band[0], s.player.level));
     loc.spawns!.forEach((sp, gi) => {
       const def = ENEMY.get(sp.enemy)!;
+      if (sp.requires && !s.world.flags[sp.requires]) return;
       for (let n = 0; n < sp.count; n++) {
         const id = `${loc.id}:${gi}:${n}`;
         if (s.world.killed.includes(id)) continue;
@@ -750,6 +1061,593 @@ export class Game {
   // ================================================================ scripted events
   private scriptEvent(name: string): void {
     if (name === 'drone_attack') this.droneAttack();
+    else if (name === 'ending') {
+      // Shown once the dialogue that chose the ending has closed.
+      if (this.modal === 'dialogue') this.pendingEpilogue = true;
+      else this.playEpilogue();
+    } else if (name === 'radiant_offer') this.offerRadiant();
+    else if (name.startsWith('companion_')) this.companionOrder(name.slice(10));
+  }
+
+  /** Companions open up (their personal quest) once affinity reaches COMPANION_QUEST_AT. */
+  private startCompanionQuests(): void {
+    const s = this.state;
+    for (const c of COMPANION.values()) {
+      const st = s.companions[c.id];
+      if (!c.quest || !st?.recruited || st.affinity < COMPANION_QUEST_AT || s.quests[c.quest] || !QUEST.has(c.quest)) continue;
+      this.quests.start(c.quest);
+    }
+  }
+
+  /** Takbyn's notice board: take the next radiant job. */
+  private offerRadiant(): void {
+    const s = this.state;
+    const pick = pickRadiant(s, new Rng(hashString(`rq:${Math.floor(s.world.time)}`) ^ s.world.seed));
+    if (!pick) return this.notify(t('notify.noJobs'), 'bad');
+    resetRadiant(s, pick.quest, pick.loc);
+    this.quests.start(pick.quest);
+    s.trackedQuest = pick.quest;
+  }
+
+  /** The ending's epilogue slideshow; afterwards the world stays open for play. */
+  playEpilogue(): void {
+    const ending = chosenEnding(this.state);
+    if (!ending || !this.uiRoot || this.epilogueUi) return;
+    this.modal = 'epilogue';
+    this.input.exitPointerLock();
+    this.music.combatLevel = 0;
+    const finish = () => {
+      this.epilogueUi = null;
+      this.state.world.flags.game_finished = true;
+      this.quests.onFlag();
+      this.modal = 'none';
+      this.input.reset();
+    };
+    this.epilogueUi = new EpilogueUi(
+      this.uiRoot,
+      epilogueSlides(this.state, ending),
+      () => {
+        finish();
+        this.requestAutosave();
+        if (this.input.lastDevice === 'keyboard') this.input.requestPointerLock();
+      },
+      () => {
+        finish();
+        this.requestAutosave();
+        this.events.emit('quit', {});
+      },
+    );
+  }
+
+  // ================================================================ settlements
+  private settleTimer = 0;
+  /** Attackers on the settlement the player is defending. */
+  private defending: { sid: string; prefix: string } | null = null;
+
+  /** Is the player at this settlement (outdoors, within reach of it)? */
+  private atSettlement(sid: string): boolean {
+    const d = SETTLEMENT.get(sid);
+    const loc = d && LOCATION.get(d.location);
+    if (!loc || this.interiorDef) return false;
+    const b = this.player.body;
+    return Math.hypot(b.x - loc.pos[0], b.z - loc.pos[2]) < d.half + 90;
+  }
+
+  /** Run the settlements' clock, announce what happened and stage attacks the player is there for. */
+  private updateSettlements(dt: number): void {
+    this.settleTimer -= dt;
+    if (this.settleTimer > 0) return;
+    this.settleTimer = 1;
+    const s = this.state;
+    this.syncSettlers();
+    const storm = this.env.storm;
+    const events = simulate(s, (time) => ({ tideRate: tideRateAt(time), storm }), (sid) => this.atSettlement(sid));
+    for (const { sid, e } of events) {
+      const bad = /lost|incoming|hungry|thirsty|leave|damage|conflict\.start/.test(e.key);
+      const quiet = e.key === 'caravan.arrived' || e.key === 'conflict.resolved';
+      if (!quiet) this.notify(this.settlementText(e.key, e.params), bad ? 'bad' : e.key.endsWith('won') ? 'good' : 'info');
+      if (e.key.endsWith('.incoming')) this.stageAttack(sid);
+    }
+    // An attack that ended in the simulation (player left, time ran out): clear its attackers.
+    if (this.defending && !settlementState(s, this.defending.sid).attack) {
+      for (const e of [...this.enemies.list]) if (e.id.startsWith(this.defending.prefix) && e.alive) this.removeEnemy(e);
+      this.defending = null;
+    }
+    // Every attacker down: the player won it.
+    if (this.defending && !this.enemies.list.some((e) => e.alive && e.id.startsWith(this.defending!.prefix))) {
+      const sid = this.defending.sid;
+      const a = settlementState(s, sid).attack;
+      this.defending = null;
+      if (a) {
+        const e = resolveAttack(s, sid, new Rng(s.world.seed ^ Math.floor(s.world.time)), a.kind, a.strength, true);
+        this.notify(this.settlementText(e.key, e.params), 'good');
+        addXp(s, 40 + a.strength * 5, this.quests.rulesEvents);
+        this.repChange('flottan', 2);
+      }
+    }
+    // Shop takings go to the player when they are there.
+    for (const d of SETTLEMENT.values()) {
+      if (!isOwned(s, d.id) || (settlementState(s, d.id).caps ?? 0) < 5 || !this.atSettlement(d.id)) continue;
+      const n = collectCaps(s, d.id);
+      this.notify(t('settlementUi.collected', { n, s: tr(`locations.${d.location}.name`) }), 'good');
+    }
+  }
+
+  // ================================================================ tips
+  /** Queue a first-time tip (each is shown once per save, if tips are on). */
+  tip(id: TipId): void {
+    const f = this.state.world.flags;
+    if (!this.settings.tips || f[`tip:${id}`] || this.tipQueue.includes(id)) return;
+    this.tipQueue.push(id);
+  }
+
+  /** Watch for the situations tips explain, and show the next one when the HUD is free. */
+  private updateTips(dt: number): void {
+    const s = this.state;
+    const p = s.player;
+    if (this.realTime > 1.5) this.tip('move');
+    if (this.realTime > 45) this.tip('pip');
+    if (this.realTime > 240) this.tip('tide');
+    if (this.player.depth > 1) this.tip('dive');
+    if (this.enemies.detection.combat) {
+      this.tip('shoot');
+      if (p.level >= 2) this.tip('focus');
+    }
+    if (p.toxin > 10) this.tip('toxin');
+    if (p.perkPoints > 0) this.tip('perk');
+    if (s.suit) this.tip('suit');
+    if (Object.values(s.companions).some((c) => c.active)) this.tip('companion');
+    if (Object.values(s.settlements).some((x) => (x.settlers?.length ?? 0) > 0)) this.tip('settlement');
+    this.tipTimer -= dt;
+    if (this.tipTimer > 0 || !this.hud || this.modal !== 'none' || this.hud.tipShowing) return;
+    const id = this.tipQueue.shift();
+    if (!id) return;
+    s.world.flags[`tip:${id}`] = true;
+    const x = tipsText[id] as { key: string; touch?: string };
+    this.hud.tip(tr(`tips.${id}.${this.input.lastDevice === 'touch' && x.touch ? 'touch' : 'key'}`));
+    this.tipTimer = 11;
+  }
+
+  // ================================================================ djuphavsdräkten
+  /** Caravan barges moored at the docks of settlements near the player (they bob with the swell). */
+  private updateCaravans(): void {
+    const s = this.state;
+    const want = new Set<string>();
+    if (!this.interiorDef)
+      for (const [a, b] of settlementRoutes(s)) {
+        const c = caravanAt(a, b, s.world.time);
+        if (!c?.docked || !this.atSettlement(c.docked)) continue;
+        const key = `${a}|${b}`;
+        want.add(key);
+        let g = this.caravans.get(key);
+        if (!g) {
+          g = caravanBarge();
+          this.scene.add(g);
+          this.caravans.set(key, g);
+        }
+        const d = dockPos(c.docked)!;
+        g.position.set(d[0], this.waterLevel + waveHeight(d[0], d[2], this.realTime, 1 + this.env.storm) * 0.6 - 0.15, d[2]);
+        g.rotation.set(Math.sin(this.realTime * 0.9 + d[0]) * 0.03, c.heading, Math.sin(this.realTime * 0.7) * 0.04);
+      }
+    for (const [k, g] of this.caravans)
+      if (!want.has(k)) {
+        g.removeFromParent();
+        this.caravans.delete(k);
+      }
+  }
+
+  /** Routes and where each caravan is, for the map. */
+  caravanMap(): { a: [number, number]; b: [number, number]; at: [number, number] }[] {
+    const s = this.state;
+    return settlementRoutes(s).flatMap(([a, b]) => {
+      const A = dockPos(a),
+        B = dockPos(b),
+        c = caravanAt(a, b, s.world.time);
+      return A && B && c ? [{ a: [A[0], A[2]] as [number, number], b: [B[0], B[2]] as [number, number], at: [c.x, c.z] as [number, number] }] : [];
+    });
+  }
+
+  /** Show the empty frame where it stands, drain the core while worn. */
+  private updateSuit(dt: number): void {
+    const s = this.state;
+    const st = s.suit;
+    if (st?.wearing) {
+      const pc = this.player;
+      const activity: suitLogic.SuitActivity = pc.depth > 1 ? 'swim' : pc.speed > 0.6 ? 'move' : 'idle';
+      const r = suitLogic.drainCore(s, dt, activity, stat(this.d, 'coreDrain'));
+      if (r === 'swapped') {
+        sfx.suit('cell');
+        this.notify(t('suit.notify.coreSwap'));
+        this.suitWarn = 100;
+      } else if (r === 'empty') {
+        this.notify(t('suit.notify.coreEmpty'), 'bad');
+        this.exitSuit(true);
+      } else
+        for (const lim of [25, 10])
+          if (st.core < lim && this.suitWarn > lim) {
+            this.suitWarn = lim;
+            this.notify(t('suit.notify.coreLow', { n: lim }), 'bad');
+          }
+    }
+    // The frame in the world (where it waits to be found, or where it was left).
+    let at: [number, number, number, number] | null = st ? st.at : null;
+    if (!st && !this.interiorDef) {
+      const loc = LOCATION.get(suitLogic.SUIT_HOME.at);
+      if (loc && !this.suitHome && Math.hypot(this.player.body.x - loc.pos[0], this.player.body.z - loc.pos[2]) < 100) {
+        const o = suitLogic.SUIT_HOME.offset;
+        // Above the highest tide, so it is seen from the water.
+        this.suitHome = findSpot(this.collision, loc.pos[0] + o[0], Math.max(loc.pos[1], TIDE_MEAN + TIDE_AMP) + 3, loc.pos[2] + o[2], { radius: 16, depth: 30, dry: TIDE_MEAN + TIDE_AMP + 0.3, head: 2.2 });
+      }
+      if (this.suitHome) at = [this.suitHome.x, this.suitHome.y, this.suitHome.z, 0];
+    }
+    const show = !!at && !this.interiorDef && Math.hypot(this.player.body.x - at[0], this.player.body.z - at[2]) < 140;
+    const parts: Partial<Record<SuitSlot, number>> = {};
+    const broken: SuitSlot[] = [];
+    for (const [slot, p] of Object.entries(st?.parts ?? { torso: { id: 'suit_m1_torso', hp: 1 }, head: { id: 'suit_m1_head', hp: 1 }, legL: { id: 'suit_m1_legL', hp: 1 }, legR: { id: 'suit_m1_legR', hp: 1 } }) as [SuitSlot, suitLogic.SuitPartState][]) {
+      parts[slot] = SUIT_PART.get(p.id)?.mark ?? 1;
+      if (p.hp <= 0) broken.push(slot);
+    }
+    const key = show && at ? JSON.stringify([at, parts, broken, (st?.core ?? 30) > 0]) : '';
+    if (this.suitFrame?.key === key) return;
+    if (this.suitFrame) {
+      this.suitFrame.group.removeFromParent();
+      this.interactions.remove('suit');
+      this.suitFrame = null;
+    }
+    if (!key || !at) return;
+    const group = suitFrameModel(parts, broken, (st?.core ?? 30) / 100);
+    group.position.set(at[0], at[1], at[2]);
+    group.rotation.y = at[3];
+    this.scene.add(group);
+    this.suitFrame = { group, key };
+    this.interactions.add({ id: 'suit', kind: 'suit', pos: new THREE.Vector3(at[0], at[1] + 1.3, at[2]), anchor: null, reach: 0.8 });
+  }
+
+  private useSuitFrame(): void {
+    const s = this.state;
+    if (!s.suit) {
+      if (!this.suitHome) return;
+      suitLogic.findFrame(s, [this.suitHome.x, this.suitHome.y, this.suitHome.z, 0]);
+      this.notify(t('suit.notify.found'), 'quest');
+      addXp(s, 50, this.quests.rulesEvents);
+    }
+    this.openSuit();
+  }
+
+  private openSuit(): void {
+    const s = this.state;
+    if (!this.uiRoot || !s.suit) return;
+    this.modal = 'suit';
+    this.input.exitPointerLock();
+    const workshop = () => [...SETTLEMENT.values()].some((d) => isOwned(s, d.id) && this.atSettlement(d.id));
+    const partName = (slot: SuitSlot) => tr(`suit.slots.${slot}`);
+    this.suitUi = new SuitUi(this.uiRoot, {
+      state: s,
+      workshop,
+      enter: () => this.enterSuit(),
+      insertCore: () => {
+        if (suitLogic.insertCore(s)) {
+          sfx.suit('cell');
+          this.notify(t('suit.notify.inserted'));
+        }
+      },
+      install: (stack) => {
+        const id = stack.id;
+        if (suitLogic.installPart(s, stack)) this.notify(t('suit.notify.installed', { part: tr(`items.${id}.name`) }));
+      },
+      remove: (slot) => {
+        if (suitLogic.removePart(s, slot)) this.notify(t('suit.notify.removed', { part: partName(slot) }));
+      },
+      repair: (slot) => {
+        if (!workshop()) return;
+        if (suitLogic.repairPart(s, slot)) {
+          sfx.ui('grant');
+          this.notify(t('suit.notify.repaired', { part: partName(slot) }), 'good');
+        }
+      },
+      mod: (slot, id) => {
+        if (!workshop()) return;
+        if (suitLogic.installMod(s, slot, id)) {
+          sfx.ui('grant');
+          this.notify(t('suit.notify.modded', { mod: tr(`suit.mods.${id}.name`), part: partName(slot).toLowerCase() }), 'good');
+        }
+      },
+      close: () => this.closeModal(),
+    });
+  }
+
+  private enterSuit(): void {
+    const s = this.state;
+    const at = s.suit?.at;
+    if (!at || !suitLogic.enter(s)) return;
+    this.closeModal();
+    this.player.setPosition(at[0], at[1] + 0.05, at[2]);
+    this.player.yaw = at[3] + Math.PI;
+    this.suitWarn = 100;
+    this.d = derive(s);
+    sfx.ui('unlock');
+    sfx.suit('in');
+    this.notify(t('suit.notify.enter'));
+  }
+
+  /** Climb out where you stand (or, with the core dead, wherever the suit gets stuck). */
+  exitSuit(forced = false): void {
+    const s = this.state;
+    if (!s.suit?.wearing) return;
+    const b = this.player.body;
+    if (!forced && this.interiorDef) return this.notify(t('suit.notify.noExitInside'), 'bad');
+    if (!forced && (this.player.depth > 0.6 || !b.grounded)) return this.notify(t('suit.notify.noExitWater'), 'bad');
+    let spot = new THREE.Vector3(b.x, b.y, b.z);
+    if (forced && (this.interiorDef || this.player.depth > 0.6 || !b.grounded)) {
+      // The dead suit is towed to the nearest dry place by the next tide (and so are you).
+      const dry = this.interiorDef ? null : findSpot(this.collision, b.x, this.waterLevel, b.z, { radius: 40, depth: 30, dry: TIDE_MEAN + TIDE_AMP, head: 2 });
+      if (dry) spot = dry;
+    }
+    const yaw = this.player.yaw + Math.PI;
+    suitLogic.exit(s, this.interiorDef ? (s.suit.at ?? [spot.x, spot.y, spot.z, yaw]) : [spot.x, spot.y, spot.z, yaw]);
+    // Step out to whichever side is free: back, left, right, front.
+    const yaw0 = this.player.yaw;
+    let out = spot.clone();
+    for (const a of [Math.PI, Math.PI / 2, -Math.PI / 2, 0]) {
+      const dx = -Math.sin(yaw0 + a),
+        dz = -Math.cos(yaw0 + a);
+      if (this.collision.raycast(spot.x, spot.y + 1.1, spot.z, dx, 0, dz, 1.6)) continue;
+      const f = findSpot(this.collision, spot.x + dx * 1.2, spot.y + 0.4, spot.z + dz * 1.2, { radius: 0, depth: 4, head: 1.7 });
+      if (f) {
+        out = f;
+        break;
+      }
+    }
+    this.player.setPosition(out.x, out.y + 0.05, out.z);
+    this.d = derive(s);
+    sfx.ui('click');
+    sfx.suit('out');
+    this.notify(t('suit.notify.exit'));
+  }
+
+  /** Text for a settlement event (names of places and items filled in). */
+  settlementText(key: string, params: Record<string, string | number> = {}): string {
+    return eventText(key, params);
+  }
+
+  /** Settlers of the settlements the player is at stand around in them (and leave when they move or go). */
+  private syncSettlers(): void {
+    const s = this.state;
+    const want = new Set<string>();
+    for (const d of SETTLEMENT.values()) {
+      const loc = LOCATION.get(d.location);
+      if (!loc || !isOwned(s, d.id) || !this.atSettlement(d.id)) continue;
+      const settlers = settlementState(s, d.id).settlers;
+      settlers.forEach((x, i) => {
+        want.add(x.id);
+        if (this.settlerNpcs.get(x.id) === d.id) return;
+        if (this.settlerNpcs.has(x.id)) this.removeNpc(x.id);
+        const o = d.spots[i % d.spots.length]!;
+        const ring = Math.floor(i / d.spots.length);
+        const spot = findSpot(this.collision, loc.pos[0] + o[0] + ring * 1.3, loc.pos[1] + o[1] + 1, loc.pos[2] + o[2] - ring * 0.9, { radius: 5, depth: 12, dry: TIDE_MEAN + TIDE_AMP, head: 1.7 });
+        if (!spot) return;
+        for (const l of ['sv', 'en'] as const) registerStrings(l, 'npcs', { [x.id]: { name: x.name } });
+        const yaw = Math.atan2(loc.pos[0] - spot.x, loc.pos[2] - spot.z) + new Rng(x.seed).range(-1, 1);
+        if (this.addNpc({ id: x.id, x: spot.x, y: spot.y, z: spot.z, yaw, look: settlerLook(x) }, null)) this.settlerNpcs.set(x.id, d.id);
+      });
+    }
+    for (const id of [...this.settlerNpcs.keys()])
+      if (!want.has(id)) {
+        this.removeNpc(id);
+        this.settlerNpcs.delete(id);
+      }
+  }
+
+  /** What the settlement screens can do. */
+  private settlementHost(): SettlementUiHost {
+    const s = this.state;
+    const place = (sid: string) => tr(`locations.${SETTLEMENT.get(sid)?.location ?? sid}.name`);
+    return {
+      state: s,
+      assign: (id, job, route) => {
+        if (assignJob(s, id, job, route)) sfx.ui('click');
+      },
+      move: (id, to) => {
+        const x = findSettler(s, id)?.settler;
+        if (x && moveSettler(s, id, to)) this.notify(t('settlementUi.moved', { n: x.name, s: place(to) }));
+        else sfx.ui('deny');
+      },
+      repair: (sid) => {
+        if (repairAll(s, sid)) {
+          sfx.ui('grant');
+          this.notify(t('settlementUi.repaired', { s: place(sid) }), 'good');
+          this.quests.onInventoryChanged();
+        } else this.notify(t('settlementUi.cantRepair'), 'bad');
+      },
+      give: (sid) => {
+        const x = giveRequest(s, sid);
+        if (!x) return;
+        this.notify(t('settlementUi.given', { n: x.name }), 'good');
+        addXp(s, 15, this.quests.rulesEvents);
+        this.quests.onInventoryChanged();
+      },
+      calm: (sid) => {
+        const ok = Math.random() < checkChance(speechCharisma(this.d), CALM_DIFFICULTY);
+        const st = settlementState(s, sid);
+        if (!st.conflict || st.conflict.tried) return;
+        if (settleConflict(s, sid, ok)) {
+          this.notify(t('settlementUi.calmed'), 'good');
+          addXp(s, 20, this.quests.rulesEvents);
+        } else this.notify(t('settlementUi.calmFail'), 'bad');
+      },
+      calmChance: () => checkChance(speechCharisma(this.d), CALM_DIFFICULTY),
+    };
+  }
+
+  /** Talking to a settler opens their panel. */
+  /** The weapon wheel: carried weapons in a ring; the world waits. */
+  private openWheel(): void {
+    if (!this.uiRoot) return;
+    this.modal = 'wheel';
+    this.input.exitPointerLock();
+    this.wheel = new WeaponWheel(this.uiRoot, {
+      state: this.state,
+      equip: (id) => {
+        if (id !== (this.state.equipped.weapon ?? null)) this.weapons.equipItem(id);
+      },
+      close: () => this.closeModal(),
+    });
+  }
+
+  /** The debug panel (F9 or three taps on the clock). */
+  private openDebug(): void {
+    if (!this.uiRoot || this.modal !== 'none') return;
+    const s = this.state;
+    this.modal = 'debug';
+    this.input.exitPointerLock();
+    const host: DebugHost = {
+      state: s,
+      god: this.god,
+      setGod: (on) => (this.god = host.god = on),
+      teleport: (id) => void this.debugTeleport(id),
+      give: (id, n) => {
+        const lower = id.toLowerCase();
+        const item = ITEM.has(id) ? id : ITEMS_LIST.find((it) => tr(`items.${it.id}.name`).toLowerCase() === lower)?.id;
+        if (!item) {
+          this.notify(t('debug.noItem'), 'bad');
+          return false;
+        }
+        add(s.inventory, item, n);
+        this.notify(t('debug.given', { n, item: tr(`items.${item}.name`) }), 'good');
+        return true;
+      },
+      caps: (n) => (s.caps += n),
+      xp: (n) => addXp(s, n, this.quests.rulesEvents),
+      heal: () => {
+        const p = s.player;
+        p.toxin = 0;
+        p.hp = this.maxHp().effective;
+        p.oxygen = 1;
+        for (const k of Object.keys(p.limbs) as (keyof typeof p.limbs)[]) p.limbs[k] = 1;
+      },
+      skipTo: (kind) => {
+        s.world.time += timeUntilTide(s.world.time, kind);
+        this.waterLevel = this.computeWater();
+      },
+      advance: (h) => {
+        s.world.time += h * HOUR;
+        this.waterLevel = this.computeWater();
+      },
+      storm: (on) => {
+        const w = s.world.weather;
+        w.storm = w.target = on ? 0.95 : 0;
+        this.env.storm = w.storm;
+      },
+      stormy: () => this.env.storm > 0.5,
+      setStage: (q, n) => {
+        if (!s.quests[q]) this.quests.start(q);
+        const st = s.quests[q]!;
+        st.status = 'active';
+        this.quests.setStage(q, n);
+        this.notify(t('debug.stageSet', { q: tr(`quests.${q}.title`), n }), 'quest');
+      },
+      complete: (q) => {
+        if (!s.quests[q]) this.quests.start(q);
+        this.quests.complete(q);
+      },
+      close: () => this.closeModal(),
+    };
+    this.debugUi = new DebugUi(this.uiRoot, host);
+  }
+
+  /** Debug teleport: no travel time, no blocks, and out of any interior first. */
+  private async debugTeleport(id: string): Promise<void> {
+    const loc = LOCATION.get(id);
+    if (!loc) return;
+    this.closeModal();
+    if (this.interiorDef) await this.leaveInterior();
+    if (this.boats.driving) this.boats.disembark?.();
+    this.encounters.clear();
+    this.chunks.preload(loc.pos[0], loc.pos[2]);
+    const p = this.landingNear(loc);
+    this.player.setPosition(p[0], p[1], p[2]);
+    if (!this.state.world.discovered.includes(id)) this.state.world.discovered.push(id);
+    this.notify(t('debug.moved', { loc: tr(`locations.${id}.name`) }));
+  }
+
+  private openSettler(id: string): void {
+    const f = findSettler(this.state, id);
+    if (!f || !this.uiRoot) return;
+    const x = f.settler;
+    this.modal = 'settler';
+    this.input.exitPointerLock();
+    const n = this.npcs.get(id);
+    if (n) n.talking = true;
+    const rng = new Rng(x.seed ^ Math.floor(this.state.world.time / 600));
+    const mood = x.happiness < 30 ? 'unhappy' : x.happiness >= 75 && rng.chance(0.5) ? 'happy' : rng.pick(x.traits);
+    const lines = (settlementsText.barks as Record<string, readonly string[] | undefined>)[mood] ?? [];
+    const bark = lines.length ? rng.pick(lines) : '…';
+    this.settlerUi = new SettlerUi(this.uiRoot, this.settlementHost(), id, bark, () => this.closeModal(), () => {
+      this.closeModal();
+      this.openTrade('market');
+    });
+  }
+
+  /** Raiders or creatures come for a settlement while the player is there. */
+  private stageAttack(sid: string): void {
+    const s = this.state;
+    const d = SETTLEMENT.get(sid)!;
+    const loc = LOCATION.get(d.location)!;
+    const a = settlementState(s, sid).attack;
+    if (!a) return;
+    const zone = ZONE.get(loc.zone);
+    const kind = a.kind === 'raid' ? 'human' : 'creature';
+    const pool = (zone?.enemies ?? []).map((x) => ENEMY.get(x.id)).filter((e) => e && e.kind === kind && e.ai !== 'boss');
+    const def = pool.length ? pool[0]! : ENEMY.get(a.kind === 'raid' ? 'raider' : 'mudcrab')!;
+    const n = Math.max(2, Math.min(7, Math.round(a.strength / 4)));
+    const prefix = `defend:${sid}:${Math.floor(s.world.time)}:`;
+    const rng = new Rng(hashString(prefix));
+    const lvl = Math.max(s.player.level, zone?.levelRange[0] ?? 1);
+    for (let i = 0; i < n; i++) {
+      const ang = rng.range(0, Math.PI * 2);
+      const r = d.half + 10 + rng.range(0, 8);
+      const x = loc.pos[0] + Math.cos(ang) * r,
+        z = loc.pos[2] + Math.sin(ang) * r;
+      const e = pool.length ? rng.pick(pool)! : def;
+      // Swimmers and boats come by water; walkers need something to stand on.
+      const spot = findSpot(this.collision, x, loc.pos[1], z, { radius: 10, depth: 30 });
+      const pos = spot ?? new THREE.Vector3(x, this.waterLevel - 0.5, z);
+      if (e.flies) pos.y = Math.max(pos.y, this.waterLevel) + 4;
+      this.enemies.spawn(e.id, `${prefix}${i}`, `defend:${sid}`, pos, lvl);
+    }
+    this.defending = { sid, prefix };
+  }
+
+  /** Hour, storm and tide for NPC schedules. */
+  private scheduleEnv(): ScheduleEnv {
+    const now = this.state.world.time;
+    return { hour: hourOf(now), storm: this.env.storm, tide: tidePhase(now) };
+  }
+
+  /** Orders given in a companion's dialogue. */
+  private companionOrder(order: string): void {
+    const id = this.dialogue?.npc;
+    if (!id || !COMPANION.has(id)) return;
+    const c = companionState(this.state, id);
+    const a = this.companions.actors.get(id);
+    if (order === 'wait' && a) {
+      c.waiting = true;
+      c.at = [a.body.x, a.body.y, a.body.z];
+    } else if (order === 'follow') {
+      if (!c.active) recruitCompanion(this.state, id);
+      c.waiting = false;
+      c.at = undefined;
+    } else if (order === 'home') dismissCompanion(this.state, id);
+    else if (order === 'trade') this.pendingCompanionStorage = id;
+    else if (order === 'install') {
+      const mod = Object.keys(ORCA_MODS).find((m) => !(c.mods ?? []).includes(m) && count(this.state.inventory, m) > 0);
+      if (mod) {
+        remove(this.state.inventory, mod, 1);
+        (c.mods ??= []).push(mod);
+        this.notify(t('notify.moduleInstalled', { item: tr(`items.${mod}.name`) }), 'good');
+      } else this.notify(t('notify.moduleNone'), 'bad');
+    }
+    this.companions.sync(true);
   }
 
   /** Prologue: Konsortiet drones attack the raft and a transport takes Ilse. */
@@ -847,6 +1745,22 @@ export class Game {
     // Ride floaters.
     for (const f of this.chunks.floaters.values()) if (f.owns(b.ground)) b.y += f.lastDy;
     if (!this.interiorDef && !frozenWorld) this.encounters.update(wdt, this.realTime);
+    if (this.input.pressed('weaponWheel')) {
+      if (this.modal === 'wheel') this.closeModal();
+      else if (this.modal === 'none' && !this.build.active && !this.focus && !this.boats.driving && s.player.hp > 0) this.openWheel();
+    }
+    if (this.modal === 'wheel' && this.wheel) {
+      const inp = this.input;
+      if (inp.pressed('menuLeft') || inp.pressed('menuUp')) this.wheel.step(-1);
+      else if (inp.pressed('menuRight') || inp.pressed('menuDown')) this.wheel.step(1);
+      else if (inp.pressed('menuAccept')) this.wheel.accept();
+      else if (inp.pressed('menuBack')) this.closeModal();
+    }
+    if (this.input.pressed('debug')) {
+      if (this.modal === 'debug') this.closeModal();
+      else if (this.modal === 'none') this.openDebug();
+    }
+    if (this.input.pressed('suit') && this.modal === 'none' && !this.build.active && s.suit?.wearing) this.exitSuit();
     if (this.input.pressed('light') && this.modal === 'none' && !this.build.active) {
       this.lampOn = !this.lampOn;
       sfx.ui('click');
@@ -861,7 +1775,7 @@ export class Game {
     // Encumbrance and crippled legs
     const over = weight(s.inventory) > carryCapacity(s);
     const legs = s.player.limbs.legL <= 0 || s.player.limbs.legR <= 0;
-    this.player.speedMul = (over ? 0.5 : 1) * (legs ? 0.7 : 1);
+    this.player.speedMul = (over ? 0.5 : 1) * (legs ? 0.7 : 1) * (s.suit?.wearing && this.player.depth < 1 ? SUIT_FRAME.walkMul : 1);
     this.player.swimMul = 1 + stat(this.d, 'swimSpeed');
     this.weapons.spreadMul = (s.player.limbs.armL <= 0 ? 1.5 : 1) * (s.player.limbs.armR <= 0 ? 1.5 : 1);
     this.player.update(this.input, wdt, surf);
@@ -874,6 +1788,8 @@ export class Game {
       const mounted = this.boats.driving && !!this.boats.stats.gun;
       this.weapons.update(this.input, wdt, { frozen: this.player.frozen || inBuild || dead || this.player.mantling || mounted, sprinting: this.player.sprinting, speed: this.player.speed, eye, dir });
       this.enemies.update(wdt);
+      this.companions.update(wdt);
+      if (this.modal === 'none' && !inBuild && !dead && this.input.pressed('command')) this.orderCompanion(eye, dir);
       this.updateTransport(wdt);
       this.updateVitals(wdt);
       if (this.focus) this.updateFocus(dt, eye);
@@ -890,10 +1806,17 @@ export class Game {
         this.spawnTimer = 0.5;
         this.updateSpawns();
       }
+      this.placements.update(dt);
+      this.updateSettlements(dt);
+      this.updateSuit(dt);
+      this.updateCaravans();
+      this.updateTips(dt);
       this.questTimer -= dt;
       if (this.questTimer <= 0 && !this.interiorDef) {
         this.questTimer = 0.4;
         this.quests.onPosition(b.x, b.z, b.y, (id) => this.resolvePos(id));
+        this.quests.onFlag();
+        this.startCompanionQuests();
         this.checkDiscovery();
       }
       if (inBuild) this.updateBuild(eye, dir);
@@ -965,7 +1888,7 @@ export class Game {
     // Oxygen (a crippled torso can't hold its breath as long)
     const cap = oxygenCapacity(d) * (p.limbs.torso <= 0 ? 0.7 : 1);
     if (this.player.headUnder) {
-      p.oxygen = Math.max(0, p.oxygen - dt / cap);
+      if (!this.god) p.oxygen = Math.max(0, p.oxygen - dt / cap);
       if (Math.random() < dt * 0.7) this.effects.bubbles(new THREE.Vector3(this.player.body.x, this.player.eyeY, this.player.body.z), 3);
       if (p.oxygen <= 0) {
         this.drownTick -= dt;
@@ -1193,6 +2116,7 @@ export class Game {
 
   /** Position for a quest target id: marker → location → NPC. */
   resolvePos(id: string): [number, number, number] | null {
+    if (id.startsWith('$')) id = resolveVar(this.state, id);
     const m = this.markers.get(id);
     if (m) {
       const p = m.anchor ? m.anchor.getWorldPosition(new THREE.Vector3()) : m.pos;
@@ -1242,6 +2166,11 @@ export class Game {
       }
     }
     if (obj.kind === 'goto') return this.resolvePos(obj.target);
+    if (obj.kind === 'interact') {
+      // A story object that is in the world: point at it, not at the place's centre.
+      const l = this.placements.live.get(obj.target);
+      if (l) return [l.pos.x, l.pos.y, l.pos.z];
+    }
     if (obj.at) return this.resolvePos(obj.at);
     return null;
   }
@@ -1287,6 +2216,12 @@ export class Game {
       }
       case 'npc':
         return { text: t('interact.talk', { name: tr(`npcs.${i.data as string}.name`) }) };
+      case 'suit':
+        return { text: tr(this.state.suit ? 'suit.interact.frame' : 'suit.interact.found') };
+      case 'story': {
+        const p = i.data as PlacementDef;
+        return { text: p.kind === 'note' ? t('interact.read', { name: tr(`story.${p.id}.title`) }) : tr(`story.${p.id}.label`) };
+      }
       case 'bed':
         return { text: t('interact.sleep') };
       case 'workshop':
@@ -1310,6 +2245,7 @@ export class Game {
     this.focused = this.interactions.pick(eye, dir, this.collision);
     if (!this.hud) return;
     if (this.focused) {
+      if (this.realTime > 10) this.tip(this.focused.kind === 'boat' ? 'boat' : this.focused.kind === 'workshop' ? 'build' : 'interact');
       const { text, disabled } = this.interactLabel(this.focused);
       const key = this.input.lastDevice === 'touch' ? t('touch.interact') : this.input.lastDevice === 'gamepad' ? 'A' : 'E';
       this.hud.prompt(disabled ? text : `<kbd>[${key}]</kbd> ${text}`);
@@ -1359,6 +2295,10 @@ export class Game {
       }
       case 'note':
         return this.openNote(i.data as { interior: string; note: string });
+      case 'story':
+        return this.useStory(i.data as PlacementDef);
+      case 'suit':
+        return this.useSuitFrame();
     }
   }
 
@@ -1409,6 +2349,7 @@ export class Game {
     } else if (r === 'open') {
       const c = l.container;
       s.world.unlocked.push(c.id);
+      this.companions.react('lockpick');
       sfx.ui('unlock');
       this.notify(t('notify.unlocked'), 'good');
       addXp(s, 10 + c.locked! * 15, this.quests.rulesEvents);
@@ -1444,6 +2385,7 @@ export class Game {
     const hintRng = new Rng(hashString(id) + 7);
     const finishHack = () => {
       w.flags[`hacked:${id}`] = true;
+      this.companions.react('hack');
       if (def.unlocks?.flag) w.flags[def.unlocks.flag] = true;
       if (breaker) remove(s.inventory, 'code_breaker', 1);
       sfx.ui('grant');
@@ -1529,7 +2471,7 @@ export class Game {
     if (!this.uiRoot || !VENDOR.get(vendorId)) return;
     const s = this.state;
     const npc = vendorId;
-    const discount = s.world.flags[`${vendorId}_discount`] ? 0.05 : 0;
+    const discount = (s.world.flags[`${vendorId}_discount`] ? 0.05 : 0) + factionDiscount(s, NPC.get(vendorId)?.faction);
     this.modal = 'trade';
     this.input.exitPointerLock();
     const result = (r: string, okKey: 'notify.bought' | 'notify.sold', item: string, n: number) => {
@@ -1624,11 +2566,12 @@ export class Game {
     refresh();
   }
 
-  private startDialogue(npcId: string): void {
+  private startDialogue(npcId: string, dialogueId?: string): void {
+    if (npcId.startsWith('settler:')) return this.openSettler(npcId);
     if (!this.uiRoot) return;
-    const def = NPC.get(npcId);
-    if (!def) return;
-    this.dialogue = new DialogueRunner(def.dialogue, npcId, this.state, this.quests.rulesEvents, undefined, (a) => (a === 'cha' ? speechCharisma(this.d) : this.d.attrs[a]));
+    const dlg = dialogueId ?? this.placements.dialogues.get(npcId) ?? NPC.get(npcId)?.dialogue;
+    if (!dlg || !DIALOGUE.has(dlg)) return;
+    this.dialogue = new DialogueRunner(dlg, npcId, this.state, this.quests.rulesEvents, undefined, (a) => (a === 'cha' ? speechCharisma(this.d) : this.d.attrs[a]));
     this.modal = 'dialogue';
     this.input.exitPointerLock();
     const n = this.npcs.get(npcId);
@@ -1636,6 +2579,8 @@ export class Game {
     this.dialogueUi = new DialogueUi(this.uiRoot, (opt) => {
       if (opt === null || !this.dialogue) return this.closeModal();
       this.dialogue.choose(opt);
+      this.quests.onFlag();
+      this.quests.onInventoryChanged();
       const v = this.dialogue.view();
       if (!v) return this.closeModal();
       this.dialogueUi?.show(v, this.dialogue.lastCheck);
@@ -1649,6 +2594,7 @@ export class Game {
   /** Settlement workshops: build mode or the shared cargo hold. */
   private openWorkshopMenu(sid: string): void {
     if (!this.uiRoot) return;
+    if (!isOwned(this.state, sid)) return this.notify(t('settlementUi.notYours'), 'bad');
     this.modal = 'sleep';
     this.input.exitPointerLock();
     this.sleepUi = new SleepUi(
@@ -1838,6 +2784,7 @@ export class Game {
   private showInterior(def: InteriorDef, placeAtDoor: boolean): void {
     const lay = buildInterior(def, INTERIORS.indexOf(def));
     this.encounters.clear();
+    this.placements.clear();
     for (const e of [...this.enemies.list]) this.removeEnemy(e);
     this.spawned.clear();
     this.interiorDef = def;
@@ -1877,6 +2824,7 @@ export class Game {
     this.showLoading(tr(`locations.${this.interiorDef.location}.name`), '');
     sfx.ui('unlock');
     await wait(600);
+    this.placements.clear();
     for (const e of [...this.enemies.list]) this.removeEnemy(e);
     this.chunks.exitInterior();
     this.env.indoor = false;
@@ -1979,7 +2927,7 @@ export class Game {
         act: () => this.buildAct(),
         exit: () => this.exitBuild(),
       },
-      t('buildUi.title', { s: tr(`locations.${sid}.name`) }),
+      t('buildUi.title', { s: tr(`locations.${SETTLEMENT.get(sid)?.location ?? sid}.name`) }),
     );
     this.refreshBuildUi();
   }
@@ -2003,6 +2951,7 @@ export class Game {
       this.notify(t('notify.built', { b: tr(`build.${def.id}.name`) }), 'good');
       this.quests.onBuild(def.id);
       this.quests.onInventoryChanged();
+      this.companions.react('build');
     } else if (r === 'removed') {
       sfx.build();
       this.notify(t('buildUi.removed'));
@@ -2130,7 +3079,13 @@ export class Game {
     this.modal = 'pip';
     this.input.exitPointerLock();
     this.pip = new Pip(this.uiRoot, {
+      ...this.settlementHost(),
       state: this.state,
+      caravans: () => this.caravanMap(),
+      suitExit: () => {
+        this.closeModal();
+        this.exitSuit();
+      },
       quests: this.quests,
       use: (id) => this.useItem(id),
       equip: (st) => {
@@ -2180,6 +3135,7 @@ export class Game {
       scrap: (id) => {
         if (scrap(this.state.inventory, id)) {
           this.notify(t('notify.scrapped', { item: itemName(id) }));
+          this.companions.react('scrap');
           this.quests.onInventoryChanged();
         }
       },
@@ -2221,6 +3177,7 @@ export class Game {
     if (u.oxygen) p.oxygen = Math.min(1, p.oxygen + u.oxygen);
     if (u.focus) p.focus = Math.min(focusMax(dd), p.focus + u.focus);
     if (u.buff && BUFF.get(u.buff)) {
+      if (!u.hunger && !u.thirst) this.companions.react('chem');
       const dur = BUFF.get(u.buff)!.duration * (1 + stat(dd, 'buffTime'));
       const cur = p.buffs.find((b) => b.id === u.buff);
       if (cur) cur.t = Math.max(cur.t, dur);
@@ -2282,9 +3239,12 @@ export class Game {
     this.dialogueUi?.remove();
     this.dialogueUi = null;
     if (this.dialogue) {
-      const n = this.npcs.get(this.dialogue.npc);
+      const npc = this.dialogue.npc;
+      const n = this.npcs.get(npc);
       if (n) n.talking = false;
       this.dialogue = null;
+      if (npc !== 'player') this.quests.onTalk(npc);
+      this.quests.onFlag();
     }
     this.lootUi?.remove();
     this.lootUi = null;
@@ -2293,6 +3253,18 @@ export class Game {
     this.sleepUi = null;
     this.noteUi?.remove();
     this.noteUi = null;
+    this.suitUi?.remove();
+    this.suitUi = null;
+    this.debugUi?.remove();
+    this.debugUi = null;
+    this.wheel?.remove();
+    this.wheel = null;
+    if (this.settlerUi) {
+      const n = this.npcs.get(this.settlerUi.id);
+      if (n) n.talking = false;
+      this.settlerUi.remove();
+      this.settlerUi = null;
+    }
     this.storageUi?.remove();
     this.storageUi = null;
     this.yardUi?.remove();
@@ -2307,6 +3279,19 @@ export class Game {
     this.lockUi = null;
     this.lock = null;
     if (was === 'death') return;
+    if (was === 'dialogue' && this.pendingCompanionStorage) {
+      const id = this.pendingCompanionStorage;
+      this.pendingCompanionStorage = null;
+      this.modal = 'none';
+      this.openCompanionStorage(id);
+      return;
+    }
+    if (this.pendingEpilogue) {
+      this.pendingEpilogue = false;
+      this.modal = 'none';
+      this.playEpilogue();
+      return;
+    }
     if (was === 'dialogue' && this.pendingTrade) {
       const v = this.pendingTrade;
       this.pendingTrade = null;
@@ -2344,7 +3329,7 @@ export class Game {
       const bob = Math.sin(p.bobPhase * 2) * 0.045 * p.bobAmp;
       const sway = Math.cos(p.bobPhase) * 0.03 * p.bobAmp;
       this.shakeAmt = damp(this.shakeAmt, 0, 6, frameDt);
-      const sh = this.shakeAmt * 0.05;
+      const sh = this.shakeAmt * 0.05 * this.settings.shake;
       const dead = this.state.player.hp <= 0;
       const deathDrop = dead ? Math.min(1.2, (this.deathT += frameDt) * 1.2) : (this.deathT = 0);
       cam.position.set(p.body.x + (Math.random() - 0.5) * sh, p.eyeY + bob - p.landDip - deathDrop + (Math.random() - 0.5) * sh, p.body.z);
@@ -2359,7 +3344,7 @@ export class Game {
       this.lastLook.x = p.yaw;
       this.lastLook.y = p.pitch;
       this.chunks.update(p.body.x, p.body.z, 2);
-      this.npcs.update(frameDt, new THREE.Vector3(p.body.x, p.eyeY, p.body.z));
+      this.npcs.update(frameDt, new THREE.Vector3(p.body.x, p.eyeY, p.body.z), this.scheduleEnv());
       const fwd = this.viewDir();
       sfx.listener(cam.position.x, cam.position.y, cam.position.z, fwd.x, fwd.y, fwd.z);
       this.updateHud(frameDt);
@@ -2392,6 +3377,25 @@ export class Game {
     }
     for (; fi < 6; fi++) this.water.setFoamPoint(fi, 0, 0, 0);
     this.effects.update(frameDt);
+    {
+      const cam = this.camera.position;
+      const storm = this.interiorDef ? 0 : this.env.storm;
+      const a = this.state.world.time / 5400 + this.state.world.seed;
+      const wind = { x: Math.cos(a), z: Math.sin(a) };
+      this.precip.update(frameDt, cam, storm, wind, this.waterLevel, this.player.headUnder, !!this.interiorDef);
+      // Spray whipped off the waves around you in a storm.
+      if (storm > 0.5 && !this.player.headUnder) {
+        this.sprayT -= frameDt;
+        if (this.sprayT <= 0) {
+          this.sprayT = 0.18 / Math.max(0.3, this.effects.budget);
+          const r = 6 + Math.random() * 14,
+            ang = Math.random() * Math.PI * 2;
+          const x = cam.x + Math.cos(ang) * r,
+            z = cam.z + Math.sin(ang) * r;
+          if (groundY(x, z) < this.waterLevel - 0.5 && !this.collision.raycast(x, this.waterLevel + 3, z, 0, -1, 0, 3)) this.effects.splash(new THREE.Vector3(x, this.waterLevel + waveHeight(x, z, this.realTime, 1 + storm * 1.6), z), 0.4 + storm * 0.5);
+        }
+      }
+    }
     this.renderer.render(this.scene, cam);
   }
   private deathT = 0;
@@ -2417,7 +3421,13 @@ export class Game {
       const d = Math.hypot(l.pos[0] - bx, l.pos[2] - bz);
       if (d < 260 && d > 15) markers.push({ bearing: bearing(l.pos[0], l.pos[2]), kind: 'location' });
     }
-    for (const e of this.enemies.list) if (e.alive && (e.state === 'combat' || e.state === 'search') && Math.hypot(e.body.x - bx, e.body.z - bz) < 80) markers.push({ bearing: bearing(e.body.x, e.body.z), kind: 'enemy' });
+    const pinged = this.realTime < this.sonarUntil;
+    for (const e of this.enemies.list) {
+      if (!e.alive) continue;
+      const d = Math.hypot(e.body.x - bx, e.body.z - bz);
+      if ((e.state === 'combat' || e.state === 'search') && d < 80) markers.push({ bearing: bearing(e.body.x, e.body.z), kind: 'enemy' });
+      else if (pinged && d < this.sonarRange) markers.push({ bearing: bearing(e.body.x, e.body.z), kind: 'sonar', dist: d });
+    }
     if (!this.interiorDef) {
       markers.push(...this.boats.markers(bearing));
       const bs = s.boat;
@@ -2427,7 +3437,7 @@ export class Game {
     const tracked = s.trackedQuest;
     const objectives = tracked
       ? this.quests.objectives(tracked).map((o) => ({
-          text: tr(`quests.${tracked}.obj.${o.id}`) + (o.count && o.count > 1 ? ` (${Math.min(o.progress, o.count)}/${o.count})` : ''),
+          text: tr(`quests.${tracked}.obj.${o.id}`, questParams(this.state, tracked)) + (o.count && o.count > 1 ? ` (${Math.min(o.progress, o.count)}/${o.count})` : ''),
           done: o.done,
           optional: !!o.optional,
         }))
@@ -2436,7 +3446,9 @@ export class Game {
     const eye = new THREE.Vector3(bx, pc.eyeY, bz);
     const aimed = this.enemies.raycast(eye, this.viewDir(), 70);
     if (aimed) this.targetEnemy = { e: aimed.enemy, t: Math.max(this.targetEnemy?.t ?? 0, 0.6) };
-    const te = this.targetEnemy?.e;
+    // A boss in the fight keeps its bar up even when it isn't the last thing you hit.
+    const boss = this.enemies.list.find((e) => e.alive && e.def.boss && e.state === 'combat' && Math.hypot(e.body.x - this.player.body.x, e.body.z - this.player.body.z) < 90);
+    const te = this.targetEnemy?.e?.alive ? this.targetEnemy.e : boss;
     const det = this.enemies.detection;
     const time = s.world.time;
     const lvlXp = xpForLevel(p.level),
@@ -2462,9 +3474,9 @@ export class Game {
         tideText: t(`hud.tide${cap(tidePhase(time))}` as 'hud.tideLow') + (this.env.storm > 0.3 && !this.interiorDef ? ` · ${t('hud.storm')}` : ''),
         tideLevel: tideLevel(time),
         tideRising: tideRising(time),
-        questTitle: tracked ? tr(`quests.${tracked}.title`) : '',
+        questTitle: tracked ? tr(`quests.${tracked}.title`, questParams(this.state, tracked)) : '',
         objectives,
-        enemy: te && te.alive ? { name: tr(`enemies.${te.def.id}.name`), hp: te.hp / te.maxHp, level: te.variant ? tr(`enemies.variant.${te.variant}`) : '' } : null,
+        enemy: te && te.alive ? { name: (te.legendary ? `★ ${tr('legendary.tag')} ` : '') + tr(`enemies.${te.def.id}.name`), hp: te.hp / te.maxHp, level: te.variant ? tr(`enemies.variant.${te.variant}`) : '', boss: !!te.def.boss, legendary: te.legendary } : null,
         detection: det.level,
         combat: det.combat,
         crosshairEnemy: !!aimed,
@@ -2472,6 +3484,7 @@ export class Game {
         lowHp: p.hp > 0 && p.hp < hp.effective * 0.25,
         xpFrac: (p.xp - lvlXp) / Math.max(1, nextXp - lvlXp),
         boat: this.boats.hud(),
+        suit: s.suit?.wearing ? { core: s.suit.core / 100, sealed: suitLogic.sealed(s.suit) } : null,
       },
       dt,
     );
@@ -2488,7 +3501,10 @@ export class Game {
     this.camera.far = this.renderer.preset.drawDistance + 300;
     this.env.setShadowMapSize(this.renderer.preset.shadowMapSize);
     this.chunks.setRadii(this.renderer.preset.chunkRadius, this.renderer.preset.drawDistance);
+    this.water.setSegments(this.renderer.preset.waterSegments);
+    this.chunks.frameMs = this.renderer.preset.streamMs;
     this.effects.budget = this.renderer.preset.particles;
+    this.precip.budget = Math.min(1, this.renderer.preset.particles);
     this.camera.updateProjectionMatrix();
   }
 
@@ -2512,6 +3528,8 @@ export class Game {
     this.chunks.dispose();
     this.settlements.dispose();
     this.enemies.clear();
+    this.companions.clear();
+    this.placements.clear();
     this.npcs.clear();
     this.weapons.clear();
     this.scene.traverse((o) => {

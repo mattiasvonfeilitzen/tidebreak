@@ -133,7 +133,10 @@ describe('quests', () => {
     const { s, q, log } = engine();
     q.start('mq01_flotten');
     expect(s.quests.mq01_flotten!.stage).toBe(10);
+    // Closing the talk without the dialogue's choice is not enough: Ilse's dialogue completes it.
     q.onTalk('ilse');
+    expect(s.quests.mq01_flotten!.stage).toBe(10);
+    q.completeObjective('mq01_flotten', 'talk_ilse');
     expect(s.quests.mq01_flotten!.stage).toBe(20);
     add(s.inventory, 'ilse_toolkit');
     q.onInventoryChanged();

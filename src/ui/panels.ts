@@ -9,7 +9,7 @@ import type { ItemStack } from '../state/GameState';
 import { ITEM } from '../data';
 import type { BuildableDef } from '../data/types';
 import type { SettlementStats } from '../game/Settlement';
-import { itemName } from './Pip';
+import { stackName } from './Pip';
 
 // ---------------------------------------------------------------- dialogue
 export class DialogueUi {
@@ -113,7 +113,7 @@ export class LootUi {
     }
     items.forEach((st, i) => {
       const d = ITEM.get(st.id);
-      const r = h('div', { class: 'inv-row' }, h('span', { class: 'ic' }, d?.icon ?? '·'), h('span', { class: 'nm' }, `${itemName(st.id)}${st.count > 1 ? ` (${st.count})` : ''}`), h('span', { class: 'wt' }, ((d?.weight ?? 0) * st.count).toFixed(1)));
+      const r = h('div', { class: 'inv-row' }, h('span', { class: 'ic' }, d?.icon ?? '·'), h('span', { class: 'nm' }, `${stackName(st)}${st.count > 1 ? ` (${st.count})` : ''}`), h('span', { class: 'wt' }, ((d?.weight ?? 0) * st.count).toFixed(1)));
       r.addEventListener('click', () => this.onTake(i));
       this.list.appendChild(r);
     });
@@ -165,7 +165,7 @@ export class BuildUi {
   }
 
   render(have: Record<string, number>, stats: SettlementStats, reason: string): void {
-    this.stats.textContent = t('buildUi.stats', { food: stats.food, water: stats.water, power: stats.power, defense: stats.defense, beds: stats.beds, happy: stats.happiness });
+    this.stats.textContent = t('buildUi.stats', { n: stats.settlers, food: stats.food, use: stats.foodUse, water: stats.water, power: stats.power, need: stats.powerNeed, defense: stats.defense, beds: stats.beds, happy: stats.happiness });
     clear(this.grid);
     const cats = [...new Set(this.host.list.map((b) => b.category))];
     const sel = this.host.list[this.host.selected()]!;
@@ -194,6 +194,8 @@ export class BuildUi {
       }
       if (reason === 'outside') this.info.appendChild(h('span', { class: 'warn' }, ` · ${t('buildUi.outside')}`));
       else if (reason === 'blocked') this.info.appendChild(h('span', { class: 'warn' }, ` · ${t('notify.cantPlace')}`));
+      else if (reason === 'water') this.info.appendChild(h('span', { class: 'warn' }, ` · ${t('buildUi.needsWater')}`));
+      else if (reason === 'spec' && sel.needsSpec) this.info.appendChild(h('span', { class: 'warn' }, ` · ${t('buildUi.needsSpec', { spec: tr(`settlement.specs.${sel.needsSpec}.name`) })}`));
     }
   }
 

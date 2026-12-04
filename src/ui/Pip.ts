@@ -4,6 +4,7 @@
  * Pure DOM; all actions go through PipHost so game rules stay in Game.
  */
 import { h, button, clear } from './dom';
+import { renderSettlements, type SettlementUiHost } from './settlementUi';
 import { t, tr } from '../i18n';
 import type { GameStateData, AttributeId, ItemStack } from '../state/GameState';
 import { ATTRIBUTES } from '../state/GameState';
@@ -20,11 +21,12 @@ import { ZONES } from '../data/zones';
 import type { TravelBlock } from '../game/travel';
 
 import { reputation } from '../game/rules';
+import { questParams } from '../game/radiant';
 
-export type PipTab = 'status' | 'inventory' | 'journal' | 'map' | 'radio' | 'data';
-const TABS: PipTab[] = ['status', 'inventory', 'journal', 'map', 'radio', 'data'];
+export type PipTab = 'status' | 'inventory' | 'journal' | 'map' | 'settle' | 'radio' | 'data';
+const TABS: PipTab[] = ['status', 'inventory', 'journal', 'map', 'settle', 'radio', 'data'];
 
-export interface PipHost {
+export interface PipHost extends SettlementUiHost {
   state: GameStateData;
   quests: QuestEngine;
   use(id: string): void;
@@ -45,6 +47,10 @@ export interface PipHost {
   /** Fast-travel destinations with distance and why (if) they're blocked. */
   travel(): { id: string; dist: number; block: TravelBlock | null; byBoat: boolean }[];
   fastTravel(id: string): void;
+  /** Climb out of the deep-sea suit. */
+  suitExit(): void;
+  /** Trade routes (dock to dock) and their caravans' positions. */
+  caravans(): { a: [number, number]; b: [number, number]; at: [number, number] }[];
 }
 
 const CATS: (ItemCategory | 'all')[] = ['all', 'weapon', 'apparel', 'aid', 'thrown', 'ammo', 'junk', 'component', 'misc', 'quest'];
@@ -106,6 +112,9 @@ export class Pip {
         return this.journal();
       case 'map':
         return this.map();
+      case 'settle':
+        this.body.appendChild(renderSettlements(this.host, () => this.render()));
+        return;
       case 'radio':
         this.body.appendChild(h('div', { class: 'radio' }, h('div', { class: 'radio-wave' }), h('p', null, t('pip.radioNone'))));
         return;
@@ -140,6 +149,7 @@ export class Pip {
       h('div', { class: 'kv' }, t('pip.caps', { n: s.caps })),
       h('div', { class: 'kv' }, t('pip.weight', { w: weight(s.inventory).toFixed(1), max: carryCapacity(s) })),
       h('div', { class: `kv ${p.perkPoints ? 'attn' : ''}` }, t('perksUi.points', { n: p.perkPoints })),
+      s.suit?.wearing ? h('div', { class: 'kv' }, h('span', null, t('suit.ui.core', { n: Math.round(s.suit.core) })), button(t('suit.ui.exit'), () => this.host.suitExit(), { cls: 'small', id: 'pip-suit-exit' })) : null,
     );
     const attrs = h(
       'div',
@@ -165,7 +175,29 @@ export class Pip {
       'div',
       { class: 'pip-col' },
       h('h4', null, t('pip.factions')),
-      ...Object.entries(s.factions).map(([f, v]) => h('div', { class: `kv rep-${reputation(v)}` }, `${tr(`factions.${f}`)} – ${t(`pip.rep.${reputation(v)}`)}`)),
+      ...Object.entries(s.factions).map(([f, v]) =>
+        h(
+          'div',
+          { class: 'rep', title: tr(`factionInfo.${f}`) },
+          h('div', { class: `kv rep-${reputation(v)}` }, h('span', null, tr(`factions.${f}`)), h('b', null, t(`pip.rep.${reputation(v)}`))),
+          h('div', { class: 'rep-bar' }, h('i', { style: `left:${50 + Math.min(0, v) / 2}%;width:${Math.abs(v) / 2}%`, class: v < 0 ? 'neg' : '' })),
+        ),
+      ),
+      h('div', { class: 'dim small' }, t('factionInfo.hint')),
+      h('h4', null, t('pip.companions')),
+      ...(Object.entries(s.companions).filter(([, c]) => c.recruited || c.left).length
+        ? Object.entries(s.companions)
+            .filter(([, c]) => c.recruited || c.left)
+            .map(([id, c]) => {
+              const status = c.left && !c.active ? 'left' : c.active ? (c.waiting ? 'waiting' : 'active') : 'home';
+              return h(
+                'div',
+                { class: 'rep' },
+                h('div', { class: `kv ${status === 'left' ? 'bad' : status === 'active' ? 'good' : ''}` }, h('span', null, `${tr(`npcs.${id}.name`)}${c.perk ? ' ★' : ''}`), h('b', null, t(`pip.compStatus.${status}`))),
+                h('div', { class: 'rep-bar' }, h('i', { style: `left:${50 + Math.min(0, c.affinity) / 2}%;width:${Math.abs(c.affinity) / 2}%`, class: c.affinity < 0 ? 'neg' : '' })),
+              );
+            })
+        : [h('div', { class: 'dim' }, t('perksUi.none'))]),
     );
     this.body.appendChild(h('div', { class: 'pip-grid' }, left, attrs, limbs, facs));
   }
@@ -239,7 +271,7 @@ export class Pip {
         'div',
         { class: `inv-row ${this.selected === st ? 'sel' : ''} ${st.eq ? 'eq' : ''}`, 'data-item': st.id },
         h('span', { class: 'ic' }, d.icon ?? '·'),
-        h('span', { class: 'nm' }, `${itemName(st.id)}${st.count > 1 ? ` (${st.count})` : ''}${st.mods ? ' ✚' : ''}`),
+        h('span', { class: 'nm' }, `${stackName(st)}${st.count > 1 ? ` (${st.count})` : ''}${st.mods ? ' ✚' : ''}`),
         h('span', { class: 'wt' }, (d.weight * st.count).toFixed(1)),
       );
       row.addEventListener('click', () => {
@@ -255,8 +287,10 @@ export class Pip {
     if (st) {
       const id = st.id;
       const d = ITEM.get(id)!;
-      detail.appendChild(h('h3', null, itemName(id), st.eq ? h('span', { class: 'tag' }, ` ${t('perksUi.wearing')}`) : null));
+      detail.appendChild(h('h3', null, stackName(st), st.eq ? h('span', { class: 'tag' }, ` ${t('perksUi.wearing')}`) : null));
       detail.appendChild(h('p', { class: 'desc' }, tr(`items.${id}.desc`)));
+      const legId = st.legendary ?? (d.weapon ? WEAPON.get(d.weapon)?.legendary : undefined);
+      if (legId) detail.appendChild(h('p', { class: 'desc legendary' }, `★ ${tr(`legendary.${legId}.name`)}: ${tr(`legendary.${legId}.desc`)}`));
       const stats: [string, string][] = [
         [t('pip.stats.weight'), d.weight.toFixed(1)],
         [t('pip.stats.value'), String(d.value)],
@@ -321,7 +355,7 @@ export class Pip {
       if (!arr.length) return;
       list.appendChild(h('div', { class: 'sect' }, label));
       for (const id of arr) {
-        const row = h('div', { class: `inv-row ${this.selectedQuest === id ? 'sel' : ''} ${s.trackedQuest === id ? 'eq' : ''}`, 'data-quest': id }, h('span', { class: 'ic' }, QUEST.get(id)?.type === 'main' ? '◆' : '◇'), h('span', { class: 'nm' }, tr(`quests.${id}.title`)));
+        const row = h('div', { class: `inv-row ${this.selectedQuest === id ? 'sel' : ''} ${s.trackedQuest === id ? 'eq' : ''}`, 'data-quest': id }, h('span', { class: 'ic' }, QUEST.get(id)?.type === 'main' ? '◆' : '◇'), h('span', { class: 'nm' }, tr(`quests.${id}.title`, questParams(s, id))));
         row.addEventListener('click', () => {
           this.selectedQuest = id;
           this.render();
@@ -333,17 +367,17 @@ export class Pip {
     section(t('pip.completed'), done);
     const id = this.selectedQuest;
     const st = s.quests[id]!;
-    const detail = h('div', { class: 'inv-detail' }, h('h3', null, tr(`quests.${id}.title`)), h('p', { class: 'desc' }, tr(`quests.${id}.desc`)));
+    const detail = h('div', { class: 'inv-detail' }, h('h3', null, tr(`quests.${id}.title`, questParams(s, id))), h('p', { class: 'desc' }, tr(`quests.${id}.desc`, questParams(s, id))));
     // Journal entries for reached stages.
     const def = QUEST.get(id);
     for (const sd of def?.stages ?? []) {
       if (sd.n > st.stage) break;
-      detail.appendChild(h('p', { class: `entry ${sd.n === st.stage && st.status === 'active' ? 'cur' : ''}` }, tr(`quests.${id}.s${sd.n}`)));
+      detail.appendChild(h('p', { class: `entry ${sd.n === st.stage && st.status === 'active' ? 'cur' : ''}` }, tr(`quests.${id}.s${sd.n}`, questParams(s, id))));
     }
-    if (st.status === 'completed') detail.appendChild(h('p', { class: 'entry done' }, tr(`quests.${id}.done`)));
+    if (st.status === 'completed') detail.appendChild(h('p', { class: 'entry done' }, tr(`quests.${id}.done`, questParams(s, id))));
     for (const o of q.objectives(id)) {
       const n = o.count && o.count > 1 ? ` (${Math.min(o.progress, o.count)}/${o.count})` : '';
-      detail.appendChild(h('div', { class: `obj ${o.done ? 'done' : ''}` }, `${o.done ? '✓' : '◇'} ${tr(`quests.${id}.obj.${o.id}`)}${n}${o.optional ? ' ' + t('pip.optional') : ''}`));
+      detail.appendChild(h('div', { class: `obj ${o.done ? 'done' : ''}` }, `${o.done ? '✓' : '◇'} ${tr(`quests.${id}.obj.${o.id}`, questParams(s, id))}${n}${o.optional ? ' ' + t('pip.optional') : ''}`));
     }
     if (st.status === 'active')
       detail.appendChild(
@@ -456,6 +490,18 @@ export class Pip {
         ctx.fillText(t('map.zoneLevels', { a: zn.levelRange[0], b: zn.levelRange[1] }), x, y + 12);
       }
     }
+    // Trade routes and their caravans
+    for (const r of this.host.caravans()) {
+      ctx.strokeStyle = 'rgba(240,208,128,0.55)';
+      ctx.setLineDash([4, 5]);
+      ctx.beginPath();
+      ctx.moveTo(X(r.a[0]), Y(r.a[1]));
+      ctx.lineTo(X(r.b[0]), Y(r.b[1]));
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = '#f0d080';
+      ctx.fillRect(X(r.at[0]) - 3, Y(r.at[1]) - 3, 6, 6);
+    }
     // Skärvan
     const bt = this.host.boat();
     {
@@ -540,6 +586,13 @@ function cap(s: string): string {
 
 export function itemName(id: string): string {
   return tr(`items.${id}.name`);
+}
+
+/** Name of a concrete stack: legendary drops get their effect as a prefix ("Tidvattnets jaktgevär ★"). */
+export function stackName(st: { id: string; legendary?: string }): string {
+  const base = itemName(st.id);
+  if (!st.legendary) return base;
+  return `${tr(`legendary.${st.legendary}.name`)} ${base.charAt(0).toLowerCase()}${base.slice(1)} ★`;
 }
 
 function drawTideCurve(c: HTMLCanvasElement, time: number): void {

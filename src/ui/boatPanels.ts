@@ -9,7 +9,7 @@ import { BOAT_TRACKS } from '../data/boat';
 import { BOAT_UPGRADES, type GameStateData, type ItemStack } from '../state/GameState';
 import { weight } from '../game/inventory';
 import { cargoCapacity, repairCost, sharedComponents, upgradeStatus } from '../game/boatLogic';
-import { itemName } from './Pip';
+import { stackName } from './Pip';
 
 function row(st: ItemStack, onClick: () => void, id: string): HTMLElement {
   const d = ITEM.get(st.id);
@@ -17,11 +17,21 @@ function row(st: ItemStack, onClick: () => void, id: string): HTMLElement {
     'div',
     { class: `inv-row${st.eq ? ' dim' : ''}`, id },
     h('span', { class: 'ic' }, d?.icon ?? '·'),
-    h('span', { class: 'nm' }, `${itemName(st.id)}${st.count > 1 ? ` (${st.count})` : ''}${st.eq ? ' ◆' : ''}`),
+    h('span', { class: 'nm' }, `${stackName(st)}${st.count > 1 ? ` (${st.count})` : ''}${st.eq ? ' ◆' : ''}`),
     h('span', { class: 'wt' }, ((d?.weight ?? 0) * st.count).toFixed(1)),
   );
   r.addEventListener('click', onClick);
   return r;
+}
+
+/** Two-column transfer with someone other than the hold (a companion's pack). */
+export interface StorageConfig {
+  title: string;
+  sub: string;
+  otherLabel: string;
+  other: () => ItemStack[];
+  cap: () => string;
+  empty: string;
 }
 
 export class StorageUi {
@@ -36,6 +46,7 @@ export class StorageUi {
     private onMove: (dir: 'store' | 'take', index: number) => void,
     private onStoreJunk: () => void,
     private onClose: () => void,
+    private cfg?: StorageConfig,
   ) {
     this.mine = h('div', { class: 'loot-list' });
     this.hold = h('div', { class: 'loot-list' });
@@ -46,9 +57,9 @@ export class StorageUi {
       h(
         'div',
         { class: 'panel loot storage' },
-        h('h3', null, t('boat.storage.title')),
-        h('p', { class: 'dim small' }, t('boat.storage.sub')),
-        h('div', { class: 'storage-cols' }, h('div', null, h('h4', null, t('boat.storage.you')), this.mine), h('div', null, h('h4', null, t('boat.storage.hold'), ' ', this.cap), this.hold)),
+        h('h3', null, cfg?.title ?? t('boat.storage.title')),
+        h('p', { class: 'dim small' }, cfg?.sub ?? t('boat.storage.sub')),
+        h('div', { class: 'storage-cols' }, h('div', null, h('h4', null, t('boat.storage.you')), this.mine), h('div', null, h('h4', null, cfg?.otherLabel ?? t('boat.storage.hold'), ' ', this.cap), this.hold)),
         h('div', { class: 'dialog-foot' }, button(t('boat.storage.close'), () => this.onClose(), { cls: 'small', id: 'storage-close' }), button(t('boat.storage.storeJunk'), () => this.onStoreJunk(), { cls: 'small primary', id: 'storage-junk' })),
       ),
     );
@@ -61,9 +72,10 @@ export class StorageUi {
     clear(this.mine);
     clear(this.hold);
     s.inventory.forEach((st, i) => this.mine.appendChild(row(st, () => this.onMove('store', i), `st-inv-${i}`)));
-    s.boat.cargo.forEach((st, i) => this.hold.appendChild(row(st, () => this.onMove('take', i), `st-hold-${i}`)));
-    if (!s.boat.cargo.length) this.hold.appendChild(h('p', { class: 'dim' }, t('boat.storage.empty')));
-    this.cap.textContent = t('boat.storage.cap', { w: weight(s.boat.cargo).toFixed(1), max: cargoCapacity(s) });
+    const other = this.cfg ? this.cfg.other() : s.boat.cargo;
+    other.forEach((st, i) => this.hold.appendChild(row(st, () => this.onMove('take', i), `st-hold-${i}`)));
+    if (!other.length) this.hold.appendChild(h('p', { class: 'dim' }, this.cfg?.empty ?? t('boat.storage.empty')));
+    this.cap.textContent = this.cfg ? this.cfg.cap() : t('boat.storage.cap', { w: weight(s.boat.cargo).toFixed(1), max: cargoCapacity(s) });
   }
 
   remove(): void {

@@ -2,15 +2,19 @@
  * Content registry: indexes every data file by id and validates references
  * at startup (and in tests), so a typo in a data file fails loudly.
  */
-import { ITEMS } from './items';
+import { ITEMS as BASE_ITEMS } from './items';
+import { SUIT_ITEMS } from './suit';
 import { WEAPONS } from './weapons';
 import { ENEMIES } from './enemies';
 import { LOOT } from './loot';
 import type { ItemDef, WeaponDef, EnemyDef, LootTable, QuestDef, DialogueDef, NpcDef, BuildableDef } from './types';
-import { QUESTS } from './quests';
-import { DIALOGUES } from './dialogues';
-import { NPCS } from './npcs';
+import { QUESTS as BASE_QUESTS } from './quests';
+import { DIALOGUES as BASE_DIALOGUES } from './dialogues';
+import { NPCS as BASE_NPCS } from './npcs';
+import { STORY_ITEMS, STORY_QUESTS, STORY_DIALOGUES, STORY_NPCS, STORY_PLACEMENTS } from './story';
+import { ENDINGS } from './endings';
 import { BUILDABLES } from './buildables';
+import { SETTLEMENT_DEFS } from './settlements';
 import { LOCATIONS } from './locations';
 import { PERKS } from './perks';
 import { BUFFS } from './buffs';
@@ -20,8 +24,18 @@ import { VENDORS } from './vendors';
 import { TERMINALS } from './terminals';
 import { ZONES } from './zones';
 import { INTERIORS } from './interiors';
+import { LEGENDARIES } from './legendary';
+import { FACTIONS } from './factions';
+import { COMPANIONS } from './companions';
 import type { PerkDef, BuffDef, ModDef, RecipeDef, VendorDef, TerminalDef } from './types';
 import { COMPONENTS } from './types';
+
+const ITEMS = [...BASE_ITEMS, ...STORY_ITEMS, ...SUIT_ITEMS];
+const QUESTS = [...BASE_QUESTS, ...STORY_QUESTS];
+const DIALOGUES = [...BASE_DIALOGUES, ...STORY_DIALOGUES];
+const NPCS = [...BASE_NPCS, ...STORY_NPCS];
+export { QUESTS, DIALOGUES, NPCS, ENDINGS };
+export const PLACEMENTS = STORY_PLACEMENTS;
 
 function index<T extends { id: string }>(list: T[], kind: string): Map<string, T> {
   const m = new Map<string, T>();
@@ -38,8 +52,12 @@ export const ENEMY = index(ENEMIES, 'enemy');
 export const LOOT_TABLE = index(LOOT, 'loot');
 export const QUEST = index(QUESTS, 'quest');
 export const DIALOGUE = index(DIALOGUES, 'dialogue');
+export const PLACEMENT = index(PLACEMENTS, 'placement');
+export const ENDING = index(ENDINGS, 'ending');
 export const NPC = index(NPCS, 'npc');
 export const BUILDABLE = index(BUILDABLES, 'buildable');
+export const SETTLEMENT = index(SETTLEMENT_DEFS, 'settlement');
+export { SETTLEMENT_DEFS };
 export const LOCATION = index(LOCATIONS, 'location');
 export { PERKS, MODS, RECIPES, BUFFS, VENDORS, TERMINALS };
 export const PERK = index(PERKS, 'perk');
@@ -50,7 +68,12 @@ export const VENDOR = index(VENDORS, 'vendor');
 export const TERMINAL = index(TERMINALS, 'terminal');
 export const ZONE = index(ZONES, 'zone');
 export const INTERIOR = index(INTERIORS, 'interior');
-export { INTERIORS };
+export { INTERIORS, LEGENDARIES };
+export const ITEMS_LIST = ITEMS;
+export { FACTIONS, COMPANIONS };
+export const COMPANION = index(COMPANIONS, 'companion');
+export const FACTION = index(FACTIONS, 'faction');
+export const LEGENDARY = index(LEGENDARIES, 'legendary');
 /** Interior entered from a location (one per location). */
 export const INTERIOR_AT = new Map(INTERIORS.map((i) => [i.location, i]));
 
@@ -134,6 +157,11 @@ export function validateContent(): string[] {
     if (w.ammo && !ITEM.has(w.ammo)) errs.push(`weapon ${w.id}: missing ammo ${w.ammo}`);
   }
   for (const i of ITEMS) if (i.weapon && !WEAPON.has(i.weapon)) errs.push(`item ${i.id}: missing weapon ${i.weapon}`);
+  for (const w of WEAPONS) {
+    if (w.base && !WEAPON.has(w.base)) errs.push(`weapon ${w.id}: missing base ${w.base}`);
+    if (w.legendary && LEGENDARY.get(w.legendary)?.kind !== 'weapon') errs.push(`weapon ${w.id}: bad legendary ${w.legendary}`);
+    if (w.mode === 'projectile' && !w.projectileSpeed) errs.push(`weapon ${w.id}: projectile without speed`);
+  }
   for (const e of ENEMIES) if (!LOOT_TABLE.has(e.loot)) errs.push(`enemy ${e.id}: missing loot ${e.loot}`);
   for (const l of LOOT) {
     for (const e of l.entries) if (!ITEM.has(e.item)) errs.push(`loot ${l.id}: missing item ${e.item}`);

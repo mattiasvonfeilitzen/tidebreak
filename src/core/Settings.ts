@@ -37,6 +37,10 @@ export interface Settings {
   colorblind: Colorblind;
   locale: Locale;
   touchLayout: Record<string, TouchButtonLayout>;
+  /** First-time tips in the HUD. */
+  tips: boolean;
+  /** Screen shake strength (0 = none). */
+  shake: number;
 }
 
 export function defaultSettings(mobile: boolean): Settings {
@@ -60,6 +64,8 @@ export function defaultSettings(mobile: boolean): Settings {
     colorblind: 'off',
     locale: 'sv',
     touchLayout: {},
+    tips: true,
+    shake: 1,
   };
 }
 

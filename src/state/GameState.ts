@@ -3,7 +3,9 @@
  * here as plain JSON-compatible data; runtime-only objects (meshes, AI state)
  * are rebuilt from it. Systems read and mutate this object directly.
  */
+import type { SuitState } from '../game/suit';
 import type { Difficulty } from '../core/Settings';
+import type { SettlerJob, SettlerSpec, SettlerTrait } from '../data/types';
 
 export type AttributeId = 'str' | 'end' | 'pre' | 'tec' | 'cha' | 'ins';
 export const ATTRIBUTES: readonly AttributeId[] = ['str', 'end', 'pre', 'tec', 'cha', 'ins'];
@@ -13,6 +15,25 @@ export interface Appearance {
   hair: number;
   hairColor: number;
   scar: boolean;
+}
+
+export interface CompanionState {
+  affinity: number;
+  recruited: boolean;
+  /** Travelling with the player right now. */
+  active: boolean;
+  /** Affinity perk unlocked (kept even if affinity drops later). */
+  perk?: boolean;
+  /** Left over a disagreement (affinity ≤ −50); won't rejoin until it recovers. */
+  left?: boolean;
+  /** Items the companion carries for the player. */
+  inv?: ItemStack[];
+  /** Orders: following, or waiting where told. */
+  waiting?: boolean;
+  /** Where they wait or live when not travelling: [x, y, z]. */
+  at?: [number, number, number];
+  /** ORCA-7 modules installed at the electronics bench. */
+  mods?: string[];
 }
 
 export interface ItemStack {
@@ -78,9 +99,52 @@ export interface PlacedObject {
   rot: number;
 }
 
+/** A generated settler (residents from story NPCs are not stored here). */
+export interface SettlerState {
+  id: string;
+  name: string;
+  /** Model/look seed. */
+  seed: number;
+  traits: [SettlerTrait, SettlerTrait];
+  spec: SettlerSpec;
+  job: SettlerJob;
+  /** Trade route partner (job 'route'). */
+  route?: string;
+  happiness: number;
+  /** Hours spent unhappy (< 20) in a row; they leave after a while. */
+  sulk?: number;
+}
+
+export interface SettlementEvent {
+  t: number;
+  key: string;
+  params?: Record<string, string | number>;
+}
+
 export interface SettlementState {
   objects: PlacedObject[];
   nextUid: number;
+  // ---- simulation (game/settlementSim.ts); optional so older saves load as-is
+  settlers?: SettlerState[];
+  /** Stockpiles (units: one settler-day). */
+  food?: number;
+  water?: number;
+  /** Caps earned by shops, collected when the player comes by. */
+  caps?: number;
+  /** Mean settler happiness 0–100. */
+  happiness?: number;
+  /** World time of the last simulated hour. */
+  lastTick?: number;
+  /** Placed objects broken by raids or storms (uids); they produce nothing until repaired. */
+  damaged?: number[];
+  /** An attack under way while the player is there. */
+  attack?: { kind: 'raid' | 'creatures'; strength: number; until: number };
+  /** A settler's request for an item. */
+  request?: { settler: string; item: string; count: number; until: number };
+  /** Settlers at odds with each other (ids), until talked down or time passes. */
+  conflict?: { a: string; b: string; until: number; tried?: boolean };
+  /** Recent events, newest last (shown in the Pip). */
+  log?: SettlementEvent[];
 }
 
 /** Boat upgrade tracks (level 0 = stock). */
@@ -158,8 +222,10 @@ export interface GameStateData {
   quests: Record<string, QuestState>;
   trackedQuest: string | null;
   factions: Record<string, number>;
-  companions: Record<string, { affinity: number; recruited: boolean; active: boolean }>;
+  companions: Record<string, CompanionState>;
   settlements: Record<string, SettlementState>;
+  /** Djuphavsdräkten, once found (game/suit.ts). */
+  suit?: SuitState;
   difficulty: Difficulty;
   stats: { playtime: number; kills: number; shots: number; itemsLooted: number };
 }
@@ -204,7 +270,7 @@ export function createNewGame(opts: {
     boat: newBoat(),
     quests: {},
     trackedQuest: null,
-    factions: { flottan: 0, tidvakt: 0, konsortiet: -20, barn: 0, rostkrok: -50 },
+    factions: { flottan: 0, tidvakt: 0, konsortiet: -30, barn: -10, rostkrok: -50 },
     companions: {},
     settlements: {},
     difficulty: opts.difficulty ?? 'normal',

@@ -37,7 +37,7 @@ export interface HudData {
   tideRising: boolean;
   questTitle: string;
   objectives: { text: string; done: boolean; optional: boolean }[];
-  enemy: { name: string; hp: number; level: string } | null;
+  enemy: { name: string; hp: number; level: string; boss?: boolean; legendary?: boolean } | null;
   detection: number;
   combat: boolean;
   crosshairEnemy: boolean;
@@ -46,6 +46,8 @@ export interface HudData {
   xpFrac: number;
   /** Skärvan while driving: hull fraction, speed in knots. */
   boat: { hp: number; knots: number } | null;
+  /** Djuphavsdräkten while worn: core charge 0–1, sealed helmet. */
+  suit?: { core: number; sealed: boolean } | null;
 }
 
 function bar(cls: string): { el: HTMLElement; fill: HTMLElement; extra: HTMLElement } {
@@ -66,6 +68,9 @@ export class Hud {
   private o2Bar = bar('o2');
   private xpBar = bar('xp');
   private boatBar = bar('hull');
+  private coreBar = bar('core');
+  private coreWrap: HTMLElement;
+  private helmet: HTMLElement;
   private boatWrap: HTMLElement;
   private boatSpeed: HTMLElement;
   private o2Wrap: HTMLElement;
@@ -75,6 +80,8 @@ export class Hud {
   private compassStrip: HTMLElement;
   private compassMarks: HTMLElement;
   private clockEl: HTMLElement;
+  /** Called on three quick taps on the clock (opens the debug panel). */
+  onSecret: (() => void) | null = null;
   private tideEl: HTMLElement;
   private questEl: HTMLElement;
   private enemyEl: HTMLElement;
@@ -83,6 +90,9 @@ export class Hud {
   private detectEl: HTMLElement;
   private dmgEl: HTMLElement;
   private vignette: HTMLElement;
+  private tipEl: HTMLElement;
+  private tipText: HTMLElement;
+  private tipT = 0;
   private cache = new Map<string, string>();
   private dmgArcs: { el: HTMLElement; t: number }[] = [];
 
@@ -95,6 +105,8 @@ export class Hud {
     this.depthEl = h('div', { class: 'depth' });
     this.boatSpeed = h('span', { class: 'knots' });
     this.boatWrap = h('div', { class: 'vital boatw hidden' }, h('span', { class: 'lbl' }, t('hud.hull')), this.boatBar.el, this.boatSpeed);
+    this.coreWrap = h('div', { class: 'vital corew hidden' }, h('span', { class: 'lbl' }, t('hud.core')), this.coreBar.el);
+    this.helmet = h('div', { class: 'suit-helmet hidden' });
     const vitals = h(
       'div',
       { class: 'vitals' },
@@ -102,6 +114,7 @@ export class Hud {
       this.o2Wrap,
       this.depthEl,
       this.boatWrap,
+      this.coreWrap,
       h('div', { class: 'vital xpw' }, this.xpBar.el),
     );
     this.ammoEl = h('div', { class: 'ammo' });
@@ -119,6 +132,16 @@ export class Hud {
     this.clockEl = h('div', { class: 'clock' });
     this.tideEl = h('div', { class: 'tide' });
     const timeBox = h('div', { class: 'timebox' }, this.clockEl, this.tideEl);
+    // Hidden way into the debug panel on touch screens: three quick taps on the clock.
+    let taps: number[] = [];
+    timeBox.addEventListener('pointerdown', () => {
+      const now = performance.now();
+      taps = [...taps.filter((x) => now - x < 1200), now];
+      if (taps.length >= 3) {
+        taps = [];
+        this.onSecret?.();
+      }
+    });
     this.questEl = h('div', { class: 'tracker' });
     this.enemyFill = h('div', { class: 'fill' });
     this.enemyName = h('div', { class: 'ename' });
@@ -126,10 +149,14 @@ export class Hud {
     this.detectEl = h('div', { class: 'detect' });
     this.dmgEl = h('div', { class: 'dmg-ring' });
     this.vignette = h('div', { class: 'vignette' });
+    this.tipText = h('span', null);
+    this.tipEl = h('div', { class: 'hud-tip hidden', id: 'hud-tip' }, h('b', null, t('hud.tip')), this.tipText);
     this.el = h(
       'div',
       { class: 'hud passive', id: 'hud' },
       this.vignette,
+      this.tipEl,
+      this.helmet,
       this.dmgEl,
       compass,
       this.enemyEl,
@@ -152,6 +179,17 @@ export class Hud {
 
   setFps(n: number | null): void {
     this.set(this.fps, 'fps', n === null ? '' : t('hud.fps', { n: Math.round(n) }));
+  }
+
+  /** A tip shown for a while (null hides it). */
+  tip(text: string | null, seconds = 9): void {
+    this.tipT = text ? seconds : 0;
+    this.tipText.textContent = text ?? '';
+    this.tipEl.classList.toggle('hidden', !text);
+  }
+
+  get tipShowing(): boolean {
+    return this.tipT > 0;
   }
 
   /** Context prompt, e.g. "[E] Plocka upp Rörpistol". Pass '' to hide. */
@@ -199,6 +237,10 @@ export class Hud {
   }
 
   update(d: HudData, dt: number): void {
+    if (this.tipT > 0) {
+      this.tipT -= dt;
+      if (this.tipT <= 0) this.tipEl.classList.add('hidden');
+    }
     // Vitals
     this.width(this.hpBar.fill, 'hp', d.hp / d.hpBase);
     this.width(this.hpBar.extra, 'tox', 1 - d.hpMax / d.hpBase);
@@ -210,6 +252,13 @@ export class Hud {
     this.set(this.depthEl, 'depth', d.depth !== null ? t('hud.depth', { d: d.depth.toFixed(1) }) : '');
     this.cls(this.vignette, 'vig', 'on', d.lowHp);
     this.cls(this.boatWrap, 'boatw', 'hidden', !d.boat);
+    this.cls(this.coreWrap, 'corew', 'hidden', !d.suit);
+    this.cls(this.helmet, 'helmet', 'hidden', !d.suit);
+    if (d.suit) {
+      this.width(this.coreBar.fill, 'core', d.suit.core);
+      this.cls(this.coreBar.el, 'core', 'warn', d.suit.core < 0.15);
+      this.cls(this.helmet, 'helmet', 'cracked', !d.suit.sealed);
+    }
     if (d.boat) {
       this.width(this.boatBar.fill, 'hull', d.boat.hp);
       this.cls(this.boatBar.el, 'hull', 'warn', d.boat.hp < 0.3);
@@ -257,6 +306,8 @@ export class Hud {
     if (d.enemy) {
       this.set(this.enemyName, 'ename', `${d.enemy.name}${d.enemy.level ? ` <small>${d.enemy.level}</small>` : ''}`, true);
       this.width(this.enemyFill, 'efill', d.enemy.hp);
+      this.cls(this.enemyEl, 'eboss', 'boss', !!d.enemy.boss);
+      this.cls(this.enemyEl, 'eleg', 'legendary', !!d.enemy.legendary);
     }
     // Stealth meter
     const det = d.combat ? 'combat' : d.detection > 0.05 ? 'aware' : 'hidden';

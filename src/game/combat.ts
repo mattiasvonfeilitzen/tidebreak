@@ -34,11 +34,32 @@ export function playerDamage(w: WeaponDef, att: Attacker, target: EnemyDef, part
   return applyArmor(raw, target.armor[type] ?? 0);
 }
 
+/**
+ * The player's armour works on the ratio of hit to armour rather than as a
+ * threshold: a full plate set makes a raider's pistol sting instead of
+ * tickle, and still takes the worst out of a leviathan's bite. Never below
+ * 20 % of the raw hit, like the enemies' armour.
+ */
+export function playerArmor(raw: number, armor: number): number {
+  if (raw <= 0) return 0;
+  if (armor <= 0) return raw;
+  return raw * Math.max(0.2, raw / (raw + armor));
+}
+
 /** Damage an enemy deals to the player. `armor` is the player's total DR for that type. */
 export function enemyDamage(base: number, type: DamageType, armor: number, difficulty: Difficulty, inWater: boolean): number {
   let raw = base * DIFFICULTY[difficulty].dmgTaken;
   if (type === 'electric' && inWater) raw *= 1.75; // electricity + water = bad
-  return applyArmor(raw, armor);
+  return playerArmor(raw, armor);
+}
+
+/**
+ * Enemies grow with their level beyond their named variants (3 % health and
+ * damage per level), so a zone's level band means something. Bosses are
+ * tuned by hand for where they stand and do not scale.
+ */
+export function levelScale(level: number, boss = false): number {
+  return boss ? 1 : 1 + 0.03 * (Math.max(1, level) - 1);
 }
 
 /** Toxin reduces max HP one-for-one (Fallout radiation style), never below 10. */

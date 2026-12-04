@@ -56,7 +56,11 @@ export const ZONE_LOCATIONS: LocationDef[] = [
     pos: roof(21, -12, 62),
     radius: 45,
     prefab: 'drone_hub',
-    spawns: [{ enemy: 'scout_drone', count: 5, radius: 14, tag: 'glashub' }],
+    spawns: [
+      { enemy: 'scout_drone', count: 5, radius: 14, tag: 'glashub' },
+      { enemy: 'sentry_turret', count: 2, radius: 10, tag: 'glashub' },
+      { enemy: 'kamikaze_drone', count: 2, radius: 12, tag: 'glashub' },
+    ],
     containers: [{ loot: 'konsortiet_cache', offset: [-8, 0, -2], kind: 'safe', locked: 2 }],
   },
   {
@@ -80,7 +84,11 @@ export const ZONE_LOCATIONS: LocationDef[] = [
     pos: roof(20, -8, 55),
     radius: 40,
     prefab: 'helipad_tower',
-    spawns: [{ enemy: 'scout_drone', count: 3, radius: 12, tag: 'helipad' }],
+    spawns: [
+      { enemy: 'scout_drone', count: 3, radius: 12, tag: 'helipad' },
+      { enemy: 'sentry_turret', count: 1, radius: 4, tag: 'helipad' },
+      { enemy: 'consortium_guard', count: 2, radius: 8, tag: 'helipad' },
+    ],
     containers: [{ loot: 'konsortiet_cache', offset: [7, 0, -3.5], kind: 'safe', locked: 3 }],
   },
   {
@@ -90,7 +98,10 @@ export const ZONE_LOCATIONS: LocationDef[] = [
     pos: roof(14, -10, 48),
     radius: 40,
     prefab: 'roof_camp',
-    spawns: [{ enemy: 'raider', count: 5, radius: 9, tag: 'glascamp' }],
+    spawns: [
+      { enemy: 'raider', count: 5, radius: 9, tag: 'glascamp' },
+      { enemy: 'raider_bomber', count: 1, radius: 6, tag: 'glascamp' },
+    ],
     containers: [
       { loot: 'locker', offset: [5, 0, -5], kind: 'locker', locked: 1 },
       { loot: 'crate', offset: [-5, 0, 4], kind: 'crate' },
@@ -118,7 +129,11 @@ export const ZONE_LOCATIONS: LocationDef[] = [
     prefab: 'subway_entrance',
     fastTravel: true,
     requiresTide: 'low',
-    spawns: [{ enemy: 'mudcrab', count: 3, radius: 9, tag: 'station' }],
+    spawns: [
+      { enemy: 'mudcrab', count: 3, radius: 9, tag: 'station' },
+      { enemy: 'bloater', count: 2, radius: 9, tag: 'station' },
+      { enemy: 'eel_swarm', count: 1, radius: 10, tag: 'station' },
+    ],
   },
   {
     id: 'sankan_viaduct',
@@ -155,7 +170,10 @@ export const ZONE_LOCATIONS: LocationDef[] = [
     pos: roof(17, 5, 16),
     radius: 40,
     prefab: 'roof_camp',
-    spawns: [{ enemy: 'raider', count: 5, radius: 9, tag: 'sankancamp' }],
+    spawns: [
+      { enemy: 'raider', count: 5, radius: 9, tag: 'sankancamp' },
+      { enemy: 'raider_brute', count: 1, radius: 6, tag: 'sankancamp' },
+    ],
     containers: [{ loot: 'locker', offset: [4, 0, -4], kind: 'locker' }],
   },
   {
@@ -165,6 +183,19 @@ export const ZONE_LOCATIONS: LocationDef[] = [
     pos: [690, 0.4, 620],
     radius: 15,
     prefab: 'pontoon_stash',
+  },
+  // ------------------------------------------------------------ open water
+  {
+    id: 'vera_tanker',
+    zone: 'sankan',
+    kind: 'landmark',
+    pos: [440, 5, 150],
+    radius: 50,
+    prefab: 'tanker',
+    span: 52,
+    replacesBlock: false,
+    fastTravel: true,
+    containers: [{ loot: 'locker', offset: [-26, 0, -5], kind: 'locker', locked: 2 }],
   },
   // ------------------------------------------------------------ Rostbukten
   {
@@ -177,7 +208,11 @@ export const ZONE_LOCATIONS: LocationDef[] = [
     span: 92,
     replacesBlock: false,
     fastTravel: true,
-    spawns: [{ enemy: 'raider', count: 6, radius: 30, tag: 'ship' }],
+    spawns: [
+      { enemy: 'raider', count: 6, radius: 30, tag: 'ship' },
+      { enemy: 'raider_bomber', count: 2, radius: 20, tag: 'ship' },
+      { enemy: 'raider_brute', count: 1, radius: 15, tag: 'ship' },
+    ],
     containers: [
       { loot: 'industrial', offset: [18, 0, -2], kind: 'crate' },
       { loot: 'locker', offset: [-28, 0, 2], kind: 'locker', locked: 1 },
@@ -190,7 +225,10 @@ export const ZONE_LOCATIONS: LocationDef[] = [
     pos: roof(-17, -8, 2.8),
     radius: 40,
     prefab: 'container_yard',
-    spawns: [{ enemy: 'raider', count: 4, radius: 14, tag: 'yard' }],
+    spawns: [
+      { enemy: 'raider', count: 4, radius: 14, tag: 'yard' },
+      { enemy: 'raider_brute', count: 1, radius: 10, tag: 'yard' },
+    ],
     containers: [
       { loot: 'industrial', offset: [3, 0, 3], kind: 'crate' },
       { loot: 'industrial', offset: [-4, 0, -2], kind: 'crate' },
@@ -203,7 +241,12 @@ export const ZONE_LOCATIONS: LocationDef[] = [
     pos: roof(-20, -8, 12),
     radius: 45,
     prefab: 'roof_camp',
-    spawns: [{ enemy: 'raider', count: 7, radius: 10, tag: 'fortress' }],
+    spawns: [
+      { enemy: 'raider', count: 7, radius: 10, tag: 'fortress' },
+      { enemy: 'raider_brute', count: 2, radius: 8, tag: 'fortress' },
+      { enemy: 'raider_bomber', count: 1, radius: 8, tag: 'fortress' },
+      { enemy: 'raider_captain', count: 1, radius: 2, tag: 'captain' },
+    ],
     containers: [
       { loot: 'locker', offset: [6, 0, -6], kind: 'locker', locked: 2 },
       { loot: 'industrial', offset: [-6, 0, 5], kind: 'crate' },
@@ -255,7 +298,7 @@ export const ZONE_LOCATIONS: LocationDef[] = [
     pos: roof(5, 21, 2.9),
     radius: 40,
     prefab: 'chapel',
-    spawns: [{ enemy: 'raider', count: 4, radius: 10, tag: 'chapel' }],
+    spawns: [{ enemy: 'deep_child', count: 5, radius: 10, tag: 'chapel' }],
     containers: [{ loot: 'cult_offering', offset: [0, 0, 16], kind: 'chest' }],
   },
   {
@@ -266,7 +309,11 @@ export const ZONE_LOCATIONS: LocationDef[] = [
     onGround: true,
     radius: 35,
     prefab: 'mutant_nest',
-    spawns: [{ enemy: 'mudcrab', count: 7, radius: 14, tag: 'nest' }],
+    spawns: [
+      { enemy: 'mudcrab', count: 7, radius: 14, tag: 'nest' },
+      { enemy: 'kelp_creeper', count: 3, radius: 14, tag: 'nest' },
+      { enemy: 'bloater', count: 2, radius: 12, tag: 'nest' },
+    ],
     containers: [{ loot: 'wreck_stash', offset: [-6, 0.3, -4], kind: 'chest' }],
   },
   {
@@ -278,7 +325,10 @@ export const ZONE_LOCATIONS: LocationDef[] = [
     radius: 22,
     prefab: 'boat_wreck',
     containers: [{ loot: 'wreck_stash', offset: [0, 0.6, 0], kind: 'chest' }],
-    spawns: [{ enemy: 'mudcrab', count: 3, radius: 8, tag: 'kelpwreck' }],
+    spawns: [
+      { enemy: 'mudcrab', count: 3, radius: 8, tag: 'kelpwreck' },
+      { enemy: 'kelp_creeper', count: 2, radius: 8, tag: 'kelpwreck' },
+    ],
   },
   {
     id: 'kelp_stash',
@@ -297,7 +347,11 @@ export const ZONE_LOCATIONS: LocationDef[] = [
     onGround: true,
     radius: 40,
     prefab: 'lab_dome',
-    spawns: [{ enemy: 'mudcrab', count: 4, radius: 16, tag: 'halcyon' }],
+    spawns: [
+      { enemy: 'mudcrab', count: 4, radius: 16, tag: 'halcyon' },
+      { enemy: 'water_robot', count: 2, radius: 14, tag: 'halcyon' },
+      { enemy: 'eel_swarm', count: 1, radius: 16, tag: 'halcyon' },
+    ],
     containers: [{ loot: 'lab_cache', offset: [-18, 0.3, 2], kind: 'safe', locked: 2 }],
   },
   {
@@ -308,7 +362,11 @@ export const ZONE_LOCATIONS: LocationDef[] = [
     onGround: true,
     radius: 40,
     prefab: 'lab_dome',
-    spawns: [{ enemy: 'mudcrab', count: 3, radius: 14, tag: 'abyss' }],
+    spawns: [
+      { enemy: 'mudcrab', count: 3, radius: 14, tag: 'abyss' },
+      { enemy: 'deepneck', count: 1, radius: 12, tag: 'abyss' },
+      { enemy: 'water_robot', count: 2, radius: 14, tag: 'abyss' },
+    ],
     containers: [{ loot: 'lab_cache', offset: [16, 0.3, -6], kind: 'chest' }],
   },
   {
@@ -332,6 +390,7 @@ export const ZONE_LOCATIONS: LocationDef[] = [
     pos: [-690, 0.4, 740],
     radius: 30,
     prefab: 'buoy',
+    spawns: [{ enemy: 'leviathan', count: 1, radius: 4, tag: 'leviathan', requires: 'boss_leviathan' }],
   },
   {
     id: 'djupet_sub',
@@ -342,7 +401,10 @@ export const ZONE_LOCATIONS: LocationDef[] = [
     radius: 25,
     prefab: 'boat_wreck',
     containers: [{ loot: 'lab_cache', offset: [0, 0.6, 0], kind: 'chest' }],
-    spawns: [{ enemy: 'mudcrab', count: 2, radius: 8, tag: 'sub' }],
+    spawns: [
+      { enemy: 'mudcrab', count: 2, radius: 8, tag: 'sub' },
+      { enemy: 'eel_swarm', count: 2, radius: 10, tag: 'sub' },
+    ],
   },
   // ------------------------------------------------------------ Arken
   {
@@ -364,7 +426,12 @@ export const ZONE_LOCATIONS: LocationDef[] = [
     prefab: 'sea_platform',
     replacesBlock: false,
     fastTravel: true,
-    spawns: [{ enemy: 'scout_drone', count: 4, radius: 14, tag: 'pier' }],
+    spawns: [
+      { enemy: 'scout_drone', count: 4, radius: 14, tag: 'pier' },
+      { enemy: 'consortium_guard', count: 4, radius: 10, tag: 'pier' },
+      { enemy: 'sentry_turret', count: 2, radius: 12, tag: 'pier' },
+      { enemy: 'consortium_mech', count: 1, radius: 2, tag: 'mech', requires: 'boss_mech' },
+    ],
     containers: [{ loot: 'konsortiet_cache', offset: [-9, 0, 2], kind: 'safe', locked: 3 }],
   },
   {
@@ -376,7 +443,10 @@ export const ZONE_LOCATIONS: LocationDef[] = [
     radius: 22,
     prefab: 'boat_wreck',
     containers: [{ loot: 'konsortiet_cache', offset: [0, 0.6, 0], kind: 'chest' }],
-    spawns: [{ enemy: 'scout_drone', count: 2, radius: 10, tag: 'arkwreck' }],
+    spawns: [
+      { enemy: 'scout_drone', count: 2, radius: 10, tag: 'arkwreck' },
+      { enemy: 'water_robot', count: 2, radius: 10, tag: 'arkwreck' },
+    ],
   },
   // ------------------------------------------------------------ Stormranden
   {
@@ -386,7 +456,11 @@ export const ZONE_LOCATIONS: LocationDef[] = [
     pos: roof(30, 13, 28),
     radius: 45,
     prefab: 'storm_relay',
-    spawns: [{ enemy: 'scout_drone', count: 4, radius: 14, tag: 'relay' }],
+    spawns: [
+      { enemy: 'scout_drone', count: 4, radius: 14, tag: 'relay' },
+      { enemy: 'kamikaze_drone', count: 3, radius: 14, tag: 'relay' },
+      { enemy: 'sentry_turret', count: 1, radius: 6, tag: 'relay' },
+    ],
     containers: [{ loot: 'storm_cache', offset: [-5, 0, 5], kind: 'safe', locked: 3 }],
   },
   {
@@ -436,6 +510,55 @@ export const ZONE_LOCATIONS: LocationDef[] = [
     radius: 22,
     prefab: 'boat_wreck',
     containers: [{ loot: 'storm_cache', offset: [0, 0.6, 0], kind: 'chest' }],
-    spawns: [{ enemy: 'mudcrab', count: 4, radius: 10, tag: 'stormwreck' }],
+    spawns: [
+      { enemy: 'mudcrab', count: 4, radius: 10, tag: 'stormwreck' },
+      { enemy: 'deepneck', count: 1, radius: 10, tag: 'stormwreck' },
+    ],
+  },
+  // ------------------------------------------------------------ Settlements (phase 5, docs/SETTLEMENTS.md)
+  // Each prefab has a flat deck at pos[1] centred on pos (the build area) and a workshop bench.
+  {
+    // A grounded work pontoon on a drowned motorway bridge, in open water between Kransjön and Sänkan.
+    id: 'pontonen',
+    zone: 'kransjon',
+    kind: 'settlement',
+    pos: [360, 3, 320],
+    radius: 35,
+    prefab: 'settlement_pontoon',
+    span: 58,
+    fastTravel: true,
+  },
+  {
+    // Tanker at anchor in open water west of Rostbukten; the build area is the foredeck.
+    id: 'sigrid',
+    zone: 'rostbukten',
+    kind: 'settlement',
+    pos: [-1130, 5, -430],
+    radius: 45,
+    prefab: 'settlement_tanker',
+    span: 56,
+    fastTravel: true,
+  },
+  {
+    // Water tower on a Kelpskogen block; the build area is the flat top of the tank.
+    id: 'vattentornet',
+    zone: 'kelpskogen',
+    kind: 'settlement',
+    pos: roof(6, 17, 22),
+    radius: 35,
+    prefab: 'water_tower',
+    span: 20,
+    fastTravel: true,
+  },
+  {
+    // Observation deck on top of a Glasrevet tower (late game); a lift runs up from the waterline.
+    id: 'observationsdacket',
+    zone: 'glasrevet',
+    kind: 'settlement',
+    pos: roof(18, -16, 68),
+    radius: 40,
+    prefab: 'observation_deck',
+    span: 24,
+    fastTravel: true,
   },
 ];

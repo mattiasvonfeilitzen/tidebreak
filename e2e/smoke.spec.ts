@@ -222,3 +222,47 @@ test('world: Skärvan, an interior and fast travel', async ({ page }) => {
   await shot(page, '23-travel');
   expect(errors).toEqual([]);
 });
+
+test('debug panel and weapon wheel', async ({ page }) => {
+  test.setTimeout(300_000);
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.goto('./');
+  await expect(page.locator('#main-menu')).toBeVisible({ timeout: 30_000 });
+  await page.click('#btn-new');
+  await page.click('#btn-start');
+  await page.waitForFunction(() => (window as unknown as TbWindow).__tb?.screen === 'playing', null, { timeout: 60_000 });
+  await page.waitForFunction(() => ((window as unknown as TbWindow).__tb?.game?.realTime ?? 0) > 2, null, { timeout: 120_000 });
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const g = (fn: (game: any) => unknown) => page.evaluate(`(${fn.toString()})(window.__tb.game)`);
+
+  await page.keyboard.press('F9');
+  await expect(page.locator('#debug')).toBeVisible();
+  await shot(page, '30-debug');
+  await page.fill('#debug-item', 'w_smg');
+  await page.click('#debug-give');
+  await page.click('#debug-caps');
+  await page.selectOption('#debug-quest', 'mq03_sankan');
+  await page.selectOption('#debug-stage', '20');
+  await page.click('#debug-stage-go');
+  await page.selectOption('#debug-loc', 'rost_yard');
+  await page.click('#debug-go');
+  await expect(page.locator('#debug')).toHaveCount(0);
+  const r = (await g((game) => ({
+    smg: game.state.inventory.some((x: { id: string }) => x.id === 'w_smg'),
+    caps: game.state.caps,
+    stage: game.state.quests.mq03_sankan?.stage,
+    far: Math.hypot(game.player.body.x + 720, game.player.body.z + 336) < 60,
+  }))) as { smg: boolean; caps: number; stage: number; far: boolean };
+  expect(r).toEqual({ smg: true, caps: expect.any(Number), stage: 20, far: true });
+  expect(r.caps).toBeGreaterThanOrEqual(1000);
+
+  // The weapon wheel picks the SMG the panel just gave.
+  await page.keyboard.press('KeyZ');
+  await expect(page.locator('#weapon-wheel')).toBeVisible();
+  await shot(page, '31-weapon-wheel');
+  await page.click('#wheel-w_smg');
+  await expect(page.locator('#weapon-wheel')).toHaveCount(0);
+  expect(await g((game) => game.state.equipped.weapon)).toBe('w_smg');
+  expect(errors).toEqual([]);
+});

@@ -4,12 +4,13 @@
  * the few effects that need the live world (scripted events, spawns).
  */
 import { perkStats } from './stats';
-import type { Condition, Effect } from '../data/types';
+import type { CompanionAction, Condition, Effect } from '../data/types';
 import type { GameStateData } from '../state/GameState';
 import { count, add, remove } from './inventory';
 import { tidePhase } from './time';
 import { levelForXp } from './combat';
 import { DIFFICULTY } from '../core/Settings';
+import { changeRep } from './factions';
 
 export interface RulesEvents {
   item(id: string, delta: number): void;
@@ -30,11 +31,24 @@ export interface RulesEvents {
   heal(n: number): void;
   toxin(n: number): void;
   recruit(id: string): void;
+  /** Something a companion may have an opinion about (dialogue choices). */
+  act?(action: CompanionAction): void;
+}
+
+/**
+ * Story variables: a target written `$name` means the location id stored in
+ * world flag `var:name` (radiant quests pick their place at random).
+ */
+export function resolveVar(s: GameStateData, id: string): string {
+  if (!id.startsWith('$')) return id;
+  const v = s.world.flags[`var:${id.slice(1)}`];
+  return typeof v === 'string' ? v : id;
 }
 
 export function evalCondition(s: GameStateData, c: Condition): boolean {
   if ('not' in c) return !evalCondition(s, c.not);
   if ('any' in c) return c.any.some((x) => evalCondition(s, x));
+  if ('all' in c) return c.all.every((x) => evalCondition(s, x));
   if ('flag' in c) {
     const v = s.world.flags[c.flag];
     if (c.eq !== undefined) return v === c.eq;
@@ -63,6 +77,15 @@ export function evalCondition(s: GameStateData, c: Condition): boolean {
   }
   if ('affinity' in c) return (s.companions[c.affinity]?.affinity ?? 0) >= c.gte;
   if ('caps' in c) return s.caps >= c.caps;
+  if ('companion' in c) {
+    const cs = s.companions[c.companion];
+    if (!cs) return false;
+    if (c.is === 'active') return cs.active && !cs.waiting;
+    if (c.is === 'waiting') return cs.active && !!cs.waiting;
+    if (c.is === 'home') return cs.recruited && !cs.active && !cs.left;
+    if (c.is === 'left') return !!cs.left && !cs.active;
+    return cs.recruited;
+  }
   return false;
 }
 
@@ -99,8 +122,7 @@ export function applyEffect(s: GameStateData, e: Effect, ev: RulesEvents): void 
   else if ('completeQuest' in e) ev.completeQuest(e.completeQuest);
   else if ('failQuest' in e) ev.failQuest(e.failQuest);
   else if ('faction' in e) {
-    s.factions[e.faction.id] = Math.max(-100, Math.min(100, (s.factions[e.faction.id] ?? 0) + e.faction.delta));
-    ev.faction(e.faction.id, e.faction.delta);
+    for (const c of changeRep(s, e.faction.id, e.faction.delta)) ev.faction(c.id, c.delta);
   } else if ('affinity' in e) {
     const c = (s.companions[e.affinity.id] ??= { affinity: 0, recruited: false, active: false });
     c.affinity = Math.max(-100, Math.min(100, c.affinity + e.affinity.delta));
@@ -111,6 +133,7 @@ export function applyEffect(s: GameStateData, e: Effect, ev: RulesEvents): void 
   else if ('heal' in e) ev.heal(e.heal);
   else if ('openTrade' in e) ev.openTrade(e.openTrade);
   else if ('teleport' in e) ev.teleport(e.teleport);
+  else if ('act' in e) ev.act?.(e.act);
 }
 
 export function applyEffects(s: GameStateData, effects: readonly Effect[] | undefined, ev: RulesEvents): void {

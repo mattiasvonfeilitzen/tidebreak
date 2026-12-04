@@ -20,6 +20,8 @@ export interface TouchButtonDef {
   def: TouchButtonLayout;
   /** Hold (true) or tap (false). */
   hold: boolean;
+  /** Action for a long press (the short press fires on release instead). */
+  long?: Action;
 }
 
 export const TOUCH_BUTTONS: TouchButtonDef[] = [
@@ -29,9 +31,10 @@ export const TOUCH_BUTTONS: TouchButtonDef[] = [
   { id: 'crouch', action: 'crouch', label: 'touch.crouch', icon: '⤓', def: { x: 0.76, y: 0.86, size: 54 }, hold: false },
   { id: 'reload', action: 'reload', label: 'touch.reload', icon: '↻', def: { x: 0.76, y: 0.42, size: 50 }, hold: false },
   { id: 'interact', action: 'interact', label: 'touch.interact', icon: '✋', def: { x: 0.66, y: 0.62, size: 56 }, hold: false },
-  { id: 'weapon', action: 'weaponNext', label: 'touch.weapon', icon: '⟳', def: { x: 0.94, y: 0.22, size: 50 }, hold: false },
+  { id: 'weapon', action: 'weaponNext', long: 'weaponWheel', label: 'touch.weapon', icon: '⟳', def: { x: 0.94, y: 0.22, size: 50 }, hold: false },
   { id: 'focus', action: 'focus', label: 'touch.focus', icon: '◎', def: { x: 0.84, y: 0.24, size: 50 }, hold: false },
   { id: 'grenade', action: 'grenade', label: 'touch.grenade', icon: '✹', def: { x: 0.66, y: 0.84, size: 48 }, hold: false },
+  { id: 'command', action: 'command', label: 'touch.command', icon: '⚑', def: { x: 0.56, y: 0.84, size: 44 }, hold: false },
   { id: 'pip', action: 'pip', label: 'touch.pip', icon: '▤', def: { x: 0.05, y: 0.1, size: 48 }, hold: false },
   { id: 'pause', action: 'pause', label: 'menu.paused', icon: 'Ⅱ', def: { x: 0.12, y: 0.1, size: 44 }, hold: false },
 ];
@@ -45,6 +48,8 @@ export class TouchControls {
   private stickOrigin = { x: 0, y: 0 };
   private lookTouches = new Map<number, { x: number; y: number }>();
   private buttonTouches = new Map<number, string>();
+  /** Pending long-press timers per touch (-1 once fired). */
+  private longPress = new Map<number, number>();
   private editing = false;
   private selected: string | null = null;
   visible = false;
@@ -160,7 +165,13 @@ export class TouchControls {
         this.buttonTouches.set(id, btn);
         this.buttons.get(btn)!.classList.add('down');
         if (def.hold) this.input.setVirtual(def.action, `touch-${btn}`, true);
-        else this.input.tap(def.action);
+        else if (def.long) {
+          const long = def.long;
+          this.longPress.set(id, window.setTimeout(() => {
+            this.longPress.set(id, -1);
+            this.input.tap(long);
+          }, 420));
+        } else this.input.tap(def.action);
         if (btn === 'fire') this.lookTouches.set(id, { x, y });
         continue;
       }
@@ -242,6 +253,15 @@ export class TouchControls {
         this.buttons.get(btn)!.classList.remove('down');
         const def = TOUCH_BUTTONS.find((b) => b.id === btn)!;
         if (def.hold) this.input.setVirtual(def.action, `touch-${btn}`, false);
+        const lp = this.longPress.get(id);
+        if (lp !== undefined) {
+          this.longPress.delete(id);
+          // Released before the long press fired: a plain tap.
+          if (lp !== -1) {
+            clearTimeout(lp);
+            this.input.tap(def.action);
+          }
+        }
       }
     }
   }

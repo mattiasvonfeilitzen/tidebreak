@@ -437,6 +437,74 @@ const containerShip: Prefab = (ctx, loc) => {
   flag(ctx, x + 40, keel, z + 3, 6, '#8a2a1a', '#d0c0a0');
 };
 
+/**
+ * Vera Sund's tanker: an upright, anchored oil tanker in open water. Deck at
+ * loc.pos[1], bridge house aft with a forest of antennas, a gangway down to a
+ * floating landing on the starboard side.
+ */
+const tanker: Prefab = (ctx, loc) => {
+  const rng = rngFor(loc);
+  const [x, deck, z] = loc.pos;
+  const L = 96,
+    W = 18;
+  const g = groundY(x, z);
+  for (let s = -L / 2; s < L / 2; s += 8) {
+    const taper = s >= L / 2 - 16 ? Math.max(0.3, 1 - (s - (L / 2 - 16)) / 18) : 1;
+    const w = W * taper;
+    // Hull below the waterline (dark), the rusty black topsides, and the deck plate.
+    ctx.box('concrete', x + s + 4, g, z, 8, -1.5 - g, w, { color: '#3a2420', uvScale: [3, 3] }, true, 'metal');
+    ctx.box('metal', x + s + 4, -1.5, z, 8, deck + 1.2, w, { color: rng.pick(['#2a2a2c', '#302a28', '#2c2826']), jitter: 0.05 }, true, 'metal');
+    ctx.box('metal', x + s + 4, deck - 0.3, z, 8, 0.3, w, { color: '#5a3a2a', uvScale: [2, 2] }, true, 'metal');
+    // Waterline stripe and a rail along both sides.
+    for (const sd of [-1, 1]) {
+      ctx.box('metal', x + s + 4, -0.2, z + sd * (w / 2 + 0.02), 8, 0.5, 0.04, { color: '#8a2a22' }, false);
+      ctx.box('metal', x + s + 4, deck + 0.95, z + sd * (w / 2 - 0.15), 8, 0.08, 0.08, { color: '#8a8070' }, false);
+      for (let k = 0; k < 8; k += 2) ctx.box('metal', x + s + k + 0.5, deck, z + sd * (w / 2 - 0.15), 0.08, 1, 0.08, { color: '#8a8070' }, false);
+    }
+  }
+  // Pipe runs and tank hatches down the middle of the deck.
+  for (let s = -L / 2 + 22; s < L / 2 - 14; s += 8) {
+    ctx.box('metal', x + s + 4, deck, z - 2.2, 8, 0.45, 0.45, { color: '#6a6a50' }, false);
+    ctx.box('metal', x + s + 4, deck, z - 1.4, 8, 0.3, 0.3, { color: '#7a5a30' }, false);
+    ctx.cyl('metal', x + s + 4, deck, z + 3.5, 1.1, 1.1, 0.6, 10, '#6a4a30', true);
+  }
+  // Bow: anchor chain into the water.
+  ctx.box('metal', x + L / 2 - 6, -1.6, z + 2.5, 0.4, deck + 1.6, 0.4, { color: '#4a3a30', rotY: 0.2 }, false);
+  // Bridge house aft: three decks of cabins with lit windows.
+  const bx = x - L / 2 + 10;
+  const levels = [
+    { w: 14, d: 16, h: 3 },
+    { w: 12, d: 14, h: 3 },
+    { w: 9, d: 18, h: 2.8 },
+  ];
+  let y = deck;
+  for (const [i, lv] of levels.entries()) {
+    ctx.box('metal', bx, y, z, lv.w, lv.h, lv.d, { color: i === 2 ? '#d8d2c4' : '#cac2b0', uvScale: [2, 1] }, true, 'metal');
+    for (const sd of [-1, 1]) for (let k = -lv.d / 2 + 2; k < lv.d / 2 - 1; k += 2.6) ctx.box(rng.chance(0.6) ? 'glowWarm' : 'prop', bx + sd * (lv.w / 2 + 0.03), y + 1.1, z + k, 0.04, 1, 1.4, { color: '#ffd9a0' }, false);
+    y += lv.h;
+  }
+  // Funnel and antennas: Vera listens to everyone.
+  ctx.box('metal', bx - 3, y, z, 3, 4, 3, { color: '#2a3a4a' });
+  ctx.box('metal', bx - 3, y + 2.6, z - 1.52, 3, 0.8, 0.04, { color: '#d0c040' }, false);
+  for (let k = 0; k < 5; k++) ctx.box('metal', bx + 1 + k * 0.6, y, z - 6 + k * 3, 0.12, rng.range(4, 9), 0.12, { color: '#9a9a9a' }, false);
+  ctx.cyl('metal', bx + 2, y + 2, z + 5, 1.4, 0.2, 0.5, 10, '#c0c0c0', false);
+  ctx.cyl('metal', bx + 2, y + 2.8, z - 5, 1.0, 0.15, 0.4, 10, '#c0c0c0', false);
+  if (ctx.inClip(bx, z)) ctx.light({ x: bx + 8, y: deck + 2, z, color: '#ffd9a0', intensity: 6, distance: 26 });
+  // Stairs up the bridge front.
+  for (let k = 0; k < 7; k++) ctx.box('metal', bx + 7.6 + (6 - k) * 0.5, deck + k * 0.42, z + 5.5, 0.5, 0.42, 1.6, { color: '#6a6a60' });
+  // Vera's market stall on deck: an awning, crates, a lantern.
+  ctx.box('wood', x - 4, deck, z - 6.5, 3, 1, 1.2, { color: '#6a5030' });
+  ctx.box('cloth', x - 4, deck + 2.4, z - 6, 4, 0.08, 3, { color: '#3a5a6a' }, false);
+  for (const sx of [-6, -2]) ctx.box('wood', x + sx, deck, z - 7.4, 0.12, 2.4, 0.12, { color: '#4a3a2a' }, false);
+  if (ctx.inClip(x, z)) ctx.light({ x: x - 4, y: deck + 2, z: z - 6, color: '#ffc880', intensity: 4, distance: 14 });
+  // Gangway: a floating landing and a stair down the starboard side.
+  const gz = z + W / 2;
+  ctx.box('wood', x + 12, -0.6, gz + 3, 10, 0.6, 4, { color: '#6a5a40' });
+  if (ctx.inClip(x + 12, gz + 3)) ctx.markers.push({ id: `${loc.id}_landing`, x: x + 12, y: 0.2, z: gz + 3 });
+  const steps = Math.ceil((deck + 0.2) / 0.4);
+  for (let k = 0; k < steps; k++) ctx.box('metal', x + 7 - k * 0.55, -0.2 + k * 0.4, gz + 0.9, 0.6, 0.4, 1.6, { color: '#5a5a50' });
+};
+
 /** Lighthouse on a rock islet; still lit by someone, every night. */
 const lighthouse: Prefab = (ctx, loc) => {
   const rng = rngFor(loc);
@@ -717,6 +785,310 @@ const arcology: Prefab = (ctx, loc) => {
   ctx.geo('glowCyan').cylinder(x, base + 40, z, 0.8, 0.8, 1.2, 8, '#fff');
 };
 
+// ================================================================ settlements (phase 5)
+// Contract: docs/SETTLEMENTS.md. Every settlement prefab has a flat, solid
+// deck at loc.pos[1] centred on loc.pos (the build area in data/settlements.ts)
+// and a workshop bench that opens build mode once the settlement is claimed.
+// They all have a `span`, so they draw through ctx.box/cyl/prism/collider only.
+
+/** Workshop bench: a table with a vice and a toolbox, plus the interactable that opens build mode. */
+function workshop(ctx: ChunkCtx, sid: string, x: number, y: number, z: number, alongX = true): void {
+  const w = alongX ? 2.4 : 1.0,
+    d = alongX ? 1.0 : 2.4;
+  ctx.box('wood', x, y, z, w, 0.95, d, { color: '#6b4a2e', jitter: 0.15 });
+  ctx.box('metal', x, y + 0.95, z, w, 0.05, d, { color: '#4a4a44' }, false);
+  ctx.box('prop', x - (alongX ? 0.6 : 0), y + 1.0, z - (alongX ? 0 : 0.6), 0.4, 0.2, 0.3, { color: '#b03a2a' }, false);
+  ctx.box('metal', x + (alongX ? 0.7 : 0), y + 1.0, z + (alongX ? 0 : 0.7), 0.14, 0.3, 0.14, { color: '#8a8a80' }, false);
+  if (ctx.inClip(x, z)) ctx.interactables.push({ id: `${sid}_workbench`, kind: 'workshop', x, y: y + 0.9, z, data: { settlement: sid } });
+}
+
+/** A two-stop lift (waterline ↔ deck); the Game rides between the stops. */
+function lift(ctx: ChunkCtx, loc: LocationDef, base: [number, number, number], top: [number, number, number]): void {
+  const stops = [
+    { x: base[0], y: base[1], z: base[2], kind: 'base' as const },
+    { x: top[0], y: top[1], z: top[2], kind: 'roof' as const },
+  ];
+  stops.forEach((st, n) => {
+    if (ctx.inClip(st.x, st.z)) ctx.interactables.push({ id: `elev:${loc.id}:${n}`, kind: 'elevator', x: st.x, y: st.y + 1.2, z: st.z, data: { stops, index: n } });
+  });
+}
+
+/** Straight flight of steps from (x0, yLow) rising along `dir` (±1 on X) to yHigh; returns the top step's x. */
+function stepsX(ctx: ChunkCtx, x0: number, z: number, yLow: number, yHigh: number, dir: number, key: MatKey, color: string, width = 1.6): number {
+  const n = Math.max(1, Math.ceil((yHigh - yLow) / 0.4));
+  const rise = (yHigh - yLow) / n;
+  let sx = x0;
+  for (let k = 0; k < n; k++) {
+    sx = x0 + dir * k * 0.55;
+    ctx.box(key, sx, yLow + k * rise, z, 0.6, rise, width, { color, jitter: 0.1 });
+  }
+  return sx;
+}
+
+/**
+ * Pontonen: a steel work pontoon (24 × 24 m) that ran aground on a drowned
+ * motorway bridge between Kransjön and Sänkan. It no longer floats, so its
+ * deck is a fixed build surface. The roadway surfaces at ebb.
+ */
+const settlementPontoon: Prefab = (ctx, loc) => {
+  const rng = rngFor(loc);
+  const [x, deck, z] = loc.pos;
+  const g = groundY(x, z);
+  const T = 8; // deck tile (3 × 3 tiles)
+  // The bridge: piers and a roadway whose top is just above the water at ebb.
+  for (let s = -56; s < 48; s += 8) {
+    if (s === 32) continue; // collapsed span
+    ctx.box('concrete', x + s + 4, -2.0, z, 8, 0.8, 11, { color: s % 16 ? '#6e706a' : '#64665f', uvScale: [4, 4], jitter: 0.08 });
+    ctx.box('prop', x + s + 4, -1.19, z, 7.6, 0.02, 0.2, { color: '#c8c0a0' }, false); // centre line
+  }
+  for (let s = -56; s < 48; s += 16) ctx.box('concrete', x + s + 4, g, z, 3, -2.0 - g, 6, { color: '#5a5c56', uvScale: [4, 4] });
+  for (const sd of [-1, 1]) for (const s of [-50, -36, 20, 42]) ctx.box('concrete', x + s, -1.2, z + sd * 5.3, 4, 0.5, 0.3, { color: '#7a7c74' });
+  // A sign gantry stump: the road went somewhere once.
+  ctx.box('metal', x + 44, -1.2, z - 5.6, 0.3, 5.5, 0.3, { color: '#5a6a6a' });
+  ctx.box('metal', x + 44, 3.4, z - 3.4, 0.1, 1.6, 4, { color: '#2a5a8a' }, false);
+  ctx.box('prop', x + 44.06, 3.9, z - 3.4, 0.02, 0.5, 3, { color: '#d8d8d0' }, false);
+  // Hull and deck plate, tile by tile so each chunk gets its share.
+  for (let i = -1; i <= 1; i++)
+    for (let j = -1; j <= 1; j++) {
+      ctx.box('metal', x + i * T, -1.2, z + j * T, T, deck - 0.3 + 1.2, T, { color: rng.pick(['#3a3430', '#40362e', '#36302c']), jitter: 0.06 }, true, 'metal');
+      ctx.box('metal', x + i * T, deck - 0.3, z + j * T, T, 0.3, T, { color: '#6a6258', uvScale: [2, 2], jitter: 0.1 }, true, 'metal');
+    }
+  // Waterline stripe and rub rail.
+  for (const sd of [-1, 1]) {
+    ctx.box('metal', x, 0.0, z + sd * 12.02, 24, 0.5, 0.04, { color: '#8a2a22' }, false);
+    ctx.box('metal', x + sd * 12.02, 0.0, z, 0.04, 0.5, 24, { color: '#8a2a22' }, false);
+    ctx.box('wood', x, deck - 0.6, z + sd * 12.1, 24, 0.3, 0.2, { color: '#4a3a2a' }, false);
+    ctx.box('wood', x + sd * 12.1, deck - 0.6, z, 0.2, 0.3, 24, { color: '#4a3a2a' }, false);
+  }
+  // Edvin's site hut, with the bridge crew's sign.
+  shack(ctx, x - 8, deck, z - 8.5, 5, 4, '#c8a030', 's', '#6a6a62');
+  ctx.box('prop', x - 8, deck + 2.6, z - 6.47, 3, 0.4, 0.04, { color: '#e0d8b8' }, false);
+  crates(ctx, x - 9.5, deck, z - 3.5, 3, rng, 1.2);
+  barrel(ctx, x - 4.6, deck, z - 9.8, '#3a5a6a');
+  // Mast with a working lamp and Brolaget's pennant.
+  ctx.box('metal', x + 10.5, deck, z - 10.5, 0.16, 6.5, 0.16, { color: '#8a8a80' });
+  ctx.box('glowWarm', x + 10.5, deck + 6.5, z - 10.5, 0.3, 0.35, 0.3, {}, false);
+  ctx.box('cloth', x + 11.2, deck + 5.4, z - 10.5, 1.2, 0.6, 0.02, { color: '#d0a020' }, false);
+  ctx.light({ x: x + 10.5, y: deck + 6.2, z: z - 10.5, color: '#ffc070', intensity: 4, distance: 24 });
+  ctx.light({ x: x - 8, y: deck + 2, z: z - 5.5, color: '#ffb060', intensity: 2.5, distance: 10, flicker: true });
+  workshop(ctx, loc.id, x + 4.5, deck, z - 10.6);
+  // Landing on the west side and steps up the hull.
+  ctx.box('wood', x - 17.5, -0.1, z + 6, 5, 0.6, 3.6, { color: '#6a5a40', jitter: 0.15 });
+  for (const [px, pz] of [[-19.7, 4.4], [-15.3, 4.4], [-19.7, 7.6], [-15.3, 7.6]] as const) ctx.box('wood', x + px, -2.0, z + pz, 0.25, 2.0, 0.25, { color: '#4a3a2a' }, false);
+  stepsX(ctx, x - 15.6, z + 6, 0.5, deck, 1, 'metal', '#5a5a50');
+  ctx.box('metal', x - 14, 0.5, z + 6.85, 3.6, 0.06, 0.06, { color: '#9a9a90' }, false);
+  if (ctx.inClip(x, z)) ctx.markers.push({ id: `${loc.id}_center`, x, y: deck, z });
+};
+
+/**
+ * Tankfartyget Sigrid: a tanker at anchor west of Rostbukten. The bridge
+ * house is aft; the build area is the clear foredeck centred on loc.pos,
+ * with three metres of water on either side for floaters.
+ */
+const settlementTanker: Prefab = (ctx, loc) => {
+  const rng = rngFor(loc);
+  const [x, deck, z] = loc.pos;
+  const g = groundY(x, z);
+  const W = 22,
+    AFT = -50,
+    BOW = 38;
+  for (let s = AFT; s < BOW; s += 8) {
+    const taper = s >= 22 ? Math.max(0.35, 1 - (s + 8 - 22) / 22) : 1;
+    const w = W * taper;
+    const cx = x + s + 4;
+    ctx.box('concrete', cx, g, z, 8, -1.5 - g, w, { color: '#5a2420', uvScale: [3, 3] }, true, 'metal');
+    ctx.box('metal', cx, -1.5, z, 8, deck - 0.3 + 1.5, w, { color: rng.pick(['#26362e', '#2a3a32', '#243028']), jitter: 0.05 }, true, 'metal');
+    ctx.box('metal', cx, deck - 0.3, z, 8, 0.3, w, { color: '#6a4a36', uvScale: [2, 2], jitter: 0.08 }, true, 'metal');
+    for (const sd of [-1, 1]) {
+      ctx.box('metal', cx, -0.2, z + sd * (w / 2 + 0.02), 8, 0.5, 0.04, { color: '#d8d0c0' }, false);
+      // Rail (no colliders: the gangway tops out over it).
+      ctx.box('metal', cx, deck + 0.95, z + sd * (w / 2 - 0.15), 8, 0.08, 0.08, { color: '#8a8070' }, false);
+      for (let k = 0; k < 8; k += 2) ctx.box('metal', x + s + k + 0.5, deck, z + sd * (w / 2 - 0.15), 0.08, 1, 0.08, { color: '#8a8070' }, false);
+    }
+  }
+  // Name boards on the bow.
+  for (const sd of [-1, 1]) ctx.box('prop', x + 26, deck - 2.4, z + sd * (W * 0.62 / 2 + 0.05), 6, 1.0, 0.04, { color: '#e0dccc' }, false);
+  // Aft of the build area: pipe runs and tank hatches.
+  for (let s = -30; s < -16; s += 7) {
+    ctx.box('metal', x + s + 3.5, deck, z - 2.2, 7, 0.45, 0.45, { color: '#6a6a50' }, false);
+    ctx.box('metal', x + s + 3.5, deck, z - 1.4, 7, 0.3, 0.3, { color: '#7a5a30' }, false);
+    ctx.cyl('metal', x + s + 3.5, deck, z + 4, 1.1, 1.1, 0.6, 10, '#6a4a30', true);
+  }
+  // Bow: anchor winch and the chain down into the water.
+  ctx.cyl('metal', x + 30, deck, z - 2, 0.9, 0.9, 1.0, 10, '#4a4a44', true);
+  ctx.box('metal', x + 33, -1.6, z - 2.5, 0.4, deck + 1.6, 0.4, { color: '#4a3a30', rotY: 0.2 }, false);
+  // Bridge house aft.
+  const bx = x - 40;
+  const levels = [
+    { w: 14, d: 18, h: 3 },
+    { w: 11, d: 15, h: 3 },
+    { w: 8, d: 20, h: 2.8 },
+  ];
+  let y = deck;
+  for (const [i, lv] of levels.entries()) {
+    ctx.box('metal', bx, y, z, lv.w, lv.h, lv.d, { color: i === 2 ? '#dcd6c6' : '#c8bea8', uvScale: [2, 1] }, true, 'metal');
+    for (const sd of [-1, 1]) for (let k = -lv.d / 2 + 2; k < lv.d / 2 - 1; k += 2.6) ctx.box(rng.chance(0.4) ? 'glowWarm' : 'prop', bx + sd * (lv.w / 2 + 0.03), y + 1.1, z + k, 0.04, 1, 1.4, { color: '#1a2228' }, false);
+    y += lv.h;
+  }
+  // Funnel in the old line's colours, with a Rostkrok rag still tied to it.
+  ctx.box('metal', bx - 3, y, z, 3.2, 4.5, 3.2, { color: '#2a3a32' });
+  ctx.box('metal', bx - 3, y + 2.8, z, 3.24, 0.7, 3.24, { color: '#e0dccc' }, false);
+  ctx.box('metal', bx - 3, y + 3.0, z, 3.26, 0.25, 3.26, { color: '#a02a22' }, false);
+  ctx.box('cloth', bx - 3, y + 4.5, z + 1.7, 0.04, 0.9, 1.2, { color: '#8a2a1a' }, false);
+  for (let k = 0; k < 3; k++) ctx.box('metal', bx + 1 + k * 0.8, y, z - 5 + k * 4, 0.12, rng.range(3, 6), 0.12, { color: '#9a9a9a' }, false);
+  ctx.light({ x: bx + 8, y: deck + 3, z, color: '#ffd9a0', intensity: 5, distance: 24 });
+  // Rostkrok leftovers by the bridge house: sheet barricades and a burn drum.
+  sheet(ctx, x - 30, deck, z + 7, 3.2, 1.6, false, rng.pick(RUST));
+  sheet(ctx, x - 30, deck, z - 7, 3.2, 1.6, false, rng.pick(RUST));
+  fire(ctx, x - 24, deck, z + 7.5);
+  workshop(ctx, loc.id, x - 8, deck, z - 9.2);
+  ctx.light({ x: x - 8, y: deck + 2.2, z: z - 8, color: '#ffc880', intensity: 3, distance: 12 });
+  // Gangway: a landing on the starboard side and a stair up along the hull.
+  const gz = z + W / 2;
+  ctx.box('wood', x + 27, -0.1, gz + 3, 8, 0.6, 4, { color: '#6a5a40' });
+  stepsX(ctx, x + 22.6, gz + 0.9, 0.5, deck, -1, 'metal', '#5a5a50');
+  if (ctx.inClip(x, z)) ctx.markers.push({ id: `${loc.id}_center`, x, y: deck, z });
+};
+
+/**
+ * Gamla vattentornet: a mushroom-shaped water tower in Kelpskogen. The flat
+ * top of the tank (radius 13.6 m) is the build area; a parapet runs round the
+ * rim and the old service lift runs from a landing at the foot.
+ */
+const waterTower: Prefab = (ctx, loc) => {
+  const rng = rngFor(loc);
+  const [x, top, z] = loc.pos;
+  const g = groundY(x, z);
+  const R = 13.6,
+    shaftR = 3.6,
+    bowl0 = top - 9,
+    wall0 = top - 3.5;
+  ctx.cyl('concrete', x, g - 0.3, z, 6, 5.5, 1.4, 14, '#7a7a70', true);
+  ctx.cyl('concrete', x, g, z, shaftR, shaftR, bowl0 - g, 16, '#b8b2a4', true);
+  for (let k = 0; k < 8; k++) {
+    const a = (k / 8) * Math.PI * 2;
+    ctx.box('concrete', x + Math.cos(a) * (shaftR + 0.15), g, z + Math.sin(a) * (shaftR + 0.15), 0.4, bowl0 - g, 0.4, { color: '#a8a294' }, false);
+  }
+  for (let k = 0; k < 4; k++) ctx.box('prop', x - shaftR - 0.02, g + 6 + k * 3.2, z, 0.04, 1.2, 0.5, { color: '#1a2228' }, false);
+  ctx.cyl('concrete', x, bowl0, z, shaftR, R, wall0 - bowl0, 24, '#aca696', false);
+  ctx.cyl('concrete', x, wall0, z, R, R, top - wall0 - 0.25, 28, '#c4bcaa', false);
+  ctx.cyl('concrete', x, top - 0.25, z, R + 0.15, R + 0.15, 0.25, 28, '#8a8a80', false);
+  // Walkable top: strip colliders that follow the round tank.
+  for (let sx = -Math.ceil(R); sx < Math.ceil(R); sx++) {
+    const edge = Math.max(Math.abs(sx), Math.abs(sx + 1));
+    if (edge >= R) continue;
+    const hz = Math.sqrt(R * R - edge * edge);
+    ctx.collider(x + sx, wall0, z - hz, x + sx + 1, top, z + hz, 'concrete');
+  }
+  // Parapet: visual segments, small colliders on a tighter ring.
+  for (let k = 0; k < 48; k++) {
+    const a = (k / 48) * Math.PI * 2;
+    ctx.box('concrete', x + Math.cos(a) * (R - 0.15), top, z + Math.sin(a) * (R - 0.15), 1.85, 0.9, 0.22, { color: '#9a9488', rotY: -a + Math.PI / 2 }, false);
+  }
+  for (let k = 0; k < 64; k++) {
+    const a = (k / 64) * Math.PI * 2;
+    const px = x + Math.cos(a) * (R - 0.2),
+      pz = z + Math.sin(a) * (R - 0.2);
+    ctx.collider(px - 0.35, top, pz - 0.35, px + 0.35, top + 0.9, pz + 0.35, 'concrete');
+  }
+  // Lift house at the rim and the landing at the foot.
+  ctx.box('concrete', x + 11.2, top, z, 2.2, 2.6, 2.6, { color: '#8a8478' });
+  ctx.box('metal', x + 10.08, top, z, 0.04, 2.1, 1.2, { color: '#4a5258' }, false);
+  ctx.box('glowWarm', x + 10.06, top + 2.25, z, 0.04, 0.15, 0.5, {}, false);
+  ctx.light({ x: x + 9.6, y: top + 2.4, z, color: '#ffc070', intensity: 3, distance: 14 });
+  const lx = x + shaftR + 2.5;
+  ctx.box('concrete', lx, 2.2, z, 5, 0.4, 4, { color: '#7a7c76' });
+  for (const [px, pz] of [[-2.2, -1.7], [2.2, -1.7], [-2.2, 1.7], [2.2, 1.7]] as const) ctx.box('metal', lx + px, g, z + pz, 0.25, 2.2 - g, 0.25, { color: '#3a3c3a' }, false);
+  ctx.box('metal', x + shaftR + 0.03, 2.6, z, 0.06, 2.3, 1.5, { color: '#4a5258' }, false);
+  ctx.box('glowCyan', x + shaftR + 0.06, 5.0, z, 0.04, 0.12, 0.5, {}, false);
+  // Steps down to the water on the far side of the landing.
+  for (let k = 0; k < 6; k++) ctx.box('concrete', lx + 2.8 + k * 0.55, 2.2 - (k + 1) * 0.4, z, 0.6, 0.4, 2, { color: '#6a6a62' });
+  lift(ctx, loc, [lx - 0.5, 2.6, z], [x + 9.4, top, z]);
+  // Rusty service ladder up the far side of the shaft (decor), an antenna and a lamp.
+  for (const s of [-0.3, 0.3]) ctx.box('metal', x - shaftR - 0.25, g, z + s, 0.06, bowl0 - g, 0.06, { color: '#6a3a22' }, false);
+  for (let yy = g + 0.5; yy < bowl0; yy += 1.2) ctx.box('metal', x - shaftR - 0.25, yy, z, 0.06, 0.05, 0.6, { color: '#6a3a22' }, false);
+  ctx.box('metal', x - 11.5, top, z + 4, 0.1, 6, 0.1, { color: '#8a8a80' }, false);
+  ctx.box('glowRed', x - 11.5, top + 6, z + 4, 0.2, 0.2, 0.2, {}, false);
+  workshop(ctx, loc.id, x - 6, top, z - 7);
+  ctx.light({ x: x - 6, y: top + 2.2, z: z - 6, color: '#ffb060', intensity: 2.5, distance: 12, flicker: true });
+  for (let i = 0; i < 10; i++) {
+    const a = rng.range(0, Math.PI * 2),
+      r = rng.range(6, 14);
+    const kx = x + Math.cos(a) * r,
+      kz = z + Math.sin(a) * r;
+    if (ctx.inClip(kx, kz)) kelp(ctx, kx, kz, g, rng);
+  }
+  if (ctx.inClip(x, z)) ctx.markers.push({ id: `${loc.id}_center`, x, y: top, z });
+};
+
+/**
+ * Observationsdäcket: the tourist deck on top of Glasrevet's tallest glass
+ * tower. Decking boards, a glass parapet with coin binoculars, the Konsortiet
+ * caretaker's booth and sensor mast in two corners, and a lift from a ledge
+ * just above the waterline.
+ */
+const observationDeck: Prefab = (ctx, loc) => {
+  const [x, top, z] = loc.pos;
+  const g = groundY(x, z) - 0.3;
+  const S = 34,
+    h = S / 2;
+  // Tower body in quarters (so chunks share it) and the deck.
+  for (const i of [-1, 1])
+    for (const j of [-1, 1]) {
+      ctx.box('facade2', x + (i * h) / 2, g, z + (j * h) / 2, h, top - 0.3 - g, h, { color: 'rgb(140,165,178)', uvScale: [16, 24], skip: { py: true, ny: true } });
+      ctx.box('concrete', x + (i * h) / 2, top - 0.3, z + (j * h) / 2, h, 0.22, h, { color: '#77786f' });
+      ctx.box('wood', x + (i * h) / 2, top - 0.08, z + (j * h) / 2, h, 0.08, h, { color: '#8a7458', uvScale: [2, 2], jitter: 0.08 }, true, 'wood');
+    }
+  // Glass parapet: concrete curb, panes, and full-height colliders.
+  for (const sd of [-1, 1])
+    for (const half of [-1, 1]) {
+      const c = (half * h) / 2;
+      ctx.box('concrete', x + c, top, z + sd * (h - 0.15), h, 0.4, 0.3, { color: '#8a8b82' });
+      ctx.box('concrete', x + sd * (h - 0.15), top, z + c, 0.3, 0.4, h, { color: '#8a8b82' });
+      ctx.box('prop', x + c, top + 0.4, z + sd * (h - 0.15), h, 1.1, 0.04, { color: '#9fc0cc' }, false);
+      ctx.box('prop', x + sd * (h - 0.15), top + 0.4, z + c, 0.04, 1.1, h, { color: '#9fc0cc' }, false);
+      ctx.collider(x + c - h / 2, top, z + sd * (h - 0.15) - 0.15, x + c + h / 2, top + 1.5, z + sd * (h - 0.15) + 0.15, 'metal');
+      ctx.collider(x + sd * (h - 0.15) - 0.15, top, z + c - h / 2, x + sd * (h - 0.15) + 0.15, top + 1.5, z + c + h / 2, 'metal');
+    }
+  // Coin binoculars along the rail.
+  const bins: [number, number, number][] = [
+    [-16.2, -8, Math.PI / 2],
+    [-16.2, 8, Math.PI / 2],
+    [-8, 16.2, 0],
+    [8, 16.2, 0],
+    [-8, -16.2, 0],
+    [8, -16.2, 0],
+    [16.2, 9, Math.PI / 2],
+  ];
+  for (const [bx, bz, r] of bins) {
+    ctx.cyl('metal', x + bx, top, z + bz, 0.12, 0.12, 1.1, 6, '#3a6a7a', true);
+    ctx.box('metal', x + bx, top + 1.1, z + bz, 0.5, 0.25, 0.3, { color: '#3a6a7a', rotY: r }, false);
+  }
+  // The caretaker's booth (Konsortiet white) and the sensor mast.
+  ctx.box('metal', x - 15.4, top, z - 15.4, 2.6, 2.5, 2.6, { color: KONSORTIET_WHITE });
+  ctx.box('prop', x - 15.4, top + 1.1, z - 14.08, 2.0, 1.0, 0.03, { color: '#2a3a44' }, false);
+  ctx.box('glowCyan', x - 15.4, top + 2.3, z - 14.07, 1.6, 0.08, 0.02, {}, false);
+  for (const [lx, lz] of [[-0.7, -0.7], [0.7, -0.7], [-0.7, 0.7], [0.7, 0.7]] as const) ctx.box('metal', x + 15.4 + lx, top, z - 15.4 + lz, 0.12, 9, 0.12, { color: '#c8ccd0' }, false);
+  ctx.collider(x + 14.6, top, z - 16.2, x + 16.2, top + 9, z - 14.6, 'metal');
+  ctx.cyl('metal', x + 15.4, top + 9, z - 15.4, 1.1, 0.3, 0.5, 10, '#d8dcdc', false);
+  ctx.box('glowRed', x + 15.4, top + 9.5, z - 15.4, 0.3, 0.3, 0.3, {}, false);
+  ctx.light({ x: x + 15.4, y: top + 9.8, z: z - 15.4, color: '#ff2020', intensity: 3, distance: 30, flicker: true });
+  ctx.light({ x: x - 14, y: top + 2.2, z: z - 14, color: '#9fe8ff', intensity: 2.5, distance: 12 });
+  // Lift house on the east rim and the base ledge above high tide.
+  ctx.box('concrete', x + 15.4, top, z, 2.4, 2.8, 3, { color: '#6e6f68' });
+  ctx.box('metal', x + 14.18, top, z, 0.04, 2.2, 1.4, { color: '#4a5258' }, false);
+  ctx.box('prop', x + 14.17, top + 2.3, z, 0.02, 0.35, 2.2, { color: '#e0d8b8' }, false);
+  ctx.box('concrete', x + h + 1.5, 2.0, z, 3, 0.4, 4, { color: '#7a7c76' });
+  ctx.box('metal', x + h + 1.5, -1.0, z, 0.3, 3, 0.3, { color: '#3a3c3a' }, false);
+  ctx.box('metal', x + h + 0.03, 2.4, z, 0.06, 2.4, 1.8, { color: '#4a5258' }, false);
+  ctx.box('glowCyan', x + h + 0.06, 4.9, z, 0.07, 0.12, 0.5, {}, false);
+  lift(ctx, loc, [x + h + 1.5, 2.4, z], [x + 13.4, top, z]);
+  workshop(ctx, loc.id, x - 10, top, z + 12.5);
+  ctx.light({ x: x - 10, y: top + 2.2, z: z + 11.5, color: '#ffc880', intensity: 2.5, distance: 12 });
+  ctx.light({ x, y: top + 3, z, color: '#ffe0b0', intensity: 2, distance: 26 });
+  if (ctx.inClip(x, z)) ctx.markers.push({ id: `${loc.id}_center`, x, y: top, z });
+};
+
 export const ZONE_PREFABS: Record<string, Prefab> = {
   roof_camp: roofCamp,
   sky_garden: skyGarden,
@@ -731,6 +1103,7 @@ export const ZONE_PREFABS: Record<string, Prefab> = {
   pump_station: pumpStation,
   container_yard: containerYard,
   container_ship: containerShip,
+  tanker,
   lighthouse,
   lab_dome: labDome,
   sea_platform: seaPlatform,
@@ -740,4 +1113,8 @@ export const ZONE_PREFABS: Record<string, Prefab> = {
   mutant_nest: mutantNest,
   crashed_airship: crashedAirship,
   arcology,
+  settlement_pontoon: settlementPontoon,
+  settlement_tanker: settlementTanker,
+  water_tower: waterTower,
+  observation_deck: observationDeck,
 };

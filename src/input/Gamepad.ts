@@ -17,6 +17,7 @@ const BUTTONS: Record<number, Action> = {
   8: 'pip',
   9: 'pause',
   10: 'sprint',
+  11: 'command',
   12: 'weaponPrev',
   13: 'weaponNext',
   14: 'weaponWheel',

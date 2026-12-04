@@ -7,8 +7,8 @@
  */
 import type { GameStateData } from '../state/GameState';
 import type { ObjectiveDef, QuestStageDef } from '../data/types';
-import { QUEST, quest as questDef } from '../data';
-import { applyEffects, evalCondition, type RulesEvents } from './rules';
+import { QUEST, DIALOGUES, quest as questDef } from '../data';
+import { applyEffects, evalCondition, resolveVar, type RulesEvents } from './rules';
 import { count } from './inventory';
 import { tidePhase } from './time';
 
@@ -93,9 +93,11 @@ export class QuestEngine {
     const q = this.s.quests[id];
     if (!q || q.status !== 'active' || q.done.includes(objId)) return;
     const st = this.stageDef(id);
-    if (!st?.objectives.some((o) => o.id === objId)) return;
+    const o = st?.objectives.find((x) => x.id === objId);
+    if (!o) return;
     q.done.push(objId);
     this.ev.objective(id, objId);
+    applyEffects(this.s, o.effects, this.rulesEvents);
     this.check(id);
   }
 
@@ -104,11 +106,14 @@ export class QuestEngine {
     const q = this.s.quests[id];
     const st = this.stageDef(id);
     if (!q || !st || q.status !== 'active') return;
-    // Collect objectives are satisfied by inventory state.
+    // Collect objectives are satisfied by inventory state, flag objectives by world flags.
     for (const o of st.objectives) {
-      if (o.kind === 'collect' && !q.done.includes(o.id) && count(this.s.inventory, o.target) >= (o.count ?? 1)) {
+      if (q.done.includes(o.id)) continue;
+      if ((o.kind === 'collect' && count(this.s.inventory, o.target) >= (o.count ?? 1)) || (o.kind === 'flag' && this.s.world.flags[o.target])) {
         q.done.push(o.id);
         this.ev.objective(id, o.id);
+        applyEffects(this.s, o.effects, this.rulesEvents);
+        if (this.s.quests[id]?.stage !== st.n || this.s.quests[id]?.status !== 'active') return;
       }
     }
     const required = st.objectives.filter((o) => !o.optional);
@@ -153,12 +158,12 @@ export class QuestEngine {
   }
 
   // ---------------------------------------------------------------- notifications
-  private bump(kind: ObjectiveDef['kind'], target: string, n = 1): void {
+  private bump(kind: ObjectiveDef['kind'], target: string, n = 1, skip?: Set<string>): void {
     for (const id of this.active()) {
       const st = this.stageDef(id);
       const q = this.s.quests[id]!;
       for (const o of st?.objectives ?? []) {
-        if (o.kind !== kind || o.target !== target || q.done.includes(o.id)) continue;
+        if (o.kind !== kind || o.target !== target || q.done.includes(o.id) || skip?.has(`${id}/${o.id}`)) continue;
         if (o.requiresTide && tidePhase(this.s.world.time) !== o.requiresTide && kind !== 'collect') continue;
         const key = `q:${id}:${o.id}`;
         const v = ((this.s.world.flags[key] as number) || 0) + n;
@@ -172,8 +177,9 @@ export class QuestEngine {
     this.bump('kill', tag);
   }
   onTalk(npc: string): void {
-    // Talk objectives complete via dialogue effects; plain talk completes if no effect does.
-    this.bump('talk', npc);
+    // A talk objective that some dialogue choice completes explicitly waits for that
+    // choice; any other talk objective completes when the conversation ends.
+    this.bump('talk', npc, 1, explicitTalk());
   }
   onInteract(id: string): void {
     this.bump('interact', id);
@@ -182,10 +188,7 @@ export class QuestEngine {
     this.bump('build', buildable);
   }
   onFlag(): void {
-    for (const id of this.active()) {
-      const st = this.stageDef(id);
-      for (const o of st?.objectives ?? []) if (o.kind === 'flag' && this.s.world.flags[o.target]) this.completeObjective(id, o.id);
-    }
+    for (const id of this.active()) this.check(id);
   }
   onInventoryChanged(): void {
     for (const id of this.active()) this.check(id);
@@ -197,10 +200,22 @@ export class QuestEngine {
       const q = this.s.quests[id]!;
       for (const o of st?.objectives ?? []) {
         if ((o.kind !== 'goto' && o.kind !== 'dive') || q.done.includes(o.id)) continue;
-        const p = resolve(o.target);
+        const p = resolve(resolveVar(this.s, o.target));
         if (!p) continue;
         if (Math.hypot(p[0] - x, p[2] - z) < (o.radius ?? 10) && Math.abs(p[1] - y) < Math.max(12, o.radius ?? 10)) this.completeObjective(id, o.id);
       }
     }
   }
+}
+
+let explicit: Set<string> | null = null;
+/** "quest/objective" pairs that a dialogue effect completes explicitly. */
+function explicitTalk(): Set<string> {
+  if (explicit) return explicit;
+  explicit = new Set();
+  for (const d of DIALOGUES)
+    for (const n of d.nodes)
+      for (const e of [...(n.effects ?? []), ...n.options.flatMap((o) => o.effects ?? [])])
+        if ('completeObjective' in e) explicit.add(`${e.completeObjective.quest}/${e.completeObjective.objective}`);
+  return explicit;
 }

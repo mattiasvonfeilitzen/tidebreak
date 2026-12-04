@@ -8,14 +8,18 @@
  *                                          low HP ────▶ flee
  */
 import * as THREE from 'three';
-import type { EnemyDef } from '../data/types';
+import type { EnemyDef, ThrownInfo } from '../data/types';
+import type { ItemStack } from '../state/GameState';
 import { ENEMY } from '../data';
+import { levelScale } from './combat';
 import { moveCharacter, rayBox, type CollisionWorld, type Mover } from './physics';
 import { humanoid, mudcrab, raider, scoutDrone, type CharModel } from '../render/models/characters';
 import { kelpSerpent, raiderSkiff } from '../render/models/boat';
+import { armedHuman, bloater, consortiumMech, deepneck, eelSwarm, kamikazeDrone, kelpCreeper, leviathan, sentryTurret, waterRobot } from '../render/models/creatures';
+import { glow } from '../render/models/util';
 import { groundY } from '../world/City';
 import { clamp, damp, wrapAngle } from '../core/math';
-import { Rng } from '../core/Rng';
+import { Rng, hashString } from '../core/Rng';
 import { sfx } from '../audio/sfx';
 import type { BodyPart } from './combat';
 
@@ -32,6 +36,11 @@ export interface PlayerTarget {
   dead: boolean;
 }
 
+/** A companion enemies can pick as a target instead of the player. */
+export interface AllyTarget extends PlayerTarget {
+  id: string;
+}
+
 export interface EnemyHost {
   world: CollisionWorld;
   player: PlayerTarget;
@@ -40,7 +49,18 @@ export interface EnemyHost {
   storm?: number;
   /** Damage the player. */
   hitPlayer(dmg: number, type: EnemyDef['attack']['type'], from: THREE.Vector3, toxin?: number): void;
-  tracer(from: THREE.Vector3, to: THREE.Vector3): void;
+  tracer(from: THREE.Vector3, to: THREE.Vector3, color?: string): void;
+  /** Lob an explosive in an arc from `from` to land near `to` (bombers, bosses). */
+  lob?(from: THREE.Vector3, to: THREE.Vector3, info: ThrownInfo): void;
+  /** Camera shake (mech stomps). */
+  shake?(amount: number): void;
+  /** Companions in the world (enemies may go for them instead of you). */
+  allies?(): AllyTarget[];
+  hitAlly?(id: string, dmg: number, type: EnemyDef['attack']['type'], from: THREE.Vector3): void;
+  /** Reputation: does this enemy fight the player on sight? Default: yes. */
+  isHostile?(e: Enemy): boolean;
+  /** The player attacked a non-hostile faction member. */
+  onProvoked?(e: Enemy): void;
   fireBolt(from: THREE.Vector3, dir: THREE.Vector3, speed: number, dmg: number, type: EnemyDef['attack']['type']): void;
   onKilled(e: Enemy): void;
   /** A limb was crippled (HUD feedback). */
@@ -79,7 +99,7 @@ export class Enemy {
   animT = Math.random() * 10;
   hitFlash = 0;
   looted = false;
-  loot: { id: string; count: number }[] | null = null;
+  loot: ItemStack[] | null = null;
   caps = 0;
   /** Event-spawned enemies start in combat and ignore leash. */
   aggressive = false;
@@ -87,6 +107,15 @@ export class Enemy {
   limbs = { head: 1, arm: 1, leg: 1 };
   /** Seconds left stunned (EMP vs machines). */
   stunT = 0;
+  /** Current target when it isn't the player (a companion). */
+  target: AllyTarget | null = null;
+  /** Attacked by the player while its faction was not hostile: fights back regardless. */
+  provoked = false;
+  /** Legendary variant: tougher, golden halo, drops a legendary item. */
+  legendary = false;
+  /** Seconds until the next lob / special move (stomp). */
+  lobCd = 2 + Math.random() * 2;
+  specialCd = 0;
 
   /** Speed multiplier from crippled legs. */
   get speedMul(): number {
@@ -113,18 +142,8 @@ export class Enemy {
     this.maxHp = this.hp = Math.round(def.health * healthMul);
     this.dmgMul = dmgMul;
     this.body = { x: home.x, y: home.y, z: home.z, vx: 0, vy: 0, vz: 0, radius: def.radius, height: def.height, grounded: false, ground: null };
-    this.model =
-      def.model === 'mudcrab'
-        ? mudcrab(tint)
-        : def.model === 'scout_drone'
-          ? scoutDrone()
-          : def.model === 'raider'
-            ? raider(Math.floor(Math.random() * 6))
-            : def.model === 'raider_skiff'
-              ? raiderSkiff()
-              : def.model === 'kelp_serpent'
-                ? kelpSerpent(tint)
-                : humanoid({ outfit: 'raider' });
+    this.model = buildModel(def, tint);
+    if (def.scale) this.model.root.scale.setScalar(def.scale);
     this.model.root.position.set(home.x, home.y, home.z);
     this.yaw = Math.random() * Math.PI * 2;
     this.wanderTo.copy(home);
@@ -141,7 +160,7 @@ export class Enemy {
 
   /** World-space bounds for hit tests. */
   bounds(): { minX: number; minY: number; minZ: number; maxX: number; maxY: number; maxZ: number } {
-    const r = this.def.radius * (this.def.ai === 'drone' ? 1.3 : 1.05),
+    const r = this.def.radius * (this.def.flies ? 1.3 : 1.05),
       b = this.body;
     const y0 = this.def.flies ? b.y - this.def.height / 2 : b.y;
     return { minX: b.x - r, minY: y0, minZ: b.z - r, maxX: b.x + r, maxY: y0 + this.def.height, maxZ: b.z + r };
@@ -160,11 +179,29 @@ export class EnemyManager {
     const variants = def.variants ?? [{ minLevel: 1, suffix: '', healthMul: 1, damageMul: 1 }];
     let v = variants[0]!;
     for (const x of variants) if (x.minLevel <= level) v = x;
-    const e = new Enemy(id, def, v.suffix, tag, pos.clone(), v.healthMul, v.damageMul, v.tint);
-    if (defId === 'mudcrab' && tag !== 'bus') e.state = 'ambush';
+    const k = levelScale(level, def.boss);
+    const e = new Enemy(id, def, v.suffix, tag, pos.clone(), v.healthMul * k, v.damageMul * k, v.tint);
+    if ((defId === 'mudcrab' && tag !== 'bus') || def.ai === 'ambusher') e.state = 'ambush';
+    if (def.boss) e.aggressive = true;
+    // Legendary roll: deterministic per spawn id, never bosses, from level 5.
+    if (!def.boss && level >= 5 && legendaryChance(id, level)) this.makeLegendary(e);
     this.list.push(e);
     this.group.add(e.model.root);
     return e;
+  }
+
+  /** Turn an enemy legendary: triple health, harder hits, a golden halo. */
+  makeLegendary(e: Enemy): void {
+    if (e.legendary) return;
+    e.legendary = true;
+    e.maxHp = e.hp = e.maxHp * 3;
+    e.dmgMul *= 1.3;
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(e.def.radius * 1.4, 0.05, 4, 24), glow('#f0c060', 0.85));
+    ring.rotation.x = Math.PI / 2;
+    ring.position.y = e.def.flies ? 0 : 0.08;
+    e.model.root.add(ring);
+    e.model.pivots.halo = ring;
+    e.model.root.scale.multiplyScalar(1.1);
   }
 
   remove(e: Enemy): void {
@@ -180,7 +217,7 @@ export class EnemyManager {
   /** Hearing: alert enemies within `radius` of a noise. */
   noise(pos: THREE.Vector3, radius: number): void {
     for (const e of this.list) {
-      if (!e.alive) continue;
+      if (!e.alive || (!e.provoked && this.host.isHostile && !this.host.isHostile(e))) continue;
       const d = Math.hypot(e.body.x - pos.x, e.body.z - pos.z);
       if (d > radius * (e.def.hearing / 40)) continue;
       e.lastKnown.copy(pos);
@@ -201,6 +238,7 @@ export class EnemyManager {
       if (e.def.kind === 'human') sfx.raiderBark(e.center);
       if (e.def.kind === 'creature') sfx.crabClick(e.center);
       if (e.def.alarm) this.raiseAlarm(e);
+      if (e.def.ai === 'kamikaze') sfx.droneAlarm(e.center);
     }
   }
 
@@ -221,9 +259,12 @@ export class EnemyManager {
     let best: { enemy: Enemy; dist: number; point: THREE.Vector3; part: BodyPart } | null = null;
     for (const e of this.list) {
       if (!e.alive && !includeDead) continue;
-      const h = rayBox(o.x, o.y, o.z, d.x, d.y, d.z, e.bounds(), best ? best.dist : maxDist);
+      const bb = e.bounds();
+      // A projectile can start a step inside an enemy that walked into it: count that as a hit.
+      const inside = o.x > bb.minX && o.x < bb.maxX && o.y > bb.minY && o.y < bb.maxY && o.z > bb.minZ && o.z < bb.maxZ;
+      const h: { dist: number; x: number; y: number; z: number } | null = inside ? { dist: 0, x: o.x, y: o.y, z: o.z } : rayBox(o.x, o.y, o.z, d.x, d.y, d.z, bb, best ? best.dist : maxDist);
       if (!h) continue;
-      const point = new THREE.Vector3(h.x, h.y, h.z);
+      const point: THREE.Vector3 = new THREE.Vector3(h.x, h.y, h.z);
       best = { enemy: e, dist: h.dist, point, part: this.partAt(e, point) };
     }
     return best;
@@ -232,7 +273,7 @@ export class EnemyManager {
   private partAt(e: Enemy, p: THREE.Vector3): BodyPart {
     const b = e.bounds();
     const rel = (p.y - b.minY) / (b.maxY - b.minY);
-    if (e.def.ai === 'drone') return rel > 0.6 ? 'head' : 'torso';
+    if (e.def.flies || e.def.ai === 'turret' || e.def.ai === 'aquabot') return rel > 0.6 ? 'head' : 'torso';
     if (e.def.kind === 'creature') {
       // crab: front claws count as arms, eye stalks as head
       const fwdX = Math.sin(e.yaw),
@@ -250,8 +291,9 @@ export class EnemyManager {
   }
 
   /** Apply damage; returns true if it killed. `part` also wears down that limb. */
-  damage(e: Enemy, amount: number, from: THREE.Vector3, hitPoint: THREE.Vector3, part?: BodyPart, limbMul = 1): boolean {
+  damage(e: Enemy, amount: number, from: THREE.Vector3, hitPoint: THREE.Vector3, part?: BodyPart, limbMul = 1, byPlayer = true): boolean {
     if (!e.alive) return false;
+    if (byPlayer && !e.provoked && this.host.isHostile && !this.host.isHostile(e)) this.provoke(e);
     e.hp -= amount;
     if (part && part !== 'torso') {
       const before = e.limbs[part];
@@ -275,8 +317,21 @@ export class EnemyManager {
       return true;
     }
     sfx.enemyHurt(e.def.kind, e.center);
-    if (e.def.fleeAt && e.hp / e.maxHp < e.def.fleeAt && Math.random() < 0.6) this.setState(e, 'flee');
+    if (e.def.fleeAt && !e.def.boss && e.hp / e.maxHp < e.def.fleeAt && Math.random() < 0.6) this.setState(e, 'flee');
     return false;
+  }
+
+  /** A neutral faction member was attacked: it and its friends nearby fight back. */
+  private provoke(src: Enemy): void {
+    for (const e of this.list) {
+      if (!e.alive || e.def.faction !== src.def.faction || e.provoked) continue;
+      if (e !== src && Math.hypot(e.body.x - src.body.x, e.body.z - src.body.z) > 45) continue;
+      e.provoked = true;
+      e.awareness = 1;
+      e.lastKnown.set(this.host.player.x, this.host.player.y, this.host.player.z);
+      this.setState(e, 'combat');
+    }
+    this.host.onProvoked?.(src);
   }
 
   /** Highest awareness of any enemy (HUD stealth indicator). */
@@ -300,7 +355,7 @@ export class EnemyManager {
 
   // ------------------------------------------------------------------ AI
   private canSee(e: Enemy): boolean {
-    const p = this.host.player;
+    const p = this.tgt(e);
     if (p.dead) return false;
     const eye = tmpV.set(e.body.x, e.def.flies ? e.body.y : e.body.y + e.def.height * 0.85, e.body.z);
     const dx = p.x - eye.x,
@@ -330,7 +385,7 @@ export class EnemyManager {
   }
 
   private think(e: Enemy, dt: number): void {
-    const p = this.host.player;
+    const p = this.tgt(e);
     if (e.stunT > 0) {
       e.stunT -= dt;
       e.body.vx *= 0.9;
@@ -342,8 +397,18 @@ export class EnemyManager {
     e.stateT += dt;
     e.attackCd -= dt;
     e.thinkT -= dt;
+    // Neutral faction members go about their business.
+    if (!e.provoked && this.host.isHostile && !this.host.isHostile(e)) {
+      e.awareness = 0;
+      e.target = null;
+      e.windup = 0;
+      if (e.state !== 'idle') this.setState(e, 'idle');
+      this.behave(e, dt);
+      return;
+    }
     if (e.thinkT <= 0) {
       e.thinkT = 0.15;
+      e.target = this.pickTarget(e);
       e.sees = this.canSee(e);
       const dist = Math.hypot(p.x - e.body.x, p.z - e.body.z);
       if (e.sees) {
@@ -369,6 +434,10 @@ export class EnemyManager {
       }
       if (p.dead && e.state === 'combat') this.setState(e, 'idle');
     }
+    this.behave(e, dt);
+  }
+
+  private behave(e: Enemy, dt: number): void {
     switch (e.def.ai) {
       case 'drone':
         this.droneBehaviour(e, dt);
@@ -376,15 +445,65 @@ export class EnemyManager {
       case 'ranged':
         this.rangedBehaviour(e, dt);
         break;
+      case 'bomber':
+        this.rangedBehaviour(e, dt, 16);
+        this.tryLob(e, dt);
+        break;
+      case 'boss':
+        this.rangedBehaviour(e, dt, 9);
+        this.tryLob(e, dt);
+        break;
       case 'boat':
         this.boatBehaviour(e, dt);
         break;
       case 'serpent':
+      case 'swarm':
         this.serpentBehaviour(e, dt);
+        break;
+      case 'kamikaze':
+        this.kamikazeBehaviour(e, dt);
+        break;
+      case 'turret':
+        this.turretBehaviour(e, dt);
+        break;
+      case 'aquabot':
+        this.aquabotBehaviour(e, dt);
+        break;
+      case 'mech':
+        this.mechBehaviour(e, dt);
         break;
       default:
         this.meleeBehaviour(e, dt);
     }
+  }
+
+  /** The player, or a companion clearly closer than the player. */
+  private tgt(e: Enemy): PlayerTarget {
+    return e.target ?? this.host.player;
+  }
+
+  private pickTarget(e: Enemy): AllyTarget | null {
+    const allies = this.host.allies?.();
+    if (!allies?.length) return null;
+    const p = this.host.player;
+    const pd = p.dead ? Infinity : Math.hypot(p.x - e.body.x, p.z - e.body.z);
+    let best: AllyTarget | null = null,
+      bd = Math.min(20, pd * 0.7);
+    for (const a of allies) {
+      if (a.dead) continue;
+      const d = Math.hypot(a.x - e.body.x, a.z - e.body.z);
+      if (d < bd) {
+        bd = d;
+        best = a;
+      }
+    }
+    return best;
+  }
+
+  /** Damage whoever this enemy is fighting. */
+  private hit(e: Enemy, dmg: number, type: EnemyDef['attack']['type'], from: THREE.Vector3, toxin?: number): void {
+    if (e.target) this.host.hitAlly?.(e.target.id, dmg, type, from);
+    else this.host.hitPlayer(dmg, type, from, toxin);
   }
 
   /** Steer toward a target point at a given speed (ground / swim), with simple unsticking. */
@@ -424,7 +543,7 @@ export class EnemyManager {
   }
 
   private meleeBehaviour(e: Enemy, dt: number): void {
-    const p = this.host.player;
+    const p = this.tgt(e);
     const b = e.body;
     const dist = Math.hypot(p.x - b.x, p.z - b.z);
     const sp = e.def.speed * e.speedMul;
@@ -441,7 +560,7 @@ export class EnemyManager {
           const dy = Math.abs(p.y - b.y);
           if (dist < e.def.attack.range + 0.6 && dy < 1.8 && !p.dead) {
             const a = e.def.attack;
-            this.host.hitPlayer(a.damage * e.attackMul, a.type, e.center.clone(), a.toxin);
+            this.hit(e, a.damage * e.attackMul, a.type, e.center.clone(), a.toxin);
           }
           e.attackCd = 1 / e.def.attack.rate;
         }
@@ -449,7 +568,7 @@ export class EnemyManager {
         return;
       }
       if (dist < e.def.attack.range && e.attackCd <= 0 && Math.abs(p.y - b.y) < 1.8) {
-        e.windup = 0.35;
+        e.windup = e.def.attack.windup ?? 0.35;
         sfx.crabClick(e.center);
         return;
       }
@@ -465,8 +584,8 @@ export class EnemyManager {
     } else this.wander(e, dt, sp * 0.3);
   }
 
-  private rangedBehaviour(e: Enemy, dt: number): void {
-    const p = this.host.player;
+  private rangedBehaviour(e: Enemy, dt: number, pref = 12): void {
+    const p = this.tgt(e);
     const b = e.body;
     const dx = p.x - b.x,
       dz = p.z - b.z;
@@ -474,7 +593,6 @@ export class EnemyManager {
     const sp = e.def.speed * e.speedMul;
     if (e.state === 'combat') {
       // Keep preferred range, strafe; leash to home unless aggressive.
-      const pref = 12;
       let tx = b.x,
         tz = b.z;
       const nx = dx / (dist || 1),
@@ -512,28 +630,28 @@ export class EnemyManager {
   }
 
   private rangedShot(e: Enemy, dist: number): void {
-    const p = this.host.player;
+    const p = this.tgt(e);
     const muzzle = new THREE.Vector3();
     (e.model.pivots.muzzle ?? e.model.root).getWorldPosition(muzzle);
     const a = e.def.attack;
     const hitChance = clamp(0.62 - dist * 0.009 - (1 - Math.min(1, p.visibility)) * 0.2, 0.12, 0.85);
     const target = new THREE.Vector3(p.x, p.eyeY - 0.35, p.z);
-    sfx.shot('pistol', muzzle, 0.8);
+    sfx.shot(a.sound ?? 'pistol', muzzle, 0.8);
     if (Math.random() < hitChance) {
-      this.host.hitPlayer(a.damage * e.attackMul, a.type, muzzle);
-      this.host.tracer(muzzle, target);
+      this.hit(e, a.damage * e.attackMul, a.type, muzzle);
+      this.host.tracer(muzzle, target, a.tracer);
     } else {
       const miss = target.clone().add(new THREE.Vector3((Math.random() - 0.5) * 2.4, (Math.random() - 0.3) * 1.6, (Math.random() - 0.5) * 2.4));
       const dir = miss.sub(muzzle).normalize();
       const hit = this.host.world.raycast(muzzle.x, muzzle.y, muzzle.z, dir.x, dir.y, dir.z, 80);
       const end = muzzle.clone().addScaledVector(dir, hit ? hit.dist : 60);
-      this.host.tracer(muzzle, end);
+      this.host.tracer(muzzle, end, a.tracer);
       if (hit) this.host.effects.sparks(end, new THREE.Vector3(hit.nx, hit.ny, hit.nz));
     }
   }
 
   private droneBehaviour(e: Enemy, dt: number): void {
-    const p = this.host.player;
+    const p = this.tgt(e);
     const b = e.body;
     const floor = Math.max(groundY(b.x, b.z), this.host.waterLevel);
     let tx = e.home.x,
@@ -559,7 +677,7 @@ export class EnemyManager {
             const to = other.center.clone();
             this.host.tracer(from, to);
             sfx.shot('energy', from, 0.6);
-            this.damage(other, e.def.attack.damage * e.attackMul, from, to, 'torso');
+            this.damage(other, e.def.attack.damage * e.attackMul, from, to, 'torso', 1, false);
             e.attackCd = 1 / e.def.attack.rate + Math.random() * 0.5;
             return;
           }
@@ -612,7 +730,7 @@ export class EnemyManager {
    * the mounted gun. They steer away from shallows and walls.
    */
   private boatBehaviour(e: Enemy, dt: number): void {
-    const p = this.host.player;
+    const p = this.tgt(e);
     const b = e.body;
     const wl = this.host.waterLevel;
     let tx = e.home.x,
@@ -683,7 +801,7 @@ export class EnemyManager {
    * ram boats (the host decides what a hit on a driving player means).
    */
   private serpentBehaviour(e: Enemy, dt: number): void {
-    const p = this.host.player;
+    const p = this.tgt(e);
     const b = e.body;
     const wl = this.host.waterLevel;
     const floor = groundY(b.x, b.z);
@@ -703,20 +821,21 @@ export class EnemyManager {
         ty = p.y + 0.3;
         if (dist < e.def.attack.range + 0.8 && !p.dead) {
           const a = e.def.attack;
-          this.host.hitPlayer(a.damage * e.attackMul, a.type, e.center.clone(), a.toxin);
+          this.hit(e, a.damage * e.attackMul, a.type, e.center.clone(), a.toxin);
           e.windup = 0;
           e.attackCd = 1 / a.rate;
           e.strafe = -e.strafe;
           this.host.effects.splash(new THREE.Vector3(b.x, wl, b.z), 1.2);
         }
-      } else if (e.attackCd <= 0 && dist < 14) {
-        e.windup = 1.6;
+      } else if (e.attackCd <= 0 && dist < Math.max(14, e.def.attack.range * 3)) {
+        e.windup = e.def.attack.windup ?? 1.6;
         sfx.crabClick(e.center);
       } else {
         // Circle at a distance, under water.
         const ang = Math.atan2(b.z - p.z, b.x - p.x) + e.strafe * 0.9;
-        tx = p.x + Math.cos(ang) * 9;
-        tz = p.z + Math.sin(ang) * 9;
+        const orbit = Math.max(9, e.def.radius * 5);
+        tx = p.x + Math.cos(ang) * orbit;
+        tz = p.z + Math.sin(ang) * orbit;
         ty = Math.min(p.y - 1.5, wl - 1.5);
         sp = e.def.speed;
       }
@@ -748,6 +867,206 @@ export class EnemyManager {
     b.y = clamp(b.y + b.vy * dt, groundY(b.x, b.z) + 0.3, wl - 0.1);
   }
 
+  /** Throw an explosive at the player now and then (bombers, the Captain, the mech's rocket pod). */
+  private tryLob(e: Enemy, dt: number): void {
+    const l = e.def.lob;
+    if (!l || !this.host.lob || e.state !== 'combat') return;
+    e.lobCd -= dt;
+    if (e.lobCd > 0 || !e.sees) return;
+    const p = this.tgt(e);
+    const dist = Math.hypot(p.x - e.body.x, p.z - e.body.z);
+    if (dist < 5 || dist > 34) return;
+    e.lobCd = l.every * (0.8 + Math.random() * 0.4);
+    const from = new THREE.Vector3();
+    (e.model.pivots.pod_muzzle ?? e.model.pivots.muzzle ?? e.model.root).getWorldPosition(from);
+    from.y += 0.3;
+    const scatter = 0.6 + dist * 0.06;
+    const to = new THREE.Vector3(p.x + (Math.random() - 0.5) * scatter * 2, p.y, p.z + (Math.random() - 0.5) * scatter * 2);
+    this.host.lob(from, to, { damage: l.damage * e.attackMul, type: l.type ?? 'ballistic', radius: l.radius, fuse: 0, effect: l.toxin ? 'toxin' : 'frag' });
+    sfx.shot(e.def.ai === 'mech' ? 'heavy' : 'melee', from, 0.7);
+  }
+
+  /** Swim toward a point in 3D, staying between the bottom and the surface. */
+  private swimTo(e: Enemy, tx: number, ty: number, tz: number, sp: number, dt: number, lambda = 2.5): void {
+    const b = e.body;
+    const wl = this.host.waterLevel;
+    ty = clamp(ty, groundY(b.x, b.z) + 0.5, wl - 0.2);
+    const ddx = tx - b.x,
+      ddy = ty - b.y,
+      ddz = tz - b.z;
+    const d = Math.hypot(ddx, ddy, ddz) || 1;
+    const s = Math.min(sp, d * 2);
+    b.vx = damp(b.vx, (ddx / d) * s, lambda, dt);
+    b.vy = damp(b.vy, (ddy / d) * s, lambda, dt);
+    b.vz = damp(b.vz, (ddz / d) * s, lambda, dt);
+    const nx = b.x + b.vx * dt,
+      nz = b.z + b.vz * dt;
+    if (groundY(nx, nz) < wl - 0.6 && !this.host.world.raycast(b.x, b.y, b.z, b.vx, 0, b.vz, Math.hypot(b.vx, b.vz) * dt + e.def.radius)) {
+      b.x = nx;
+      b.z = nz;
+    } else e.strafe = -e.strafe;
+    b.y = clamp(b.y + b.vy * dt, groundY(b.x, b.z) + 0.3, wl - 0.1);
+  }
+
+  /** Kamikaze drones patrol like scouts, then dive straight at you and blow up. */
+  private kamikazeBehaviour(e: Enemy, dt: number): void {
+    if (e.state !== 'combat') {
+      this.droneBehaviour(e, dt);
+      return;
+    }
+    const p = this.tgt(e);
+    const b = e.body;
+    const dx = p.x - b.x,
+      dy = p.eyeY - 0.6 - b.y,
+      dz = p.z - b.z;
+    const d = Math.hypot(dx, dy, dz) || 1;
+    const sp = e.def.speed * e.speedMul;
+    // Climb a little while far away so it doesn't plough into walls.
+    const climb = d > 12 ? 2.5 : 0;
+    b.vx = damp(b.vx, (dx / d) * sp, 3, dt);
+    b.vy = damp(b.vy, (dy / d) * sp + climb, 3, dt);
+    b.vz = damp(b.vz, (dz / d) * sp, 3, dt);
+    e.yaw = dampAngle(e.yaw, Math.atan2(dx, dz), 8, dt);
+    const v = Math.hypot(b.vx, b.vy, b.vz) || 1;
+    const wall = this.host.world.raycast(b.x, b.y, b.z, b.vx / v, b.vy / v, b.vz / v, v * dt + 0.3);
+    if (d < e.def.attack.range || (wall && d < 10) || p.dead) {
+      this.detonate(e);
+      return;
+    }
+    if (wall) b.vy = Math.max(b.vy, 4);
+    b.x += b.vx * dt;
+    b.y = Math.max(b.y + b.vy * dt, Math.max(groundY(b.x, b.z), this.host.waterLevel) + 0.6);
+    b.z += b.vz * dt;
+  }
+
+  /** Self-destruct: the host turns the death into the def's `burst`. */
+  private detonate(e: Enemy): void {
+    const c = e.center.clone();
+    this.damage(e, e.hp + 1, c, c, undefined, 1, false);
+  }
+
+  /** Sentry turrets: bolted down, sweep, and fire long bursts. */
+  private turretBehaviour(e: Enemy, dt: number): void {
+    const p = this.tgt(e);
+    const b = e.body;
+    b.vx = b.vz = 0;
+    b.vy -= 19 * dt;
+    moveCharacter(this.host.world, b, dt, 0, groundY(b.x, b.z));
+    const dx = p.x - b.x,
+      dz = p.z - b.z;
+    const dist = Math.hypot(dx, dz);
+    if (e.state === 'combat' || e.state === 'alert' || e.state === 'search') {
+      const tx = e.sees ? p.x : e.lastKnown.x,
+        tz = e.sees ? p.z : e.lastKnown.z;
+      e.yaw = dampAngle(e.yaw, Math.atan2(tx - b.x, tz - b.z), 5, dt);
+      const facing = Math.abs(wrapAngle(Math.atan2(dx, dz) - e.yaw)) < 0.25;
+      if (e.state === 'combat' && e.sees && facing && e.attackCd <= 0 && dist < e.def.attack.range) {
+        if (e.burst <= 0) e.burst = 4 + Math.floor(Math.random() * 4);
+        this.rangedShot(e, dist);
+        e.burst--;
+        e.attackCd = e.burst > 0 ? 0.12 : 1 / e.def.attack.rate + 0.6 + Math.random() * 0.6;
+      }
+    } else e.yaw += Math.sin(e.animT * 0.4) * dt * 0.8;
+  }
+
+  /** Water robots: Consortium maintenance units that circle swimmers and zap them. */
+  private aquabotBehaviour(e: Enemy, dt: number): void {
+    const p = this.tgt(e);
+    const b = e.body;
+    const wl = this.host.waterLevel;
+    const floor = groundY(b.x, b.z);
+    const dx = p.x - b.x,
+      dz = p.z - b.z;
+    const dist = Math.hypot(dx, dz);
+    let tx = e.home.x + Math.cos(e.animT * 0.15 + e.id.length) * 7,
+      tz = e.home.z + Math.sin(e.animT * 0.15 + e.id.length) * 7,
+      ty = Math.max(floor + 1.5, wl - 5),
+      sp = e.def.speed * 0.45;
+    if (e.state === 'combat') {
+      const ang = Math.atan2(b.z - p.z, b.x - p.x) + e.strafe * 0.7;
+      tx = p.x + Math.cos(ang) * 8;
+      tz = p.z + Math.sin(ang) * 8;
+      // Shadow a swimmer at depth; rise to just under the surface to shoot at a boat or a roof.
+      ty = p.inWater ? p.y + 0.4 : wl - 0.7;
+      sp = e.def.speed * e.speedMul;
+      if (e.stateT % 4 < dt) e.strafe = -e.strafe;
+      if (e.sees && e.attackCd <= 0 && dist < e.def.attack.range) {
+        this.rangedShot(e, dist);
+        e.attackCd = 1 / e.def.attack.rate + Math.random() * 0.6;
+      }
+    } else if (e.state === 'alert' || e.state === 'search') {
+      tx = e.lastKnown.x;
+      tz = e.lastKnown.z;
+      sp = e.def.speed * 0.6;
+    } else if (e.state === 'flee') {
+      tx = b.x - dx;
+      tz = b.z - dz;
+      sp = e.def.speed;
+    }
+    this.swimTo(e, tx, ty, tz, sp, dt, 2);
+    const look = e.state === 'combat' && e.sees ? Math.atan2(dx, dz) : Math.atan2(b.vx, b.vz);
+    if (e.state === 'combat' || Math.hypot(b.vx, b.vz) > 0.3) e.yaw = dampAngle(e.yaw, look, 4, dt);
+  }
+
+  /**
+   * The Consortium mech: walks you down at medium range, fires long energy
+   * bursts, mortars rockets over cover and stomps anything that gets close.
+   */
+  private mechBehaviour(e: Enemy, dt: number): void {
+    const p = this.tgt(e);
+    const b = e.body;
+    const dx = p.x - b.x,
+      dz = p.z - b.z;
+    const dist = Math.hypot(dx, dz);
+    const sp = e.def.speed * e.speedMul;
+    e.specialCd -= dt;
+    if (e.state !== 'combat') {
+      if (e.state === 'alert' || e.state === 'search') this.walk(e, e.lastKnown.x, e.lastKnown.z, sp * 0.6, dt);
+      else this.wander(e, dt, sp * 0.3);
+      return;
+    }
+    if (e.windup > 0) {
+      // Stomp.
+      e.windup -= dt;
+      this.walk(e, b.x, b.z, 0, dt);
+      if (e.windup <= 0) {
+        const foot = new THREE.Vector3(b.x + Math.sin(e.yaw) * 1.5, b.y + 0.2, b.z + Math.cos(e.yaw) * 1.5);
+        this.host.effects.smoke(foot);
+        if (b.y < this.host.waterLevel + 0.5) this.host.effects.splash(new THREE.Vector3(b.x, this.host.waterLevel, b.z), 3);
+        this.host.shake?.(0.6);
+        sfx.explosion(foot, false);
+        if (dist < 6 && Math.abs(p.y - b.y) < 2.5 && !p.dead) this.hit(e, 32 * e.attackMul, 'ballistic', foot);
+      }
+      return;
+    }
+    if (dist < 5 && e.specialCd <= 0) {
+      e.windup = 0.9;
+      e.specialCd = 4;
+      return;
+    }
+    const pref = 16;
+    const nx = dx / (dist || 1),
+      nz = dz / (dist || 1);
+    let tx = b.x,
+      tz = b.z;
+    if (dist > pref + 4) {
+      tx += nx * 3;
+      tz += nz * 3;
+    } else if (dist < pref - 6) {
+      tx -= nx * 2;
+      tz -= nz * 2;
+    }
+    this.walk(e, tx, tz, sp, dt);
+    e.yaw = dampAngle(e.yaw, Math.atan2(dx, dz), 2.5, dt);
+    if (e.sees && e.attackCd <= 0 && dist < e.def.attack.range) {
+      if (e.burst <= 0) e.burst = 5 + Math.floor(Math.random() * 4);
+      this.rangedShot(e, dist);
+      e.burst--;
+      e.attackCd = e.burst > 0 ? 0.1 : 1.6 + Math.random();
+    }
+    this.tryLob(e, dt);
+  }
+
   private wander(e: Enemy, dt: number, speed: number): void {
     e.wanderT -= dt;
     if (e.wanderT <= 0) {
@@ -774,7 +1093,7 @@ export class EnemyManager {
         if (b.y > floor) b.y -= dt * 0.6;
         m.root.rotation.set(t * 0.15, e.yaw, t * 0.5);
         if (Math.random() < dt * 4 && e.deadT < 6) this.host.effects.smoke(new THREE.Vector3(b.x, this.host.waterLevel + 1, b.z));
-      } else if (e.def.ai === 'serpent') {
+      } else if (e.def.ai === 'serpent' || e.def.ai === 'swarm' || e.def.ai === 'aquabot') {
         b.y = Math.min(this.host.waterLevel - 0.2, b.y + dt * 0.8);
         m.root.rotation.set(0, e.yaw, t * Math.PI);
       } else if (e.def.flies) {
@@ -799,44 +1118,118 @@ export class EnemyManager {
     }
     m.root.rotation.set(0, e.yaw, 0);
     const P = m.pivots;
-    if (e.def.ai === 'boat') {
-      const wl = this.host.waterLevel;
-      P.body!.rotation.x = -Math.min(0.12, speed * 0.012) + Math.sin(e.animT * 1.3) * 0.03;
-      P.body!.rotation.z = Math.sin(e.animT * 0.9 + e.id.length) * 0.05;
-      m.root.position.y = wl - 0.3 + Math.sin(e.animT * 1.7) * 0.08;
-    } else if (e.def.ai === 'serpent') {
-      const ph = e.animT * (3 + speed * 0.8);
-      for (let i = 0; i < 6; i++) P[`seg${i}`]!.rotation.y = Math.sin(ph - i * 0.9) * 0.35;
-      P.head!.rotation.x = clamp(-b.vy * 0.15, -0.5, 0.5);
-      P.jaw!.rotation.x = e.windup > 0 ? 0.6 : Math.sin(e.animT * 1.1) * 0.06 + 0.05;
-    } else if (e.def.ai === 'drone') {
-      for (let i = 0; i < 4; i++) P[`rotor${i}`]!.rotation.z += dt * 40;
-      P.body!.rotation.x = clamp(b.vz * Math.cos(e.yaw) * 0.04, -0.3, 0.3);
-      P.body!.position.y = Math.sin(e.animT * 2) * 0.08;
-      const eyeMat = (P.eye as THREE.Mesh).material as THREE.MeshBasicMaterial;
-      eyeMat.color.set(e.state === 'combat' ? '#ff3020' : e.state === 'alert' || e.state === 'search' ? '#ffb020' : '#40f0ff');
-    } else if (e.def.kind === 'creature') {
-      const ph = e.animT * (4 + speed * 3);
-      for (let i = 0; i < 6; i++) P[`leg${i}`]!.rotation.y = Math.sin(ph + i * 1.3) * 0.35 * Math.min(1, speed);
-      const snap = e.windup > 0 ? 0.6 : Math.sin(e.animT * 1.3) * 0.08;
-      P.clawL!.rotation.x = -snap;
-      P.clawR!.rotation.x = -snap * (e.windup > 0 ? 1 : -1);
-      P.body!.position.y = 0.45 + (e.state === 'ambush' ? -0.55 : Math.abs(Math.sin(ph)) * 0.04);
-    } else {
-      const ph = e.animT * (2 + speed * 2.2);
-      const sw = Math.min(1, speed / 3) * 0.6;
-      P.legL!.rotation.x = Math.sin(ph) * sw;
-      P.legR!.rotation.x = -Math.sin(ph) * sw;
-      if (e.state === 'combat') {
-        P.armR!.rotation.x = -1.4;
-        P.armL!.rotation.x = -1.2;
-        P.armL!.rotation.z = 0.4;
-      } else {
-        P.armR!.rotation.x = -Math.sin(ph) * sw * 0.8;
-        P.armL!.rotation.x = Math.sin(ph) * sw * 0.8;
-        P.armL!.rotation.z = 0;
+    if (P.halo) P.halo.rotation.z += dt * 1.5;
+    const ph = e.animT * (2 + speed * 2.2);
+    const sw = Math.min(1, speed / 3) * 0.6;
+    switch (e.def.model) {
+      case 'raider_skiff': {
+        const wl = this.host.waterLevel;
+        P.body!.rotation.x = -Math.min(0.12, speed * 0.012) + Math.sin(e.animT * 1.3) * 0.03;
+        P.body!.rotation.z = Math.sin(e.animT * 0.9 + e.id.length) * 0.05;
+        m.root.position.y = wl - 0.3 + Math.sin(e.animT * 1.7) * 0.08;
+        break;
       }
-      P.torso!.rotation.y = e.state === 'combat' ? -0.2 : 0;
+      case 'kelp_serpent':
+      case 'leviathan': {
+        const sp = e.animT * (3 + speed * 0.8);
+        for (let i = 0; i < 6; i++) P[`seg${i}`]!.rotation.y = Math.sin(sp - i * 0.9) * 0.35;
+        P.head!.rotation.x = clamp(-b.vy * 0.15, -0.5, 0.5);
+        P.jaw!.rotation.x = e.windup > 0 ? 0.6 : Math.sin(e.animT * 1.1) * 0.06 + 0.05;
+        break;
+      }
+      case 'scout_drone':
+      case 'kamikaze_drone': {
+        for (let i = 0; i < 4; i++) P[`rotor${i}`]!.rotation.z += dt * 40;
+        P.body!.rotation.x = clamp(b.vz * Math.cos(e.yaw) * 0.04, -0.3, 0.3);
+        P.body!.position.y = Math.sin(e.animT * 2) * 0.08;
+        const eyeMat = (P.eye as THREE.Mesh).material as THREE.MeshBasicMaterial;
+        eyeMat.color.set(e.state === 'combat' ? '#ff3020' : e.state === 'alert' || e.state === 'search' ? '#ffb020' : '#40f0ff');
+        if (e.def.ai === 'kamikaze' && e.state === 'combat') P.stripe!.visible = Math.sin(e.animT * 30) > 0;
+        break;
+      }
+      case 'mudcrab': {
+        const cp = e.animT * (4 + speed * 3);
+        for (let i = 0; i < 6; i++) P[`leg${i}`]!.rotation.y = Math.sin(cp + i * 1.3) * 0.35 * Math.min(1, speed);
+        const snap = e.windup > 0 ? 0.6 : Math.sin(e.animT * 1.3) * 0.08;
+        P.clawL!.rotation.x = -snap;
+        P.clawR!.rotation.x = -snap * (e.windup > 0 ? 1 : -1);
+        P.body!.position.y = 0.45 + (e.state === 'ambush' ? -0.55 : Math.abs(Math.sin(cp)) * 0.04);
+        break;
+      }
+      case 'kelp_creeper': {
+        P.legL!.rotation.x = Math.sin(ph) * sw;
+        P.legR!.rotation.x = -Math.sin(ph) * sw;
+        const lash = e.windup > 0 ? -2.2 : Math.sin(e.animT * 1.7) * 0.25 - (e.state === 'combat' ? 0.6 : 0);
+        P.armL!.rotation.x = lash;
+        P.armR!.rotation.x = e.windup > 0 ? -1.6 : Math.sin(e.animT * 1.7 + 1) * 0.25 - (e.state === 'combat' ? 0.6 : 0);
+        // Lies flat as a heap of kelp until it springs.
+        P.body!.position.y = e.state === 'ambush' ? 0.15 : 0.7;
+        P.body!.rotation.x = e.state === 'ambush' ? 0.6 : 0.15;
+        break;
+      }
+      case 'eel_swarm': {
+        P.body!.rotation.y += dt * (e.windup > 0 ? 9 : 2.5);
+        for (let i = 0; i < 6; i++) P[`eel${i}`]!.position.y = Math.sin(e.animT * 3 + i) * 0.15;
+        P.body!.scale.setScalar(e.windup > 0 ? 0.7 : 1);
+        break;
+      }
+      case 'bloater': {
+        P.legL!.rotation.x = Math.sin(ph) * sw;
+        P.legR!.rotation.x = -Math.sin(ph) * sw;
+        P.sac!.scale.setScalar(1 + Math.sin(e.animT * (e.windup > 0 ? 14 : 2.4)) * (e.windup > 0 ? 0.12 : 0.05));
+        P.body!.rotation.z = Math.sin(ph * 0.5) * 0.1;
+        break;
+      }
+      case 'deepneck': {
+        for (let i = 0; i < 4; i++) P[`leg${i}`]!.rotation.x = Math.sin(ph * 0.8 + i * Math.PI * 0.5) * sw * 0.7;
+        P.neck!.rotation.y = Math.sin(e.animT * 0.7) * 0.25;
+        P.neck!.rotation.x = e.windup > 0 ? -0.4 : 0.1;
+        P.jaw!.rotation.x = e.windup > 0 ? 0.7 : 0.08 + Math.sin(e.animT) * 0.04;
+        break;
+      }
+      case 'sentry_turret': {
+        const eyeMat = (P.eye as THREE.Mesh).material as THREE.MeshBasicMaterial;
+        eyeMat.color.set(e.state === 'combat' ? '#ff3020' : e.state === 'alert' || e.state === 'search' ? '#ffb020' : '#40f0ff');
+        P.head!.rotation.x = e.state === 'idle' ? Math.sin(e.animT * 0.5) * 0.08 : 0;
+        break;
+      }
+      case 'water_robot': {
+        P.prop!.rotation.z += dt * (8 + speed * 6);
+        P.body!.rotation.x = clamp(-b.vy * 0.2, -0.4, 0.4);
+        const eyeMat = (P.eye as THREE.Mesh).material as THREE.MeshBasicMaterial;
+        eyeMat.color.set(e.state === 'combat' ? '#ff3020' : '#40f0ff');
+        break;
+      }
+      case 'consortium_mech': {
+        const mp = e.animT * (1.2 + speed * 0.9);
+        const msw = Math.min(1, speed / 2) * 0.45;
+        P.legL!.rotation.x = Math.sin(mp) * msw;
+        P.legR!.rotation.x = -Math.sin(mp) * msw;
+        P.torso!.position.y = 2.5 + Math.abs(Math.cos(mp)) * 0.08 * Math.min(1, speed) - (e.windup > 0 ? 0.3 : 0);
+        P.torso!.rotation.x = e.windup > 0 ? 0.25 : 0;
+        const recoil = e.burst > 0 && e.attackCd > 0.05 ? 0.12 : 0;
+        P.gunR!.position.z = -recoil;
+        P.gunL!.position.z = -recoil * 0.5;
+        break;
+      }
+      default: {
+        // Humanoids.
+        P.legL!.rotation.x = Math.sin(ph) * sw;
+        P.legR!.rotation.x = -Math.sin(ph) * sw;
+        if (e.state === 'combat' && e.windup > 0) {
+          P.armR!.rotation.x = -2.4; // overhead swing
+          P.armL!.rotation.x = -0.4;
+        } else if (e.state === 'combat') {
+          P.armR!.rotation.x = -1.4;
+          P.armL!.rotation.x = -1.2;
+          P.armL!.rotation.z = 0.4;
+        } else {
+          P.armR!.rotation.x = -Math.sin(ph) * sw * 0.8;
+          P.armL!.rotation.x = Math.sin(ph) * sw * 0.8;
+          P.armL!.rotation.z = 0;
+        }
+        P.torso!.rotation.y = e.state === 'combat' ? -0.2 : 0;
+      }
     }
     if (e.hitFlash > 0) {
       e.hitFlash -= dt;
@@ -851,4 +1244,58 @@ export class EnemyManager {
 
 function dampAngle(cur: number, target: number, lambda: number, dt: number): number {
   return cur + wrapAngle(target - cur) * (1 - Math.exp(-lambda * dt));
+}
+
+/** Deterministic legendary roll per spawn id: 4 % at level 5, rising to 10 %. */
+export function legendaryChance(id: string, level: number): boolean {
+  const chance = Math.min(0.1, 0.04 + Math.max(0, level - 5) * 0.003);
+  return (hashString(`legendary:${id}`) % 10000) / 10000 < chance;
+}
+
+function buildModel(def: EnemyDef, tint?: string): CharModel {
+  const v = Math.floor(Math.random() * 6);
+  switch (def.model) {
+    case 'mudcrab':
+      return mudcrab(tint);
+    case 'scout_drone':
+      return scoutDrone();
+    case 'raider':
+      return raider(v);
+    case 'raider_skiff':
+      return raiderSkiff();
+    case 'kelp_serpent':
+      return kelpSerpent(tint);
+    case 'leviathan':
+      return leviathan();
+    case 'raider_brute':
+      return armedHuman('brute', { variant: v, height: 1.12, weapon: 'club', mask: true });
+    case 'raider_bomber':
+      return armedHuman('bomber', { variant: v, pack: '#6a4a2a', mask: v % 2 === 0 });
+    case 'raider_captain':
+      return armedHuman('captain', { variant: 2, height: 1.05, weapon: 'shotgun', helmet: '#1a1a22', pack: '#5a3a2a' });
+    case 'tidewatch':
+      return armedHuman('tidewatch', { variant: v, helmet: '#4a5a6a' });
+    case 'consortium_guard':
+      return armedHuman('consortium', { variant: v, helmet: '#e8ecee', mask: true });
+    case 'deep_child':
+      return armedHuman('deepchild', { variant: v, weapon: 'club', mask: v % 2 === 1 });
+    case 'kelp_creeper':
+      return kelpCreeper(tint);
+    case 'eel_swarm':
+      return eelSwarm();
+    case 'bloater':
+      return bloater(tint);
+    case 'deepneck':
+      return deepneck(tint);
+    case 'kamikaze_drone':
+      return kamikazeDrone();
+    case 'sentry_turret':
+      return sentryTurret();
+    case 'water_robot':
+      return waterRobot();
+    case 'consortium_mech':
+      return consortiumMech();
+    default:
+      return humanoid({ outfit: 'raider' });
+  }
 }

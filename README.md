@@ -1,8 +1,16 @@
 # TIDEBREAK: 2189
 
-**Spela i webbläsaren / mobilen:** https://mattiasvonfeilitzen.github.io/tidebreak/
+**Spela i webbläsaren eller på mobilen:** https://mattiasvonfeilitzen.github.io/tidebreak/
 
-Ett stiliserat low-poly FPS-RPG i den sjunkna megastaden Meridian. Allt – modeller, texturer, ljud och musik – genereras av kod. Byggt med TypeScript, Vite och Three.js.
+Ett stiliserat low-poly FPS-RPG i den sjunkna megastaden Meridian. Du är en bärgare
+vars syster har förts bort, i en stad där tidvattnet två gånger om dygnet bestämmer
+vart man kan gå. Allt – modeller, texturer, ljud och musik – genereras av kod.
+Byggt med TypeScript, Vite och Three.js, och installerbart som app (PWA).
+
+## Krav
+
+- Node.js 22 (eller senare) och npm.
+- En webbläsare med WebGL 2 (Chrome, Edge, Firefox, Safari 15+).
 
 ## Kör lokalt
 
@@ -14,13 +22,27 @@ npm install
 npm run dev
 ```
 
-Öppna adressen som Vite skriver ut (t.ex. `http://localhost:5173/tidebreak/`).
+Öppna adressen som Vite skriver ut (t.ex. `http://localhost:5173/tidebreak/`). Vill du
+prova på mobilen i samma nätverk:
 
-## Bygg, testa, lint
+```bash
+npm run dev -- --host
+```
+
+## Bygg och förhandsgranska
 
 ```bash
 npm run build
 ```
+
+```bash
+npm run preview
+```
+
+`build` typkontrollerar och lägger det färdiga spelet i `dist/`. `preview` serverar det på
+`http://localhost:4173/tidebreak/`, med service worker och offlinestöd som i produktion.
+
+## Tester och verktyg
 
 ```bash
 npm test
@@ -34,18 +56,113 @@ npm run lint
 npm run e2e
 ```
 
-`npm run e2e` bygger inte själv – kör `npm run build` först. Skärmdumpar hamnar i `e2e/screenshots/`.
+```bash
+npm run balance
+```
+
+- `npm test` kör Vitest för spellogiken: strid, crafting, statistik, uppdrag, bosättningar,
+  sparning, balanskurvor med mera.
+- `npm run e2e` kör Playwright-röktestet mot `dist/`, så kör `npm run build` först.
+  Skärmdumpar hamnar i `e2e/screenshots/`. `SWEEP=1 npm run e2e -- placements` kontrollerar
+  dessutom att varje placerad NPC, sak och fiende står på något (tar ett par minuter).
+- `npm run balance` skriver en balansrapport: DPS per vapennivå, tid att döda och överleva per
+  fiende, lootvärde, inkomst per zon, XP-takt och om det finns pengaloopar i crafting.
 
 ## Publicera
 
-- **GitHub Pages:** push till `main` kör `.github/workflows/deploy.yml`. Aktivera Pages med källa "GitHub Actions" i repots inställningar första gången.
-- **Netlify/Vercel:** bygg med `BASE=/ npm run build` och publicera mappen `dist/`.
+### GitHub Pages
+
+1. Pusha till `main`. Arbetsflödet `.github/workflows/deploy.yml` bygger och publicerar.
+2. Första gången: under *Settings → Pages* i repot, välj källan **GitHub Actions**.
+3. Spelet hamnar på `https://<användare>.github.io/<repo>/`. Heter ditt repo något annat än
+   `tidebreak`, ändra `BASE: /tidebreak/` i `deploy.yml` till `/<repo>/`.
+
+### Annan värd (Netlify, Vercel, egen server)
+
+```bash
+BASE=/ npm run build
+```
+
+Publicera sedan mappen `dist/` som statiska filer. Ligger spelet i en undermapp, sätt `BASE`
+till den (med snedstreck före och efter).
 
 ## Installera som app på mobilen
-Öppna spelets adress i Chrome (Android) eller Safari (iOS). Välj *Installera app* / *Lägg till på hemskärmen*. Spelet startar då i helskärm och liggande läge och fungerar offline.
 
-## Kontroller (desktop)
-WASD gå · Mus sikta · Vänsterklick skjut · Högerklick sikta · Shift spring · Mellanslag hoppa/simma upp · C/Ctrl huka/dyk · E använd · R ladda om · Q Fokus · Tab handdatorn · Esc paus · F5/F8 snabbspara/-ladda
+- **Android (Chrome):** öppna spelets adress, tryck på menyn ⋮ och välj *Installera app*
+  (eller tryck på bannern som dyker upp).
+- **iPhone/iPad (Safari):** öppna adressen, tryck på dela-knappen och välj
+  *Lägg till på hemskärmen*.
+- **Dator (Chrome/Edge):** installationsikonen längst till höger i adressfältet.
+
+Appen startar i helskärm och liggande läge och fungerar offline när den har laddats en gång.
+En ny version hämtas i bakgrunden och används nästa gång du startar spelet. Grafiken sätts
+automatiskt till Låg på mobil och kan ändras under *Inställningar → Grafik*.
+
+## Kontroller
+
+**Tangentbord och mus**
+
+| Tangent | Gör |
+|---|---|
+| WASD / pilar | Gå |
+| Mus | Titta och sikta |
+| Vänsterklick / högerklick | Skjut / sikta |
+| Shift | Spring |
+| Mellanslag | Hoppa, simma uppåt |
+| C / Ctrl | Huka, dyk |
+| E | Använd, prata, plocka upp |
+| R | Ladda om |
+| 1–4 / mushjul | Byt vapen |
+| Z | Vapenhjulet (allt du bär, världen väntar) |
+| G | Kasta granat |
+| Q | Fokus (stanna tiden och sikta på kroppsdelar) |
+| F | Lampa |
+| V | Ge order till följeslagaren |
+| B / X | Bygg / riv i en bosättning |
+| H | Kliv ur djuphavsdräkten |
+| Tab / I | Vågen (handdatorn: status, packning, uppdrag, karta, byar) |
+| Esc | Paus |
+| F5 / F8 | Snabbspara / snabbladda |
+| F9 | Felsökningspanelen |
+
+**Touch:** vänster tumme går, dra på höger sida för att titta. Knapparna på skärmen
+skjuter, siktar, hoppar, dyker och använder. Tryck på vapenknappen för nästa vapen, eller håll
+den för vapenhjulet. Layouten kan flyttas under *Inställningar → Kontroller*. **Handkontroll** fungerar också (standardlayout).
+
+## Spara
+
+Spelet sparar i webbläsarens IndexedDB, i flera sparplatser. Det autosparar vid zonbyte,
+snabbresa och sömn. Under *Ladda* kan en sparfil exporteras och importeras som JSON, för att
+flytta den mellan enheter eller ta en backup.
+
+## Felsökningsläge
+
+Tryck **F9**, eller tryck snabbt **tre gånger på klockan** uppe till höger på en
+pekskärm. Panelen kan:
+
+- Göra dig odödlig: ingen skada, inget syre som tar slut, inget toxin.
+- Teleportera dig till valfri plats.
+- Ge dig föremål. Skriv id:t (t.ex. `w_smg`) eller det svenska namnet.
+- Ge kapsyler och XP, och läka dig helt.
+- Hoppa till nästa ebb eller flod, eller framåt i tiden, och slå på eller av storm.
+- Sätta valfritt uppdrag på valfritt steg, eller slutföra det.
 
 ## Projektstruktur
-Se `PROGRESS.md` (status) och `DECISIONS.md` (designval). Innehåll ligger i `src/data/`, all text i `src/i18n/`.
+
+| Mapp | Innehåll |
+|---|---|
+| `src/data/` | Allt innehåll som typade data: vapen, föremål, fiender, uppdrag, dialoger, perks, byggobjekt, recept, zoner, platser, bosättningar. |
+| `src/i18n/` | All text. `sv.ts` och `sv/*` är svenska; lägg till `en.ts` för engelska. |
+| `src/game/` | Spellogiken. Den mesta är rena funktioner med tester. `Game.ts` knyter ihop allt. |
+| `src/world/` | Procedurell stad, chunk-streaming, interiörer. |
+| `src/render/` | Renderare, vatten, himmel, effekter, modeller. |
+| `src/ui/` | HUD och menyer (DOM). |
+| `src/audio/` | Syntetiserat ljud och musik (Web Audio). |
+| `src/tools/` | Balansanalysen bakom `npm run balance`. |
+| `tests/`, `e2e/` | Vitest- och Playwright-tester. |
+
+Nytt innehåll, som ett vapen, en fiende eller ett uppdrag, läggs till i `src/data/` med
+text i `src/i18n/`. Testerna kontrollerar att alla id:n och texter finns.
+
+Läs också `PROGRESS.md` (status per fas), `DECISIONS.md` (designval med motivering),
+`docs/GAME_DESIGN.md` (originaluppdraget) och `docs/PERFORMANCE.md` (prestandamätningar).

@@ -41,6 +41,34 @@ export const MODS: ModDef[] = [
   { id: 'bh_shaft_long', kind: 'weapon', slot: 'shaft', fits: HOOK, weapon: { reachAdd: 0.6, rateMul: 0.92 }, cost: { aluminium: 3 }, visual: 'longBarrel' },
   { id: 'bh_grip_wrapped', kind: 'weapon', slot: 'grip', fits: HOOK, weapon: { rateMul: 1.2 }, cost: { cloth: 2, rubber: 1 } },
 
+  // ------------------------------------------------------------ shared gun mods (phase 4 weapons)
+  { id: 'g_rec_calibrated', kind: 'weapon', slot: 'receiver', fits: ['rivet_pistol', 'hunting_rifle', 'shotgun', 'smg', 'battle_rifle', 'nail_gun'], weapon: { damageMul: 1.2 }, cost: { steel: 4, glue: 1 }, visual: 'receiver' },
+  { id: 'g_rec_hardened', kind: 'weapon', slot: 'receiver', fits: ['rivet_pistol', 'hunting_rifle', 'shotgun', 'smg', 'battle_rifle'], weapon: { damageMul: 1.4, rateMul: 0.9 }, cost: { steel: 6, glue: 2, alloy: 1 }, perk: { id: 'gunsmith', rank: 2 }, visual: 'receiver' },
+  { id: 'g_rec_hairtrigger', kind: 'weapon', slot: 'receiver', fits: ['rivet_pistol', 'hunting_rifle', 'shotgun'], weapon: { rateMul: 1.35 }, cost: { steel: 3, copper: 2 }, perk: { id: 'gunsmith', rank: 1 } },
+  { id: 'e_rec_overcharge', kind: 'weapon', slot: 'receiver', fits: ['plasma_pistol', 'laser_rifle', 'arc_cannon'], weapon: { damageMul: 1.3 }, cost: { copper: 4, circuitry: 2, battery: 1 }, perk: { id: 'electrician', rank: 1 }, visual: 'receiver' },
+  { id: 'e_rec_capacitor', kind: 'weapon', slot: 'receiver', fits: ['plasma_pistol', 'laser_rifle', 'arc_cannon'], weapon: { damageMul: 1.55, rateMul: 0.85 }, cost: { copper: 5, circuitry: 3, fiberoptics: 2, alloy: 1 }, perk: { id: 'electrician', rank: 2 }, visual: 'receiver' },
+  { id: 'g_bar_long', kind: 'weapon', slot: 'barrel', fits: ['rivet_pistol', 'hunting_rifle', 'shotgun', 'smg', 'battle_rifle', 'nail_gun', 'plasma_pistol', 'laser_rifle'], weapon: { rangeMul: 1.4, spreadMul: 0.75, noiseMul: 1.1 }, cost: { steel: 3, aluminium: 1 }, visual: 'longBarrel' },
+  { id: 'g_bar_sawn', kind: 'weapon', slot: 'barrel', fits: ['hunting_rifle', 'shotgun', 'smg', 'battle_rifle'], weapon: { rateMul: 1.1, spreadMul: 1.3, rangeMul: 0.75, damageMul: 1.1 }, cost: { steel: 1 } },
+  { id: 'e_bar_focus', kind: 'weapon', slot: 'barrel', fits: ['arc_cannon'], weapon: { rangeMul: 1.5, damageMul: 0.9 }, cost: { copper: 3, glass: 2, fiberoptics: 1 }, perk: { id: 'electrician', rank: 1 }, visual: 'longBarrel' },
+  { id: 'rl_bar_rifled', kind: 'weapon', slot: 'barrel', fits: ['rocket_launcher'], weapon: { speedMul: 1.4, rangeMul: 1.3, spreadMul: 0.6 }, cost: { steel: 4, aluminium: 3 }, perk: { id: 'gunsmith', rank: 2 }, visual: 'longBarrel' },
+  { id: 'g_stock_full', kind: 'weapon', slot: 'stock', fits: ['hunting_rifle', 'shotgun', 'smg', 'battle_rifle', 'laser_rifle'], weapon: { recoilMul: 0.6, spreadMul: 0.7 }, cost: { wood: 4, steel: 1, glue: 1 }, visual: 'stock' },
+  { id: 'g_stock_recoil', kind: 'weapon', slot: 'stock', fits: ['hunting_rifle', 'shotgun', 'smg', 'battle_rifle'], weapon: { recoilMul: 0.4, spreadMul: 0.65 }, cost: { rubber: 3, aluminium: 2, glue: 1 }, perk: { id: 'gunsmith', rank: 2 }, visual: 'stock' },
+  { id: 'g_grip_wrapped', kind: 'weapon', slot: 'grip', fits: ['rivet_pistol', 'plasma_pistol'], weapon: { spreadMul: 0.85, recoilMul: 0.85 }, cost: { cloth: 2, glue: 1 } },
+  { id: 'g_mag_large', kind: 'weapon', slot: 'magazine', fits: ['rivet_pistol', 'hunting_rifle', 'smg', 'battle_rifle', 'nail_gun'], weapon: { magazineMul: 1.6 }, cost: { steel: 3, glue: 1 }, visual: 'bigMag' },
+  { id: 'g_mag_quick', kind: 'weapon', slot: 'magazine', fits: ['rivet_pistol', 'hunting_rifle', 'smg', 'battle_rifle', 'nail_gun'], weapon: { magazineMul: 1.25, reloadMul: 0.65 }, cost: { steel: 4, rubber: 1, glue: 1 }, perk: { id: 'gunsmith', rank: 2 }, visual: 'bigMag' },
+  { id: 'g_sight_reflex', kind: 'weapon', slot: 'sight', fits: ['rivet_pistol', 'hunting_rifle', 'smg', 'battle_rifle', 'plasma_pistol', 'laser_rifle'], weapon: { spreadMul: 0.8, critAdd: 0.02 }, cost: { glass: 2, copper: 1, circuitry: 1 }, perk: { id: 'gunsmith', rank: 1 }, visual: 'reflex' },
+  { id: 'g_sight_scope', kind: 'weapon', slot: 'sight', fits: ['hunting_rifle', 'battle_rifle', 'laser_rifle', 'rocket_launcher'], weapon: { spreadMul: 0.5, critAdd: 0.05, rangeMul: 1.2 }, cost: { glass: 3, aluminium: 2, glue: 1 }, perk: { id: 'gunsmith', rank: 2 }, visual: 'scope' },
+  { id: 'g_muzzle_suppressor', kind: 'weapon', slot: 'muzzle', fits: ['hunting_rifle', 'smg', 'battle_rifle'], weapon: { noiseMul: 0.25, damageMul: 0.95 }, cost: { steel: 3, rubber: 2, cloth: 1 }, perk: { id: 'gunsmith', rank: 2 }, visual: 'suppressor' },
+  { id: 'g_muzzle_comp', kind: 'weapon', slot: 'muzzle', fits: ['hunting_rifle', 'smg', 'battle_rifle', 'shotgun'], weapon: { recoilMul: 0.55 }, cost: { steel: 2 }, visual: 'compensator' },
+  { id: 'g_muzzle_choke', kind: 'weapon', slot: 'muzzle', fits: ['shotgun'], weapon: { spreadMul: 0.6, rangeMul: 1.2 }, cost: { steel: 2, aluminium: 1 }, perk: { id: 'gunsmith', rank: 1 }, visual: 'compensator' },
+
+  // ------------------------------------------------------------ shared melee mods
+  { id: 'm_head_serrated', kind: 'weapon', slot: 'head', fits: ['knife', 'machete'], weapon: { damageMul: 1.25 }, cost: { steel: 2 }, visual: 'barbs' },
+  { id: 'm_head_shock', kind: 'weapon', slot: 'head', fits: ['knife', 'machete', 'power_fist'], weapon: { damageType: 'electric', damageMul: 1.15 }, cost: { copper: 3, battery: 2, rubber: 1 }, perk: { id: 'electrician', rank: 1 }, visual: 'shock' },
+  { id: 'm_head_spiked', kind: 'weapon', slot: 'head', fits: ['power_fist', 'shock_baton'], weapon: { damageMul: 1.3 }, cost: { steel: 4, glue: 1 }, perk: { id: 'brawler', rank: 1 }, visual: 'barbs' },
+  { id: 'm_head_overcharge', kind: 'weapon', slot: 'head', fits: ['shock_baton'], weapon: { damageMul: 1.5 }, cost: { copper: 4, battery: 3, circuitry: 1 }, perk: { id: 'electrician', rank: 2 }, visual: 'shock' },
+  { id: 'm_grip_balanced', kind: 'weapon', slot: 'grip', fits: ['knife', 'machete', 'power_fist', 'shock_baton'], weapon: { rateMul: 1.2 }, cost: { cloth: 2, rubber: 1, glue: 1 } },
+
   // ------------------------------------------------------------ armor pieces
   { id: 'ar_mat_hardened', kind: 'armor', slot: 'material', fits: ARMOR, armor: { dr: { ballistic: 4 } }, cost: { steel: 2, glue: 1 }, perk: { id: 'armorer', rank: 1 } },
   { id: 'ar_mat_layered', kind: 'armor', slot: 'material', fits: ARMOR, armor: { dr: { ballistic: 7, energy: 3 } }, cost: { steel: 3, aluminium: 2, glue: 2 }, perk: { id: 'armorer', rank: 2 } },

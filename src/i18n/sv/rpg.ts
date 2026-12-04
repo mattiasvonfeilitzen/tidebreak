@@ -20,7 +20,7 @@ export const perks = {
     name: 'Rustningssmed',
     r1: 'Hamra, böj, nita. Plåt blir skydd. Rustningsbänken rang 1: låser upp härdad plåt, isolerat foder och fickfoder.',
     r2: 'Du ser svagheterna i en bröstplåt innan kulan gör det. Rustningsbänken rang 2: låser upp skiktad plåt och vadderat foder.',
-    r3: 'Halcyon-legering lyder dig, motvilligt. Rustningsbänken rang 3: låser upp legeringsplåt.',
+    r3: 'HALCYON-legering lyder dig, motvilligt. Rustningsbänken rang 3: låser upp legeringsplåt.',
     r4: 'Varje buckla berättar en historia, och du skriver om slutet. Rustningsbänken rang 4: bänkens bästa recept.',
   },
   shotgunner: {
@@ -52,7 +52,7 @@ export const perks = {
   leadbelly: {
     name: 'Plåtmage',
     r1: 'Magen har sett värre. Den har sett Konsums kyldisk. 50 % mindre Toxin från mat och vatten.',
-    r2: 'Du dricker ur pölar i Kelpskogen och ber om påtår. Ingen Toxin från mat och vatten.',
+    r2: 'Du dricker ur pölar i Kelpskogen och ber om påtår. Inget Toxin från mat och vatten.',
   },
   toughness: {
     name: 'Seghet',
@@ -96,7 +96,7 @@ export const perks = {
     name: 'Harpunerare',
     r1: 'Pilen hittar alltid sin väg, även genom vatten. +20 % skada med harpunvapen och 10 % snabbare omladdning.',
     r2: 'Du laddar med en hand och vinkar med den andra. +40 % skada med harpunvapen och 20 % snabbare omladdning.',
-    r3: 'Leviathan har hört talas om dig. Den är inte imponerad. Än. +60 % skada med harpunvapen och 30 % snabbare omladdning.',
+    r3: 'Leviatan har hört talas om dig. Den är inte imponerad. Än. +60 % skada med harpunvapen och 30 % snabbare omladdning.',
   },
   steadyhand: {
     name: 'Stadig hand',
@@ -150,7 +150,7 @@ export const perks = {
   corephysicist: {
     name: 'Kärnfysiker',
     r1: 'Kärncellerna surrar lugnare i dina händer. +10 % skada med energivapen, +10 elmotstånd, kärnceller töms 25 % långsammare.',
-    r2: 'Du förstår nu ungefär hälften av vad Halcyon-ingenjörerna skrev. Det räcker för att bli rädd. +20 % skada med energivapen, +20 elmotstånd, kärnceller töms 50 % långsammare.',
+    r2: 'Du förstår nu ungefär hälften av vad HALCYON-ingenjörerna skrev. Det räcker för att bli rädd. +20 % skada med energivapen, +20 elmotstånd, kärnceller töms 50 % långsammare.',
     r3: 'Du har sett formlerna som dränkte staden. De var vackra. +30 % skada med energivapen, +30 elmotstånd, kärnceller töms 75 % långsammare.',
   },
 
@@ -187,7 +187,7 @@ export const perks = {
     name: 'Föregångare',
     r1: 'Du går först in i mörkret. Någon måste. +5 % XP, kompanjoner gör +15 % skada.',
     r2: 'Dina kompanjoner har slutat fråga om det är en bra idé. +10 % XP, kompanjoner gör +30 % skada.',
-    r3: 'Det berättas historier om dig på Saltmarknaden. Hälften är sanna. +15 % XP, kompanjoner gör +45 % skada.',
+    r3: 'Det berättas historier om dig på Flytmarknaden. Hälften är sanna. +15 % XP, kompanjoner gör +45 % skada.',
   },
 
   // ------------------------------------------------------------ Instinkt
@@ -219,7 +219,7 @@ export const perks = {
     name: 'Bakhåll',
     r1: 'Den bästa striden är den fienden aldrig hann delta i. +50 % skada med smygattacker.',
     r2: 'Mörkret är din bästa vän och din enda kollega. +100 % skada med smygattacker.',
-    r3: 'De sista orden folk hör är sina egna. +150 % skada med smygattacker.',
+    r3: 'De sista orden folk hör är deras egna. +150 % skada med smygattacker.',
   },
   focused: {
     name: 'Tunnelseende',
@@ -262,7 +262,7 @@ export const mods = {
   bh_grip_wrapped: { name: 'Gummilindat grepp', desc: 'Gummi och tyg runt skaftet. Snabbare svingar, färre blåsor.' },
   ar_mat_hardened: { name: 'Härdad plåt', desc: 'Glödgad, släckt i saltvatten och bankad tills den lyder.' },
   ar_mat_layered: { name: 'Skiktad plåt', desc: 'Stål och aluminium i lager, som en lasagne ingen vill äta.' },
-  ar_mat_alloy: { name: 'Legeringsplåt', desc: 'Halcyon-legering. Ingen kan tillverka den längre, så ta hand om den.' },
+  ar_mat_alloy: { name: 'Legeringsplåt', desc: 'HALCYON-legering. Ingen kan tillverka den längre, så ta hand om den.' },
   ar_lin_sealed: { name: 'Tätat foder', desc: 'Gummiförseglade sömmar håller Svartvattnet ute. Det mesta av det.' },
   ar_lin_insulated: { name: 'Isolerat foder', desc: 'Gummi mellan dig och strömmen. Strömmen letar efter en annan väg, men långsammare.' },
   ar_lin_pockets: { name: 'Fickfoder', desc: 'Insydda fickor överallt. Du bär mer och hittar mindre.' },

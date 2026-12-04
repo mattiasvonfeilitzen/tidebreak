@@ -15,7 +15,7 @@ import { recipesFor, recipeStatus, modSlots, modsFor, modStatus, type CraftStatu
 import { buyPrice, sellPrice, canSell, type PriceContext } from '../game/trade';
 import type { HackGame } from '../game/hacking';
 import type { LockPick } from '../game/lockpick';
-import { itemName } from './Pip';
+import { itemName, stackName } from './Pip';
 
 function costLine(state: GameStateData, cost: Partial<Record<Component, number>>, items: { id: string; count: number }[] = []): HTMLElement {
   const have = sharedComponents(state);
@@ -160,7 +160,7 @@ export class WorkbenchUi {
     if (!stacks.length) left.append(h('p', { class: 'dim' }, t('bench.nothingToMod')));
     for (const st of stacks) {
       const n = Object.keys(st.mods ?? {}).length;
-      const row = h('div', { class: `inv-row ${st === this.stack ? 'sel' : ''}` }, h('span', { class: 'ic' }, ITEM.get(st.id)?.icon ?? '·'), h('span', { class: 'nm' }, `${itemName(st.id)}${st.count > 1 ? ` (${st.count})` : ''}${st.eq ? ' ●' : ''}`), h('span', { class: 'wt' }, n ? `+${n}` : ''));
+      const row = h('div', { class: `inv-row ${st === this.stack ? 'sel' : ''}` }, h('span', { class: 'ic' }, ITEM.get(st.id)?.icon ?? '·'), h('span', { class: 'nm' }, `${stackName(st)}${st.count > 1 ? ` (${st.count})` : ''}${st.eq ? ' ●' : ''}`), h('span', { class: 'wt' }, n ? `+${n}` : ''));
       row.addEventListener('click', () => {
         this.stack = st;
         this.slot = null;
@@ -173,7 +173,7 @@ export class WorkbenchUi {
     if (st) {
       const slots = modSlots(st);
       if (!this.slot || !slots.includes(this.slot)) this.slot = slots[0] ?? null;
-      right.append(h('h3', null, itemName(st.id)));
+      right.append(h('h3', null, stackName(st)));
       right.append(h('div', { class: 'tabs' }, ...slots.map((sl) => button(t(`bench.slot.${sl}` as 'bench.slot.grip'), () => ((this.slot = sl), this.render()), { cls: `small ${sl === this.slot ? 'active' : ''}` }))));
       if (this.slot) {
         const slot = this.slot;
@@ -264,10 +264,11 @@ export class TradeUi {
           'div',
           { class: `inv-row trade-row ${s.caps < price ? 'poor' : ''}` },
           h('span', { class: 'ic' }, d?.icon ?? '·'),
-          h('span', { class: 'nm' }, `${itemName(st.id)}${st.count > 1 ? ` (${st.count})` : ''}`),
+          h('span', { class: 'nm' }, `${stackName(st)}${st.count > 1 ? ` (${st.count})` : ''}`),
           h('span', { class: 'wt' }, t('trade.price', { n: price })),
           button(t('trade.buy'), () => this.host.buy(i, 1), { cls: 'small', disabled: s.caps < price, id: `buy-${i}` }),
-          st.count > 1 ? button(t('trade.buyAll'), () => this.host.buy(i, st.count), { cls: 'small' }) : null,
+          // "All" means as many as the caps reach.
+          st.count > 1 ? button(t('trade.buyAll'), () => this.host.buy(i, Math.min(st.count, Math.floor(s.caps / price))), { cls: 'small', disabled: s.caps < price * 2 }) : null,
         ),
       );
     });
@@ -281,10 +282,10 @@ export class TradeUi {
           'div',
           { class: `inv-row trade-row ${v.caps < price ? 'poor' : ''}` },
           h('span', { class: 'ic' }, d.icon ?? '·'),
-          h('span', { class: 'nm' }, `${itemName(st.id)}${st.count > 1 ? ` (${st.count})` : ''}${st.mods ? ' ✚' : ''}`),
+          h('span', { class: 'nm' }, `${stackName(st)}${st.count > 1 ? ` (${st.count})` : ''}${st.mods ? ' ✚' : ''}`),
           h('span', { class: 'wt' }, t('trade.price', { n: price })),
           button(t('trade.sell'), () => this.host.sell(i, 1), { cls: 'small', disabled: v.caps < price, id: `sell-${i}` }),
-          st.count > 1 ? button(t('trade.sellAll'), () => this.host.sell(i, st.count), { cls: 'small' }) : null,
+          st.count > 1 ? button(t('trade.sellAll'), () => this.host.sell(i, Math.min(st.count, Math.floor(v.caps / Math.max(1, price)))), { cls: 'small', disabled: v.caps < price * 2 }) : null,
         ),
       );
     });

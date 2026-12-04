@@ -105,7 +105,12 @@ export interface ThrownInfo {
   radius: number;
   /** Seconds before detonation (impact grenades: 0 = on impact). */
   fuse: number;
-  effect: 'frag' | 'emp' | 'toxin';
+  /**
+   * frag/emp/toxin: grenades; mine: sticks where it lands and waits for an
+   * enemy; seabomb: sinks and goes off near swimmers and boats; sonar: an
+   * instant pulse that reveals enemies within `radius` (no damage).
+   */
+  effect: 'frag' | 'emp' | 'toxin' | 'mine' | 'seabomb' | 'sonar';
 }
 
 export type WeaponClass = 'pistol' | 'rifle' | 'shotgun' | 'smg' | 'heavy' | 'harpoon' | 'energy' | 'melee' | 'thrown';
@@ -148,13 +153,44 @@ export interface WeaponDef {
   slots?: string[];
   /** Skill attribute that scales damage. */
   scale: AttributeId;
+  /** Projectile look for projectile weapons (default harpoon). */
+  bolt?: 'harpoon' | 'nail' | 'plasma' | 'rocket';
+  /** Tracer colour for hitscan weapons (default warm bullet streak). */
+  tracer?: string;
+  /** Projectile explodes on impact (rockets). */
+  explosive?: { radius: number; damage: number };
+  /** Beam weapons: arcs on to this many further enemies within 6 m. */
+  chain?: number;
+  /** Extra sneak-attack multiplier (knives). */
+  sneakMul?: number;
+  /** Unique (named) weapons: the base weapon they share model and mods with. */
+  base?: string;
+  /** Built-in legendary effect (unique weapons). */
+  legendary?: string;
+}
+
+/**
+ * Legendary effects on weapons and armor (dropped by legendary enemies and
+ * built into unique weapons). Text: legendary.<id>.name / .desc.
+ */
+export interface LegendaryDef {
+  id: string;
+  kind: 'weapon' | 'armor';
+  /** Stat changes applied like a mod (weapons). */
+  weapon?: WeaponModStats;
+  /** StatMods while worn (armor) or while the weapon is in hand. */
+  stats?: StatMods;
+  /** Special on-hit behaviour implemented in Game.hitEnemy. */
+  effect?: 'tidal' | 'toxic' | 'storm' | 'leech' | 'merciless' | 'explosive';
 }
 
 export type EnemyKind = 'human' | 'creature' | 'machine';
-export type AiArchetype = 'melee' | 'ranged' | 'drone' | 'turret' | 'swarm' | 'bomber' | 'ambusher' | 'boss' | 'boat' | 'serpent';
+export type AiArchetype = 'melee' | 'ranged' | 'drone' | 'turret' | 'swarm' | 'bomber' | 'ambusher' | 'boss' | 'boat' | 'serpent' | 'kamikaze' | 'aquabot' | 'mech';
 
 export interface EnemyDef {
   id: string;
+  /** World flag set when one dies (story bosses: the story remembers who is gone). */
+  deathFlag?: string;
   kind: EnemyKind;
   ai: AiArchetype;
   /** Visual model id (render/models/enemies). */
@@ -165,7 +201,28 @@ export interface EnemyDef {
   weakness?: Partial<Record<DamageType, number>>;
   speed: number;
   /** Attack definition. */
-  attack: { damage: number; type: DamageType; range: number; rate: number; spread?: number; projectile?: boolean; toxin?: number };
+  attack: {
+    damage: number;
+    type: DamageType;
+    range: number;
+    rate: number;
+    spread?: number;
+    projectile?: boolean;
+    toxin?: number;
+    /** Shot sound (sfx.shot kind) and tracer colour for ranged attackers. */
+    sound?: string;
+    tracer?: string;
+    /** Melee/lunge windup in seconds. */
+    windup?: number;
+  };
+  /** Thrown or lobbed explosives (bombers, bosses): damage, radius, seconds between throws. */
+  lob?: { damage: number; radius: number; every: number; type?: DamageType; toxin?: boolean };
+  /** Blows up on death (bloaters, kamikaze drones). */
+  burst?: { damage: number; radius: number; type: DamageType; toxin?: boolean };
+  /** Boss: no flee, own health bar label, never legendary. */
+  boss?: boolean;
+  /** Model scale (bosses and big variants). */
+  scale?: number;
   sight: number;
   fov: number;
   hearing: number;
@@ -215,8 +272,11 @@ export type Condition =
   | { faction: string; gte?: number; lte?: number }
   | { affinity: string; gte: number }
   | { caps: number }
+  /** Companion status: travelling with you, told to wait, recruited (at all), at home, or walked out. */
+  | { companion: string; is: 'active' | 'waiting' | 'recruited' | 'home' | 'left' }
   | { not: Condition }
-  | { any: Condition[] };
+  | { any: Condition[] }
+  | { all: Condition[] };
 
 export type Effect =
   | { setFlag: string; value?: number | boolean | string }
@@ -238,7 +298,8 @@ export type Effect =
   | { toxin: number }
   | { heal: number }
   | { openTrade: string }
-  | { teleport: string };
+  | { teleport: string }
+  | { act: CompanionAction };
 
 export type ObjectiveKind = 'goto' | 'talk' | 'kill' | 'collect' | 'interact' | 'build' | 'flag' | 'dive' | 'wait';
 export interface ObjectiveDef {
@@ -255,6 +316,8 @@ export interface ObjectiveDef {
   requiresTide?: 'low' | 'high';
   /** Location id used for the compass/map marker when the target itself has no position. */
   at?: string;
+  /** Effects applied when this objective completes (e.g. set a flag another branch checks). */
+  effects?: Effect[];
 }
 export interface QuestStageDef {
   /** Stage number. Stages need not be contiguous (Fallout style: 10, 20, 30). */
@@ -275,6 +338,50 @@ export interface QuestDef {
   rewards?: Effect[];
   /** Recommended level. */
   level?: number;
+}
+
+// ---------------------------------------------------------------- story placements
+/**
+ * Something the story puts into the world while a condition holds: an NPC,
+ * a pickup, a usable object, a readable note or a group of enemies.
+ * Text: `story.<id>.label` (use prompt) for objects/items, `story.<id>.title`
+ * and `story.<id>.body` for notes.
+ */
+export interface PlacementDef {
+  id: string;
+  kind: 'npc' | 'item' | 'object' | 'note' | 'enemy';
+  /** Location id (outdoors, near loc.pos + offset) or interior id (placed in its far rooms). */
+  at: string;
+  /** Outdoors: offset in metres from the location's pos; the nearest free floor spot is used. */
+  offset?: [number, number, number];
+  /** npc: NPC id (data/npcs or a story module). Talking opens `dialogue` if set, else the NPC's own. */
+  npc?: string;
+  /** item: what is picked up. */
+  item?: string;
+  count?: number;
+  /** object: how it looks, and the dialogue it opens when used (speaker 'player' = narration). */
+  look?: 'console' | 'crate' | 'body' | 'radio' | 'relic' | 'beacon' | 'sensor' | 'grave' | 'tape' | 'board';
+  dialogue?: string;
+  /** enemy: type, how many, and the quest tag kill objectives count. */
+  enemy?: string;
+  tag?: string;
+  level?: number;
+  /** Present while this holds (default: always, until used). */
+  if?: Condition;
+  /** Applied when used (object without dialogue, item, note). */
+  effects?: Effect[];
+  /** Objects/notes stay after use (default: items and objects vanish, notes stay). */
+  repeat?: boolean;
+}
+
+// ---------------------------------------------------------------- endings
+/**
+ * One of the five endings. `slides` are shown in order when their condition
+ * holds. Text: `endings.<id>.title` and `endings.<id>.<slide>`.
+ */
+export interface EndingDef {
+  id: string;
+  slides: { id: string; if?: Condition }[];
 }
 
 // ---------------------------------------------------------------- dialogue
@@ -307,6 +414,68 @@ export interface DialogueDef {
   nodes: DialogueNode[];
 }
 
+// ---------------------------------------------------------------- factions
+export interface FactionDef {
+  id: string;
+  /** Starting reputation (−100..100). */
+  start: number;
+  /** Rep change with this faction moves rivals by −delta × weight. */
+  rivals: Record<string, number>;
+  /** Has a faction quest line the player can follow to its ending. */
+  joinable: boolean;
+  /** Location id of the faction's base. */
+  home: string;
+  /** The faction's machines (drones, turrets) stand down only when allied. */
+  machines?: boolean;
+}
+
+// ---------------------------------------------------------------- companions
+/** Things the player does that companions have opinions about. */
+export type CompanionAction =
+  | 'lockpick'
+  | 'hack'
+  | 'steal'
+  | 'kill_innocent'
+  | 'kill_human'
+  | 'kill_machine'
+  | 'kill_creature'
+  | 'help'
+  | 'kind'
+  | 'cruel'
+  | 'greedy'
+  | 'bribe'
+  | 'chem'
+  | 'build'
+  | 'scrap'
+  | 'side_konsortiet'
+  | 'side_barn'
+  | 'side_tidvakt'
+  | 'side_flottan';
+
+export interface CompanionDef {
+  id: string;
+  /** Fighting style. */
+  role: 'melee' | 'stealth' | 'drone' | 'medic';
+  health: number;
+  armor: Partial<Record<DamageType, number>>;
+  speed: number;
+  attack: { damage: number; type: DamageType; range: number; rate: number; melee?: boolean; sound?: string; tracer?: string };
+  /** Follows the player under water (otherwise swims at the surface). */
+  dives?: boolean;
+  /** Kilograms the companion will carry for you. */
+  carry: number;
+  /** Affinity change per action witnessed (−5..5). */
+  likes: Partial<Record<CompanionAction, number>>;
+  /** Unlocked at affinity ≥ 75 and kept for good. */
+  perk: StatMods;
+  /** Bonuses while travelling together. */
+  active?: StatMods;
+  /** Where to find them before recruiting (location id + offset). */
+  found: { at: string; offset: [number, number, number] };
+  /** Personal quest. */
+  quest?: string;
+}
+
 // ---------------------------------------------------------------- NPCs
 export interface NpcDef {
   id: string;
@@ -317,8 +486,16 @@ export interface NpcDef {
   vendor?: string;
   essential?: boolean;
   health?: number;
-  schedule?: { from: number; to: number; activity: 'sleep' | 'work' | 'eat' | 'wander' | 'guard'; at: string }[];
+  /**
+   * Day schedule, first matching entry wins. `at` names a spot the NPC's
+   * prefab defines (NpcSpawn.spots); `tide` limits an entry to high
+   * (high/rising) or low (low/falling) water.
+   */
+  schedule?: { from: number; to: number; activity: NpcActivity; at: string; tide?: 'low' | 'high' }[];
+  /** Spot to take cover in during saltstorms. */
+  shelter?: string;
 }
+export type NpcActivity = 'sleep' | 'work' | 'eat' | 'wander' | 'guard';
 
 // ---------------------------------------------------------------- world
 export interface ZoneDef {
@@ -354,7 +531,8 @@ export interface LocationDef {
   /** Prefab id built at this location by the world generator. */
   prefab?: string;
   /** Spawn groups placed here. */
-  spawns?: { enemy: string; count: number; radius?: number; tag?: string; level?: number }[];
+  /** `requires`: a world flag that must be set (story bosses wait for their quest). */
+  spawns?: { enemy: string; count: number; radius?: number; tag?: string; level?: number; requires?: string }[];
   containers?: { loot: string; offset: [number, number, number]; locked?: number; requiresTide?: 'low' | 'high'; kind?: 'crate' | 'locker' | 'chest' | 'safe'; terminal?: string }[];
   /** Terminals placed here (offset from pos). */
   terminals?: { id: string; offset: [number, number, number]; yaw?: number }[];
@@ -427,6 +605,8 @@ export interface WeaponModStats {
   damageMul?: number;
   rateMul?: number;
   magazineAdd?: number;
+  /** Magazine size multiplier (rounded, at least +1). */
+  magazineMul?: number;
   spreadMul?: number;
   rangeMul?: number;
   recoilMul?: number;
@@ -502,14 +682,69 @@ export interface BuildableDef {
   snap: number;
   /** Settlement resources provided. */
   provides?: Partial<Record<'food' | 'water' | 'power' | 'defense' | 'beds' | 'happiness', number>>;
+  /**
+   * Needs a settler working it to produce (game/settlementSim.ts): crops ('food'),
+   * guard posts/turret operators ('defense'), stalls ('shop'), clinic beds ('clinic').
+   * Objects without `work` produce on their own (purifiers, turrets, generators).
+   */
+  work?: SettlerJob;
+  /** Power output scales with how fast the tide is changing (tidal turbine). */
+  tidal?: boolean;
+  /** Recruitment radio: settlers arrive while beds are free. */
+  beacon?: boolean;
+  /** Only buildable when a settler with this specialisation lives in the settlement. */
+  needsSpec?: SettlerSpec;
   /** Power required to operate. */
   power?: number;
   /** Can be placed on water (floats). */
   floats?: boolean;
+  /** Must stand within a few metres of open water (pumps). */
+  nearWater?: boolean;
   solid?: boolean;
   /** Interactable behaviour id. */
   interact?: 'bed' | 'workbench' | 'purifier' | 'shop' | 'crop' | 'light' | 'door' | 'detox';
   /** Crafting bench type (interact 'workbench'). */
   bench?: BenchId;
   requiresPerk?: { id: string; rank: number };
+}
+
+// ---------------------------------------------------------------- settlements
+export type SettlerSpec = 'technician' | 'farmer' | 'guard' | 'trader' | 'doctor' | 'smuggler';
+export type SettlerTrait =
+  | 'diligent'
+  | 'lazy'
+  | 'suspicious'
+  | 'cheerful'
+  | 'gloomy'
+  | 'quarrelsome'
+  | 'brave'
+  | 'timid'
+  | 'generous'
+  | 'stingy'
+  | 'curious'
+  | 'seasick';
+/** What a settler does all day. 'route' = runs the caravan on a trade route. */
+export type SettlerJob = 'idle' | 'food' | 'water' | 'defense' | 'shop' | 'clinic' | 'route';
+
+export interface SettlementDef {
+  id: string;
+  /** Location giving the centre (its pos) and the name (locations.<id>.name). */
+  location: string;
+  /** Half-size of the square build area (m). */
+  half: number;
+  /** Lowest/highest build height relative to the location y. */
+  minY: number;
+  maxY: number;
+  /** Becomes the player's settlement when this holds (none: from the start). */
+  claim?: Condition;
+  /** Story NPCs who live there and count as settlers (Takbyn's villagers). */
+  residents?: string[];
+  /** Most settlers it can hold, beds permitting. */
+  maxSettlers: number;
+  /** 0–1: how often raids and flood-tide creatures come. */
+  danger: number;
+  /** Where caravan boats moor, offset from the location (in open water). */
+  dock: [number, number, number];
+  /** Where generated settlers stand around (offsets from the location). */
+  spots: [number, number, number][];
 }

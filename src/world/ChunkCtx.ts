@@ -33,12 +33,24 @@ export interface LightSpec {
   flicker?: boolean;
 }
 
+export interface NpcSpot {
+  x: number;
+  y: number;
+  z: number;
+  yaw: number;
+  /** Doorway to pass through first (huts have walls). */
+  via?: [number, number];
+}
 export interface NpcSpawn {
   id: string;
   x: number;
   y: number;
   z: number;
   yaw: number;
+  /** Named places the NPC's schedule refers to (world coordinates). */
+  spots?: Record<string, NpcSpot>;
+  /** Model for an NPC with no data entry (generated settlers). */
+  look?: { skin?: number; hair?: number; hairColor?: number; outfit?: string; height?: number };
 }
 
 export interface FloaterSpec {
