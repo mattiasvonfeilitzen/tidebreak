@@ -49,6 +49,8 @@ export interface PipHost extends SettlementUiHost {
   fastTravel(id: string): void;
   /** Climb out of the deep-sea suit. */
   suitExit(): void;
+  /** Trade routes (dock to dock) and their caravans' positions. */
+  caravans(): { a: [number, number]; b: [number, number]; at: [number, number] }[];
 }
 
 const CATS: (ItemCategory | 'all')[] = ['all', 'weapon', 'apparel', 'aid', 'thrown', 'ammo', 'junk', 'component', 'misc', 'quest'];
@@ -487,6 +489,18 @@ export class Pip {
         ctx.fillStyle = 'rgba(143,176,170,0.9)';
         ctx.fillText(t('map.zoneLevels', { a: zn.levelRange[0], b: zn.levelRange[1] }), x, y + 12);
       }
+    }
+    // Trade routes and their caravans
+    for (const r of this.host.caravans()) {
+      ctx.strokeStyle = 'rgba(240,208,128,0.55)';
+      ctx.setLineDash([4, 5]);
+      ctx.beginPath();
+      ctx.moveTo(X(r.a[0]), Y(r.a[1]));
+      ctx.lineTo(X(r.b[0]), Y(r.b[1]));
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = '#f0d080';
+      ctx.fillRect(X(r.at[0]) - 3, Y(r.at[1]) - 3, 6, 6);
     }
     // Skärvan
     const bt = this.host.boat();

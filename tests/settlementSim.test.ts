@@ -20,6 +20,8 @@ import {
   targetHappiness,
   giveRequest,
   settleConflict,
+  caravanAt,
+  dockPos,
 } from '../src/game/settlementSim';
 import { BUILDABLE } from '../src/data';
 
@@ -209,5 +211,28 @@ describe('settlers asking and quarrelling', () => {
     expect(settleConflict(s, 'takbyn', true)).toBe(true);
     expect(st.conflict).toBeUndefined();
     expect(b.happiness).toBe(53);
+  });
+});
+
+describe('caravans', () => {
+  it('keep a daily round: moored at each end, out on the water in between', () => {
+    const seen = new Set<string>();
+    let moving = 0;
+    for (let h = 0; h < 24; h++) {
+      const c = caravanAt('takbyn', 'pontonen', h * HOUR)!;
+      if (c.docked) seen.add(c.docked);
+      else moving++;
+    }
+    expect([...seen].sort()).toEqual(['pontonen', 'takbyn']);
+    expect(moving).toBe(12);
+    // Travelling, it stays on the line between the docks.
+    const A = dockPos('takbyn')!,
+      B = dockPos('pontonen')!;
+    for (let h = 0; h < 24; h++) {
+      const c = caravanAt('takbyn', 'pontonen', h * HOUR + 1800)!;
+      if (c.docked) continue;
+      const cross = (B[0] - A[0]) * (c.z - A[2]) - (B[2] - A[2]) * (c.x - A[0]);
+      expect(Math.abs(cross) / Math.hypot(B[0] - A[0], B[2] - A[2])).toBeLessThan(0.01);
+    }
   });
 });

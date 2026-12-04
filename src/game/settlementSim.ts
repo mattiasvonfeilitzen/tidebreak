@@ -12,7 +12,7 @@ import type { GameStateData, SettlementEvent, SettlementState, SettlerState } fr
 import { BUILDABLE, LOCATION, PLACEMENTS, SETTLEMENT, SETTLEMENT_DEFS, ZONE } from '../data';
 import { evalCondition } from './rules';
 import { perkStats } from './stats';
-import { Rng } from '../core/Rng';
+import { Rng, hashString } from '../core/Rng';
 import { DAY, HOUR, TIDE_PERIOD, tidePhase } from './time';
 import { settlementsText } from '../i18n/sv/settlements';
 import { payShared, canAffordShared } from './boatLogic';
@@ -448,6 +448,33 @@ export function routes(s: GameStateData): [string, string][] {
         if (!out.some((p) => p[0] === pair[0] && p[1] === pair[1])) out.push(pair);
       }
   return out;
+}
+
+/** Where a settlement's caravan boat moors (world position at the water line). */
+export function dockPos(sid: string): [number, number, number] | null {
+  const d = SETTLEMENT.get(sid);
+  const loc = d && LOCATION.get(d.location);
+  if (!d || !loc) return null;
+  return [loc.pos[0] + d.dock[0], loc.pos[1] + d.dock[1], loc.pos[2] + d.dock[2]];
+}
+
+/**
+ * The caravan on a route keeps a daily round: six hours moored at each end and
+ * six hours out on the water each way (its hour offset comes from the route).
+ */
+export function caravanAt(a: string, b: string, time: number): { docked: string | null; x: number; z: number; heading: number } | null {
+  const A = dockPos(a),
+    B = dockPos(b);
+  if (!A || !B) return null;
+  const offset = (hashString(`${a}|${b}`) % 24) * HOUR;
+  const f = (((time + offset) % DAY) + DAY) % DAY / DAY;
+  const heading = Math.atan2(B[0] - A[0], B[2] - A[2]);
+  if (f < 0.25) return { docked: a, x: A[0], z: A[2], heading };
+  if (f >= 0.5 && f < 0.75) return { docked: b, x: B[0], z: B[2], heading: heading + Math.PI };
+  const out = f < 0.5;
+  const k = out ? (f - 0.25) / 0.25 : (f - 0.75) / 0.25;
+  const [P, Q] = out ? [A, B] : [B, A];
+  return { docked: null, x: P[0] + (Q[0] - P[0]) * k, z: P[2] + (Q[2] - P[2]) * k, heading: out ? heading : heading + Math.PI };
 }
 
 /** Caravans even out food and water along each route (a quarter of the gap an hour). */

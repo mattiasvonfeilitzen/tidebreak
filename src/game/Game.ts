@@ -46,10 +46,11 @@ import { buildInterior, type InteriorLayout } from '../world/interior';
 import type { DamageType, WeaponDef, LocationDef, ThrownInfo, BenchId, RecipeDef } from '../data/types';
 import { ORCA_MODS } from '../data/companions';
 import { Placements, type PlacementHost, findSpot } from './Placements';
-import { simulate, ensure as settlementState, isOwned, resolveAttack, collectCaps, tideRate as tideRateAt, findSettler, settlerLook, assignJob, moveSettler, repairAll, giveRequest, settleConflict, CALM_DIFFICULTY } from './settlementSim';
+import { simulate, ensure as settlementState, isOwned, resolveAttack, collectCaps, tideRate as tideRateAt, findSettler, settlerLook, assignJob, routes as settlementRoutes, caravanAt, dockPos, moveSettler, repairAll, giveRequest, settleConflict, CALM_DIFFICULTY } from './settlementSim';
 import { SettlerUi, eventText, type SettlementUiHost } from '../ui/settlementUi';
 import { SuitUi } from '../ui/suitUi';
 import { suitFrameModel } from '../render/models/suit';
+import { caravanBarge } from '../render/models/boat';
 import * as suitLogic from './suit';
 import { SUIT_PART, SUIT_FRAME, type SuitSlot } from '../data/suit';
 import { checkChance } from './Dialogue';
@@ -178,6 +179,8 @@ export class Game {
   /** Where the frame waits before it is found. */
   private suitHome: THREE.Vector3 | null = null;
   private suitWarn = 100;
+  /** Caravan barges moored at docks near the player: route key → model. */
+  private caravans = new Map<string, THREE.Group>();
   /** Settlers standing in the world: settler id → settlement id. */
   private settlerNpcs = new Map<string, string>();
   private storageUi: StorageUi | null = null;
@@ -1148,6 +1151,44 @@ export class Game {
   }
 
   // ================================================================ djuphavsdräkten
+  /** Caravan barges moored at the docks of settlements near the player (they bob with the swell). */
+  private updateCaravans(): void {
+    const s = this.state;
+    const want = new Set<string>();
+    if (!this.interiorDef)
+      for (const [a, b] of settlementRoutes(s)) {
+        const c = caravanAt(a, b, s.world.time);
+        if (!c?.docked || !this.atSettlement(c.docked)) continue;
+        const key = `${a}|${b}`;
+        want.add(key);
+        let g = this.caravans.get(key);
+        if (!g) {
+          g = caravanBarge();
+          this.scene.add(g);
+          this.caravans.set(key, g);
+        }
+        const d = dockPos(c.docked)!;
+        g.position.set(d[0], this.waterLevel + waveHeight(d[0], d[2], this.realTime, 1 + this.env.storm) * 0.6 - 0.15, d[2]);
+        g.rotation.set(Math.sin(this.realTime * 0.9 + d[0]) * 0.03, c.heading, Math.sin(this.realTime * 0.7) * 0.04);
+      }
+    for (const [k, g] of this.caravans)
+      if (!want.has(k)) {
+        g.removeFromParent();
+        this.caravans.delete(k);
+      }
+  }
+
+  /** Routes and where each caravan is, for the map. */
+  caravanMap(): { a: [number, number]; b: [number, number]; at: [number, number] }[] {
+    const s = this.state;
+    return settlementRoutes(s).flatMap(([a, b]) => {
+      const A = dockPos(a),
+        B = dockPos(b),
+        c = caravanAt(a, b, s.world.time);
+      return A && B && c ? [{ a: [A[0], A[2]] as [number, number], b: [B[0], B[2]] as [number, number], at: [c.x, c.z] as [number, number] }] : [];
+    });
+  }
+
   /** Show the empty frame where it stands, drain the core while worn. */
   private updateSuit(dt: number): void {
     const s = this.state;
@@ -1596,6 +1637,7 @@ export class Game {
       this.placements.update(dt);
       this.updateSettlements(dt);
       this.updateSuit(dt);
+      this.updateCaravans();
       this.questTimer -= dt;
       if (this.questTimer <= 0 && !this.interiorDef) {
         this.questTimer = 0.4;
@@ -2865,6 +2907,7 @@ export class Game {
     this.pip = new Pip(this.uiRoot, {
       ...this.settlementHost(),
       state: this.state,
+      caravans: () => this.caravanMap(),
       suitExit: () => {
         this.closeModal();
         this.exitSuit();

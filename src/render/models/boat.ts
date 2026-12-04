@@ -308,3 +308,30 @@ export function kelpSerpent(tint = '#3c5a3a'): CharModel {
   }
   return { root, pivots, height: 1.0 };
 }
+
+/** A settlement caravan barge: flat hull, crates and water drums under an awning, a lantern on a pole. Forward is +Z. */
+export function caravanBarge(): THREE.Group {
+  const g = new THREE.Group();
+  g.add(
+    part((b) => {
+      b.box(0, 0.05, 0, 2.4, 0.6, 5.2, { color: '#3e4a46', jitter: 0.12 });
+      b.box(0, 0.38, 0, 2.2, 0.06, 5.0, { color: '#6a5a44' });
+      b.box(0, 0.1, 2.85, 1.6, 0.5, 0.6, { color: '#3e4a46' });
+      // Cargo: crates and blue water drums
+      for (const [x, z] of [[-0.55, -0.9], [0.55, -0.9], [-0.55, 0.2], [0.55, 0.2]] as const) b.box(x, 0.75, z, 0.9, 0.7, 0.9, { color: '#7a6040', jitter: 0.2 });
+      b.box(0, 1.45, -0.35, 0.8, 0.6, 0.8, { color: '#8a7050', jitter: 0.2 });
+      for (const x of [-0.6, 0.6]) b.cylinder(x, 0.8, 1.45, 0.3, 0.3, 0.8, 8, '#2f5a8a');
+      // Awning on four poles
+      for (const [x, z] of [[-1, -1.6], [1, -1.6], [-1, 1.9], [1, 1.9]] as const) b.cylinder(x, 1.4, z, 0.04, 0.04, 2.0, 5, '#3a3a36');
+      b.box(0, 2.42, 0.15, 2.3, 0.05, 3.8, { color: '#a08860', jitter: 0.1 });
+      // Outboard and tiller at the stern
+      b.box(0, 0.55, -2.75, 0.4, 0.45, 0.45, { color: '#2a2a2a' });
+      b.box(0, 0.0, -2.85, 0.1, 0.8, 0.14, { color: '#222' });
+      b.cylinder(0.9, 2.0, 2.4, 0.03, 0.03, 1.4, 5, '#333');
+    }),
+  );
+  const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.1, 6, 4), glow('#ffb850'));
+  lamp.position.set(0.9, 2.75, 2.4);
+  g.add(lamp);
+  return g;
+}
