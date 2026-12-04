@@ -356,4 +356,28 @@ export const sfx = {
       tone(d, t + i * 0.12, 0.1, 0.2, 'triangle', 300 + i * 40);
     }
   },
+
+  /** The suit: servos and a pressure seal closing (in) or hissing open (out). */
+  suit(kind: 'in' | 'out' | 'break' | 'cell'): void {
+    const d = out(null, 0.55);
+    if (!d) return;
+    const t = audio.now;
+    if (kind === 'in') {
+      tone(d, t, 0.5, 0.18, 'sawtooth', 120, 320);
+      noiseBurst(d, t + 0.45, 0.12, 0.7, 'bandpass', 700, 3);
+      tone(d, t + 0.5, 0.25, 0.3, 'square', 90, 60);
+      noiseBurst(d, t + 0.6, 0.5, 0.25, 'highpass', 3500, 1, 6000);
+    } else if (kind === 'out') {
+      noiseBurst(d, t, 0.7, 0.45, 'highpass', 6000, 1, 1800);
+      tone(d, t + 0.2, 0.45, 0.18, 'sawtooth', 300, 110);
+      noiseBurst(d, t + 0.6, 0.1, 0.6, 'bandpass', 600, 3);
+    } else if (kind === 'break') {
+      noiseBurst(d, t, 0.25, 0.9, 'bandpass', 1400, 2, 400);
+      tone(d, t, 0.4, 0.3, 'square', 180, 50);
+      noiseBurst(d, t + 0.15, 0.9, 0.3, 'highpass', 4000, 1, 9000);
+    } else {
+      noiseBurst(d, t, 0.06, 0.8, 'bandpass', 1500, 4);
+      tone(d, t + 0.08, 0.6, 0.2, 'sine', 200, 900);
+    }
+  },
 };

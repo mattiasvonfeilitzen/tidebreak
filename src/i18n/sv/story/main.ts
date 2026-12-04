@@ -150,7 +150,7 @@ export const text = {
         next: '[Fortsätt]',
       },
       truth: {
-        text: 'Inspelningen tar slut. Lamporna surrar. Långt ovanför dig ligger Kransjön och flotten på fyrtio tomfat, och nu vet du varför vattnet steg den sommaren när du var liten och pappa slutade prata om jobbet. EBB sänker inte havet. Den flyttar det. Den som styr motorn bestämmer vem som drunknar.',
+        text: 'Inspelningen tar slut. Lamporna surrar. Långt ovanför dig ligger Kransjön och flotten på sex tunnor, och nu vet du varför vattnet steg den sommaren när du var liten och pappa slutade prata om jobbet. EBB sänker inte havet. Den flyttar det. Den som styr motorn bestämmer vem som drunknar.',
         sit: '[Sitt kvar en stund i tystnaden]',
         off: '[Stäng av arkivet]',
       },
@@ -164,11 +164,11 @@ export const text = {
         leave: '[Lämna terminalen]',
       },
       ok_code: {
-        text: 'Siffrorna känns konstiga i fingrarna. Terminalen godkänner dem på en gång. BEHÖRIGHET: A., SEKTION TRE. BRYGGA ÖPPEN. En adress och en nyckel kopieras till din Våg – en bakdörr rakt in i Arkens nät, lämnad på glänt av en man som visste att någon skulle behöva den. Pappa planerade inte allt. Men han planerade det här.',
+        text: 'Siffrorna känns konstiga i fingrarna. Terminalen godkänner dem på en gång. BEHÖRIGHET: A., SEKTION TRE. BRYGGA ÖPPEN. En adress och en nyckel kopieras till Vågen – en bakdörr rakt in i Arkens nät, lämnad på glänt av en man som visste att någon skulle behöva den. Pappa planerade inte allt. Men han planerade det här.',
         leave: '[Lämna terminalen]',
       },
       ok_hack: {
-        text: 'Det är gammal kod, skriven innan Konsortiet lärde sig att vara rädda. Du tar dig igenom på några minuter. BRYGGA ÖPPEN. En nyckel kopieras till din Våg: en bakdörr rakt in i Arkens nät. Någon har lämnat den olåst med flit. Du vet vem.',
+        text: 'Det är gammal kod, skriven innan Konsortiet lärde sig att vara rädda. Du tar dig igenom på några minuter. BRYGGA ÖPPEN. En nyckel kopieras till Vågen: en bakdörr rakt in i Arkens nät. Någon har lämnat den olåst med flit. Du vet vem.',
         leave: '[Lämna terminalen]',
       },
       ok_vera: {
@@ -373,7 +373,7 @@ export const text = {
         ok: 'Jag vet.',
       },
       want_door: {
-        text: 'Hon blinkar, överraskad, och sedan får hon syn på din Våg. "Du har pappas bakdörr. Klart du har. Du lyssnade på honom, till slut." Hon pratar fort nu, som när hon har en idé hon inte vågar tappa. "Vi kan öppna allt. Arkens lager, filtren, ritningarna – allt Konsortiet har gömt sedan vattnet kom, ut på varenda radio i Meridian. Och sedan slår vi sönder motorn. Ingen äger havet. Ingen äger Arken. Det är det enda svar jag kan leva med. Om du vill."',
+        text: 'Hon blinkar, överraskad, och sedan får hon syn på Vågen. "Du har pappas bakdörr. Klart du har. Du lyssnade på honom, till slut." Hon pratar fort nu, som när hon har en idé hon inte vågar tappa. "Vi kan öppna allt. Arkens lager, filtren, ritningarna – allt Konsortiet har gömt sedan vattnet kom, ut på varenda radio i Meridian. Och sedan slår vi sönder motorn. Ingen äger havet. Ingen äger Arken. Det är det enda svar jag kan leva med. Om du vill."',
         ok: 'Jag hör dig, Ilse.',
       },
       firm: {
@@ -515,7 +515,7 @@ export const text = {
       s3: 'Arkens portar öppnades efter elva dagar. Inte av godhet, utan för att det inte fanns något kvar att vakta som inte redan hördes i varje fiskares radio. Direktionen flyttade till en tanker bortom Stormranden. De säger att utsikten är dålig.',
       s4: 'Med Kaptenen borta fanns det ingen som kunde samla Rostkrokarna till ett anfall mot filterlagren. Några av dem kom ändå – för att lära sig bygga filter. Det tog tid. Det gick.',
       s4b: 'Rostkrokarna stal en fjärdedel av filtren innan någon annan hann fram och sålde dem dyrt. Vissa saker förändras inte. Men ritningarna kunde de inte stjäla, för alla hade dem redan.',
-      s5: 'Du och Ilse bor kvar på flotten i Kransjön. Fyra tunnor, ett segel och allt ni äger. Havet stiger och sjunker två gånger om dygnet, och ingen bestämmer över det. Ilse har lagat seglet. Det var det pappa lovade att göra, sista gången. Någon i familjen fick till slut göra det åt honom.',
+      s5: 'Du och Ilse bor kvar på flotten i Kransjön. Sex tunnor, ett segel och allt ni äger. Havet stiger och sjunker två gånger om dygnet, och ingen bestämmer över det. Ilse har lagat seglet. Det var det pappa lovade att göra, sista gången. Någon i familjen fick till slut göra det åt honom.',
     },
   },
 };

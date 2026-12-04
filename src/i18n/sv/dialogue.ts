@@ -18,8 +18,8 @@ export const dlg = {
       secret: 'Vad är det du inte säger?',
     },
     why: {
-      text: 'Det är inte väskan. Det är vad som ligger i innerfacket. En kalibreringsnyckel. Pappas gamla grejer från Halcyon-tiden – han sparade allt, du vet hur han var.',
-      more: 'Halcyon? Projektet som dränkte stan?',
+      text: 'Det är inte väskan. Det är vad som ligger i innerfacket. En kalibreringsnyckel. Pappas gamla grejer från HALCYON-tiden – han sparade allt, du vet hur han var.',
+      more: 'HALCYON? Projektet som dränkte stan?',
       ok: 'Pappas skräp. Självklart.',
     },
     why2: {
@@ -115,7 +115,7 @@ export const dlg = {
       thanks: 'Det var så lite.',
     },
     sankan: {
-      text: 'Ner i Sänkan – gamla tunnelbanan under Glasrevet. Vid flod är nedgångarna under vatten. Vid ebb kan man gå rakt in. Kolla tidvattnet i din Våg och gå när havet drar sig undan. Och ta med ljus. Det som bor där nere tycker inte om det.',
+      text: 'Ner i Sänkan – gamla tunnelbanan under Glasrevet. Vid flod är nedgångarna under vatten. Vid ebb kan man gå rakt in. Kolla tidvattnet i Vågen och gå när havet drar sig undan. Och ta med ljus. Det som bor där nere tycker inte om det.',
       ok: 'Sänkan, vid ebb. Tack, Hedda.',
     },
     after: { text: 'Takbyn står kvar. Det är mer än man kan säga om de flesta tak. Vad behöver du?', bye: 'Bara säga hej.' },
@@ -134,7 +134,7 @@ export const dlg = {
       no: 'För lite. Lös det själv.',
     },
     waiting: { text: 'Utkiken. Nordost. Röken syns från långt håll. Var försiktig, de skjuter först och plundrar sen.', bye: 'Jag vet.' },
-    done: { text: 'Det har varit tyst därborta i natt. Inga eldar. Var det du? Det var det. Här. Som jag lovade.', ok: '[Ta betalningen] Lägg ut nätet igen.' },
+    done: { text: 'Det har varit tyst där borta i natt. Inga eldar. Var det du? Det var det. Här. Som jag lovade.', ok: '[Ta betalningen] Lägg ut nätet igen.' },
     after: { text: 'Nätet är fullt igen. Jag sparar en sill åt dig. En hel.', bye: 'Generöst.' },
   },
   nell: {
@@ -146,7 +146,7 @@ export const dlg = {
       no: 'Jag har viktigare saker för mig.',
     },
     tide: {
-      text: 'Din handdator, Vågen. Kartfliken har en tidvattentabell. Ebb två gånger om dygnet – vid nio och vid tjugoett, ungefär. Då ligger gatan torr. Vid flod är hela bottenvåningen en akvarium.',
+      text: 'Din handdator, Vågen. Kartfliken har en tidvattentabell. Ebb två gånger om dygnet – vid nio och vid tjugoett, ungefär. Då ligger gatan torr. Vid flod är hela bottenvåningen ett akvarium.',
       accept: 'Uppfattat. Jag hämtar konserverna.',
       no: 'Kanske senare.',
     },
@@ -180,7 +180,7 @@ export const dlg = {
       bye: 'Fin historia. Jag måste gå.',
     },
     rumors: {
-      text: 'Rykten kostar normalt en kapsyl styck, men du ser ut som någon som ändå dör snart, så – gratis. Folk har sett ljus nere i Sänkan vid ebb. Blått ljus som inte fladdrar. Och en smugglare sa att Vera Sund på tankern Sigrid köper allt med Konsortiets stämpel på. Allt. Till och med frågor.',
+      text: 'Rykten kostar normalt en kapsyl styck, men du ser ut som någon som ändå dör snart, så – gratis. Folk har sett ljus nere i Sänkan vid ebb. Blått ljus som inte fladdrar. Och en smugglare sa att Vera Sund på tankern Solvik köper allt med Konsortiets stämpel på. Allt. Till och med frågor.',
       trade: 'Tack. Låt mig se dina varor.',
       bye: 'Jag ska tänka på det.',
     },

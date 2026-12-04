@@ -219,7 +219,7 @@ export const interiors = {
     name: 'Konsums lager',
     enter: 'Gå in i lagret',
     exit: 'Gå ut i butiken',
-    desc: 'Lagret bakom kassorna. Pallarna står kvar, prislapparna sitter kvar, och någon har sorterat konservburkarna efter bäst före-datum. Vid ebb är det nästan torrt.',
+    desc: 'Lagret bakom kassorna. Pallarna står kvar, prislapparna sitter kvar, och någon har sorterat konservburkarna efter bäst-före-datum. Vid ebb är det nästan torrt.',
     notes: {
       a: {
         title: 'Lagerregler',

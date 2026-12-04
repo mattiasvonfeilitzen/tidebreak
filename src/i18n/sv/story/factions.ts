@@ -91,13 +91,13 @@ export const text = {
       title: 'Ordning i gården',
       desc: 'Tidvaktarna vill ha en utpost i Containergården. Det kräver att Rostkrokarna går och att alla som bor där står i en rulla.',
       s10: 'Holger Rask och hans Rostkrokar styr Containergården. De måste bort – med pengar, hot eller vapen.',
-      s20: 'Gården är fri. Tänd Tidvaktens fyr och skriv rullan över dem som bor här.',
+      s20: 'Gården är fri. Tänd Tidvaktarnas fyr och skriv rullan över dem som bor här.',
       s30: 'Fyren lyser och rullan är skriven. Kommendör Lodin vill ha rapport.',
       done: 'Containergården har en tidvaktsfyr, en rulla och ett utegångsförbud. Det är tyst där nu. Det var inte alla som bad om det.',
       obj: {
         gard: 'Bli av med Rostkrokarna i Containergården',
         krokar: 'Döda Holgers folk (valfritt)',
-        fyr: 'Tänd Tidvaktens fyr',
+        fyr: 'Tänd Tidvaktarnas fyr',
         rulla: 'Skriv rullan över de boende',
         rapport: 'Rapportera till kommendör Lodin',
       },
@@ -106,13 +106,13 @@ export const text = {
       title: 'Nyckeln under lås',
       desc: 'Åtagandet. Tidvaktarna vill låsa EBB så att bara en hand kan vrida på havet. Först koderna, sedan låset.',
       s10: 'Stormreläet skickar Konsortiets behörighetskoder ner mot Djupet. Kopiera dem tyst eller slit ut dem.',
-      s20: 'Med koderna kan Tidvaktens lås sättas på EBB:s konsol i Avgrundsstationen.',
+      s20: 'Med koderna kan Tidvaktarnas lås sättas på EBB:s konsol i Avgrundsstationen.',
       s30: 'Låset sitter. Kommendör Lodin vill ha mitt svar.',
       done: 'Jag står med Tidvaktarna. EBB är låst, och nyckeln hänger i en kedja runt en enda hals.',
       obj: {
         koder: 'Skaffa behörighetskoderna i Stormreläet',
         larm: 'Förstör larmdrönarna (valfritt)',
-        las: 'Sätt Tidvaktens lås på EBB:s konsol',
+        las: 'Sätt Tidvaktarnas lås på EBB:s konsol',
         djupet: 'Ta dig ner till Avgrundsstationen',
         rapport: 'Ge kommendör Lodin ditt svar',
       },
@@ -413,7 +413,7 @@ export const text = {
         ok: 'Tack, kommendör.',
       },
       lamna1_laga: {
-        text: 'Mina spanare säger att du lagade en civil vattenrenare innan du tog modulen. På Tidvaktens tid. Med Tidvaktens förtroende. Jag skriver inte in det i rapporten. Jag skriver inte in det för att jag hade gjort samma sak. Här är din ersättning.',
+        text: 'Mina spanare säger att du lagade en civil vattenrenare innan du tog modulen. På Tidvaktarnas tid. Med Tidvaktarnas förtroende. Jag skriver inte in det i rapporten. Jag skriver inte in det för att jag hade gjort samma sak. Här är din ersättning.',
         ok: 'Det tog bara en timme.',
       },
       erbjud2: {
@@ -489,7 +489,7 @@ export const text = {
       hub: { text: 'Fortsätt. Jag har sju minuter.', ...direktorHub },
       hub_van: { text: 'Ah. Bärgaren. Ni har blivit något av en tillgång. Kaffe? Det är riktigt. Ingen annan i staden kan säga det.', ...direktorHub },
       intro: {
-        text: 'Så ni är Bärgaren. Ni tog er förbi en spärr som kostade mer än hela Takbyn. Jag är imponerad på samma sätt som man är imponerad av en råtta i en kassavalv. Edvin Lagerholm, direktör för Arkens infrastruktur. Sätt er.',
+        text: 'Så ni är Bärgaren. Ni tog er förbi en spärr som kostade mer än hela Takbyn. Jag är imponerad på samma sätt som man är imponerad av en råtta i ett kassavalv. Edvin Lagerholm, direktör för Arkens infrastruktur. Sätt er.',
         ...direktorHub,
       },
       om: {
@@ -583,7 +583,7 @@ export const text = {
         ok: 'Platsen är tom. Det var vad ni bad om.',
       },
       lamna2_varnat: {
-        text: 'Ni sprängde båten, men först efter att ha skrikit varning. Familjerna simmade iland med vad de kunde bära, vilket inte var mycket. Det är en kompromiss. Den behagar ingen. Det är så man känner igen bra kompromisser.',
+        text: 'Ni sprängde båten, men först efter att ha skrikit varning. Familjerna simmade i land med vad de kunde bära, vilket inte var mycket. Det är en kompromiss. Den behagar ingen. Det är så man känner igen bra kompromisser.',
         ok: 'Ingen dog.',
       },
       erbjud3: {
@@ -743,7 +743,7 @@ export const text = {
         inte_an: 'Inte än.',
       },
       lamna3_timer: {
-        text: 'Du byggde en tidur. Noviserna behöver inte stanna. De kom upp och grät, för att de inte fick dö. Jag vet inte om jag ska välsigna dig eller förbanna dig. Havet får avgöra. Står du med Djupets Barn?',
+        text: 'Du byggde ett tidur. Noviserna behöver inte stanna. De kom upp och grät, för att de inte fick dö. Jag vet inte om jag ska välsigna dig eller förbanna dig. Havet får avgöra. Står du med Djupets Barn?',
         ja: 'Ja. Låt havet få det.',
         inte_an: 'Inte än.',
       },
@@ -774,7 +774,7 @@ export const text = {
       start: {
         text: 'Sändaren står i lanternarummet, inkilad mellan fyrlinsen och ett fönster utan glas. Någon har tejpat en lapp på den med Signes handstil: "Öppen kanal = alla hör. ALLA." Sändarröret glider in med ett klick.',
         oppen: 'Sänd öppet. Alla ska kunna hitta Flottan.',
-        dold: 'Gömma signalen på Konsortiets bärvåg så att bara Flottan hör.',
+        dold: 'Göm signalen på Konsortiets bärvåg så att bara Flottan hör.',
         ga: 'Inte än.',
       },
       oppen: {
@@ -853,9 +853,9 @@ export const text = {
     fl_flottan_3_sandare: {
       start: {
         text: 'Signes nödsändare står bredvid den gamla. Den är kopplad till alla tak på sjön. När du trycker på knappen hör tolvhundra människor din röst. Vad ska de höra?',
-        sanning: 'Säga sanningen: EBB kommer, och den kan bli vår om vi står ihop.',
-        skrack: 'Säga att Arken tänker dränka alla tak i natt. De kommer att springa.',
-        tal: 'Säga både sanningen och något som får dem att resa sig.',
+        sanning: 'Säg sanningen: EBB kommer, och den kan bli vår om vi står ihop.',
+        skrack: 'Säg att Arken tänker dränka alla tak i natt. De kommer att springa.',
+        tal: 'Säg både sanningen och något som får dem att resa sig.',
         ga: 'Inte än.',
       },
       sanning: {
@@ -877,7 +877,7 @@ export const text = {
     },
     fl_flottan_3_styrman: {
       start: {
-        text: 'Märta Hake, Kaptenens styrman. Jag pratar med dig för att mina folk är trötta på att dö för hans kistor. Du har fem minuter innan någon på muren bestämmer sig för att skjuta oss båda.',
+        text: 'Märta Hake, Kaptenens styrman. Jag pratar med dig för att mitt folk är trött på att dö för hans kistor. Du har fem minuter innan någon på muren bestämmer sig för att skjuta oss båda.',
         amnesti: 'Lägg ner krokarna. Den som gör det får gå fri och vakta Flottans konvojer mot betalning.',
         dod: 'Er kapten är död. Vem följer ni nu?',
         splittrat: 'Halva besättningen har redan läst sidan ur hans skuldbok. Ni vet vad han tog.',
@@ -888,14 +888,14 @@ export const text = {
         ok: 'Då blir det så.',
       },
       fred: {
-        text: 'Hon spottar i vattnet och tittar upp mot muren. Sedan lägger hon sin krok på bryggan. En efter en gör hennes folk likadant, inte alla, men nog. "Om Flottan bryter avtalet," säger hon, "så minns vi var ni bor."',
+        text: 'Hon spottar i vattnet och tittar upp mot muren. Sedan lägger hon sin krok på bryggan. En efter en gör hennes folk likadant, inte alla, men nog. "Om Flottan bryter avtalet", säger hon, "så minns vi var ni bor."',
         ok: 'Vi bryter det inte.',
       },
       hot: {
-        text: '"Kom då," säger hon och går tillbaka in. "Kaptenen väntar. Han har väntat länge på någon att döda." Porten stängs bakom henne.',
+        text: '"Kom då", säger hon och går tillbaka in. "Kaptenen väntar. Han har väntat länge på någon att döda." Porten stängs bakom henne.',
         ok: 'Då går jag in.',
       },
-      efter: { text: 'Avtalet håller. För nu. Prata inte med mig mer än nödvändigt, mina folk tycker inte att det ser bra ut.', hej: 'Uppfattat.' },
+      efter: { text: 'Avtalet håller. För nu. Prata inte med mig mer än nödvändigt, mitt folk tycker inte att det ser bra ut.', hej: 'Uppfattat.' },
     },
 
     // ------------------------------------------------------------ fl_tidvakt_1
@@ -913,10 +913,10 @@ export const text = {
         ta: 'Det går inte. Jag måste ta den.',
         ga: 'Jag kommer tillbaka.',
       },
-      taget: { text: 'Hon kämpar inte emot. Hon kliver bara åt sidan och lägger armen om den yngsta. "Hoppas att det var värt det," säger hon. Det var inte en fråga.', ok: 'Det var inte mitt beslut.' },
+      taget: { text: 'Hon kämpar inte emot. Hon kliver bara åt sidan och lägger armen om den yngsta. "Hoppas att det var värt det", säger hon. Det var inte en fråga.', ok: 'Det var inte mitt beslut.' },
       byte: { text: 'Hon vänder på batteriet, nickar och visar hur den gamla renaren kan köras på det. "Det är sämre. Men det är något." Hon ger dig modulen.', ok: 'Det får duga.' },
       laga: {
-        text: 'Du lödar, svär och lödar igen. Till slut brummar renaren utan modulen, på en bypass och en bit tejp. Jonna dricker ett glas, sedan ett till. Hon ger dig modulen utan ett ord. Det behövs inte.',
+        text: 'Du löder, svär och löder igen. Till slut brummar renaren utan modulen, på en bypass och en bit tejp. Jonna dricker ett glas, sedan ett till. Hon ger dig modulen utan ett ord. Det behövs inte.',
         ok: 'Det borde hålla ett tag.',
       },
       stulet: { text: 'Du tog den medan vi sov. Barnen vaknade törstiga. Gå.', hej: 'Jag går.' },
@@ -926,25 +926,25 @@ export const text = {
     // ------------------------------------------------------------ fl_tidvakt_2
     fl_tidvakt_2_holger: {
       start: {
-        text: 'Tidvakten skickar en bärgare. Det är nästan rörande. Holger Rask. Det här är min gård. Folk här betalar mig, och jag håller dem levande. Vad tänker Tidvakten göra bättre?',
+        text: 'Tidvaktarna skickar en bärgare. Det är nästan rörande. Holger Rask. Det här är min gård. Folk här betalar mig, och jag håller dem levande. Vad tänker Tidvaktarna göra bättre?',
         muta: '[Betala 200 kapsyler] Här. Ta pengarna och lämna gården.',
-        hota: 'Tidvakten kommer med en pluton. Du kan gå nu, eller bäras härifrån.',
-        overtala: 'Tidvakten tar över gården vilket fall som helst. Du kan gå som en rik man eller dö som en dum.',
+        hota: 'Tidvaktarna kommer med en pluton. Du kan gå nu, eller bäras härifrån.',
+        overtala: 'Tidvaktarna tar över gården i vilket fall som helst. Du kan gå som en rik man eller dö som en dum.',
         strid: 'Ingenting. Jag är här för att ta den.',
       },
       fel: { text: 'Han skrattar och viftar mot sina män på containrarna. "Försök då."', strid: 'Gärna.' },
-      muta: { text: 'Han räknar kapsylerna två gånger och visslar. Hans folk börjar packa. "Hälsa Tidvakten att gården har varit trevlig. Folket här är deras problem nu."', ok: 'Det är de.' },
-      hota: { text: 'Han ser länge på dig. Sedan på sina män. Sedan mot horisonten, som om han redan såg plutonen. "Okej," säger han. "Den här gården var ändå full av råttor."', ok: 'Försvinn.' },
+      muta: { text: 'Han räknar kapsylerna två gånger och visslar. Hans folk börjar packa. "Hälsa Tidvaktarna att gården har varit trevlig. Folket här är deras problem nu."', ok: 'Det är de.' },
+      hota: { text: 'Han ser länge på dig. Sedan på sina män. Sedan mot horisonten, som om han redan såg plutonen. "Okej", säger han. "Den här gården var ändå full av råttor."', ok: 'Försvinn.' },
       prat: { text: '"Rik eller död. Du är tydlig, i alla fall." Han ropar på sina män. "Vi flyttar. Någon annanstans finns det alltid folk som behöver skydd."', ok: 'Lycka till med det.' },
     },
     fl_tidvakt_2_rulla: {
       start: {
-        text: 'Rullan är en vattentät tavla med Tidvaktens sigill. Fyrtiotvå människor står i kö framför dig. Några har skulder till Rostkrokarna, några har vapen de inte vill lämna ifrån sig. En kvinna längst bak håller ett barn som inte ska finnas i några register.',
+        text: 'Rullan är en vattentät tavla med Tidvaktarnas sigill. Fyrtiotvå människor står i kö framför dig. Några har skulder till Rostkrokarna, några har vapen de inte vill lämna ifrån sig. En kvinna längst bak håller ett barn som inte ska finnas i några register.',
         sann: 'Skriv in alla, exakt som de är.',
         falsk: 'Skriv in de flesta. Låt några få förbli osynliga.',
         ga: 'Inte än.',
       },
-      sann: { text: 'Du skriver namn efter namn. När det är klart står fyrtiotvå människor i Tidvaktens rulla. Kvinnan längst bak har gått därifrån innan du hann fram.', ok: 'Det är gjort.' },
+      sann: { text: 'Du skriver namn efter namn. När det är klart står fyrtiotvå människor i Tidvaktarnas rulla. Kvinnan längst bak har gått därifrån innan du hann fram.', ok: 'Det är gjort.' },
       falsk: { text: 'Du skriver trettioen namn. De andra tittar på dig och säger ingenting, vilket är det högsta tack man kan få här. Kvinnan längst bak nickar och försvinner mellan containrarna.', ok: 'Det är gjort.' },
     },
 
@@ -960,12 +960,12 @@ export const text = {
         text: 'Ett felaktigt kommando. Reläet tjuter. Du hinner slita ut minnesenheten innan luckorna i tornet öppnas och drönare börjar lyfta.',
         ok: 'Ta skydd.',
       },
-      kopierat: { text: 'Koderna laddas över till Tidvaktens kort. Reläet märker ingenting. Konsortiet kommer inte att veta att någon har läst deras post.', ok: 'Klart.' },
+      kopierat: { text: 'Koderna laddas över till Tidvaktarnas kort. Reläet märker ingenting. Konsortiet kommer inte att veta att någon har läst deras post.', ok: 'Klart.' },
       rivet: { text: 'Minnesenheten lossnar med ett gnistregn. Reläet tjuter och luckorna i tornet öppnas. Drönare lyfter i stormen.', ok: 'Ta skydd.' },
     },
     fl_tidvakt_3_lasning: {
       start: {
-        text: 'Tidvaktens låsmodul sitter fäst vid EBB:s konsol, svart och ful bredvid HALCYONs vita paneler. Skärmen frågar efter nyckelinnehavare. Det förvalda namnet blinkar: KOMMENDÖR R. LODIN.',
+        text: 'Tidvaktarnas låsmodul sitter fäst vid EBB:s konsol, svart och ful bredvid HALCYONs vita paneler. Skärmen frågar efter nyckelinnehavare. Det förvalda namnet blinkar: KOMMENDÖR R. LODIN.',
         las: 'Installera låset som det är beställt.',
         bakdorr: 'Installera låset, men lägg in en dold nyckel åt mig själv.',
         ilse: 'Skriv in Ilse som andra nyckelinnehavare.',
@@ -1014,7 +1014,7 @@ export const text = {
       },
       fel: { text: 'Mikrofonen sitter ingjuten i samma krets som trycksensorn. Klipp den, och allt slutar fungera.', satt: 'Fäst den som den är.', ga: 'Inte än.' },
       klart: { text: 'Sensorn blinkar grönt och försvinner i tången. Sången fortsätter, nu med en lyssnare till.', ok: 'Nästa.' },
-      dov: { text: 'Du klipper mikrofonen. Sensorn blinkar gult, sedan grönt. Den mäter vatten. Sången får vara ifred.', ok: 'Nästa.' },
+      dov: { text: 'Du klipper mikrofonen. Sensorn blinkar gult, sedan grönt. Den mäter vatten. Sången får vara i fred.', ok: 'Nästa.' },
       krossad: { text: 'Sensorn krossas mot en sten. Den hinner skicka tre sekunder av psalmsång. Någon i Arken kommer att undra.', ok: 'Oj.' },
     },
 
@@ -1040,7 +1040,7 @@ export const text = {
         ga: 'Då vet jag inte vad jag kan göra.',
       },
       kuponger: {
-        text: 'Bodil tar kupongerna och tittar på dem länge. "Mat och tak," säger hon. "Det är mer än vi har." Familjerna packar under tystnad. Ingen tittar på dig när de går.',
+        text: 'Bodil tar kupongerna och tittar på dem länge. "Mat och tak", säger hon. "Det är mer än vi har." Familjerna packar under tystnad. Ingen tittar på dig när de går.',
         ok: 'Jag hoppas att det blir bra.',
       },
       takbyn: {
@@ -1141,12 +1141,12 @@ export const text = {
       start: {
         text: 'EBB:s tryckpelare reser sig ur mörkret, tjocka som torn. Tre noviser sitter på knä vid deras fot och sjunger. När laddningarna sitter ska de stanna och utlösa dem för hand. De har valt det, säger de.',
         offer: 'Placera laddningarna som Profeten beordrat.',
-        timer: 'Bygg en tidur så att ingen behöver stanna.',
+        timer: 'Bygg ett tidur så att ingen behöver stanna.',
         sjalv: 'Koppla utlösaren till min egen hand. Noviserna går hem.',
         ga: 'Inte än.',
       },
       timer_fel: {
-        text: 'Laddningarna är gamla och tändarna är Rostkrokarnas – ingen vettig tidur går att koppla på dem. Någon måste trycka.',
+        text: 'Laddningarna är gamla och tändarna är Rostkrokarnas – inget vettigt tidur går att koppla på dem. Någon måste trycka.',
         offer: 'Då får noviserna göra det.',
         sjalv: 'Då gör jag det själv.',
         ga: 'Inte än.',
@@ -1247,7 +1247,7 @@ export const text = {
     fl_flottan_2_tullradio: { label: 'Prata i tullradion' },
     fl_flottan_3_sandare: { label: 'Sänd uppropet' },
     fl_tidvakt_1_renare: { label: 'Skruva ut modulen ur vattenrenaren' },
-    fl_tidvakt_2_fyr: { label: 'Tänd Tidvaktens fyr' },
+    fl_tidvakt_2_fyr: { label: 'Tänd Tidvaktarnas fyr' },
     fl_tidvakt_2_rulla: { label: 'Skriv rullan' },
     fl_tidvakt_3_rele: { label: 'Öppna reläets kärna' },
     fl_tidvakt_3_lasning: { label: 'Aktivera låsmodulen' },
@@ -1275,10 +1275,10 @@ export const text = {
       fl_flottan_kaptenen: 'Kaptenen dog i Krokborgen, och hans krok hängde på väggen i Takbyn som en påminnelse. Rostkrokarna splittrades i små gäng. Några blev värre. De flesta blev bara fattigare.',
       fl_tidvakt_jonna_laga: 'Jonna Eks vattenrenare gick på tejp och en bypass i tolv år. Hennes yngsta blev ingenjör. Hon brukade säga att det var för att en främling en gång lagade något utan att få betalt.',
       fl_tidvakt_jonna_byte: 'Jonna Eks familj klarade sig på bilbatteriet och en sämre renare. Det räckte. Det mesta här räcker precis, och inte mer.',
-      fl_tidvakt_jonna_tagen: 'Jonna Eks familj lämnade Helikoptertornet samma vinter. Ingen vet vart de tog vägen. HALCYON-modulen låg kvar i Tidvaktens valv, och ingen använde den någonsin.',
-      fl_tidvakt_rulla_sann: 'Containergårdens rulla var Tidvaktens stolthet. Fyrtiotvå namn fick ransoner och vård. Sex av dem fick också besök av folk som ville ha betalt för gamla skulder. Rullan var offentlig.',
+      fl_tidvakt_jonna_tagen: 'Jonna Eks familj lämnade Helikoptertornet samma vinter. Ingen vet vart de tog vägen. HALCYON-modulen låg kvar i Tidvaktarnas valv, och ingen använde den någonsin.',
+      fl_tidvakt_rulla_sann: 'Containergårdens rulla var Tidvaktarnas stolthet. Fyrtiotvå namn fick ransoner och vård. Sex av dem fick också besök av folk som ville ha betalt för gamla skulder. Rullan var offentlig.',
       fl_tidvakt_rulla_falsk: 'Elva människor i Containergården fanns aldrig i någon rulla. De fick inga ransoner, men de slapp också frågorna. Kvinnan med barnet lever fortfarande där, någonstans mellan containrarna.',
-      fl_tidvakt_rulla_erkand: 'Tidvakten hittade de elva som saknades i rullan. Kommendör Lodin såg till att de fick vård i stället för straff. Hon sa att det var för att Bärgaren hade varit ärlig.',
+      fl_tidvakt_rulla_erkand: 'Tidvaktarna hittade de elva som saknades i rullan. Kommendör Lodin såg till att de fick vård i stället för straff. Hon sa att det var för att Bärgaren hade varit ärlig.',
       fl_tidvakt_las_bakdorr: 'Ingen vet att EBB:s lås har en andra nyckel. Bärgaren bär den än i dag och har aldrig använt den. Det är en tung sak att bära, och ingen att berätta det för.',
       fl_tidvakt_las_ilse: 'EBB kunde bara vridas av två händer: kommendörens och Ilses. De träffades en gång om året för att inte vrida den. Det blev en sorts vänskap, till slut.',
       fl_konsortiet_sensorer_dova: 'Några av Konsortiets sensorer mätte bara vatten. Ingen i Arken klagade öppet, men listan över dem som visste något blev kortare än den hade kunnat bli.',

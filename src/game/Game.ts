@@ -51,6 +51,7 @@ import { SettlerUi, eventText, type SettlementUiHost } from '../ui/settlementUi'
 import { SuitUi } from '../ui/suitUi';
 import { suitFrameModel } from '../render/models/suit';
 import { caravanBarge } from '../render/models/boat';
+import { Precip } from '../render/Precip';
 import * as suitLogic from './suit';
 import { SUIT_PART, SUIT_FRAME, type SuitSlot } from '../data/suit';
 import { checkChance } from './Dialogue';
@@ -180,6 +181,9 @@ export class Game {
   /** Where the frame waits before it is found. */
   private suitHome: THREE.Vector3 | null = null;
   private suitWarn = 100;
+  /** Rain streaks and underwater silt around the camera. */
+  private precip = new Precip();
+  private sprayT = 0;
   /** Tips waiting for the current one to fade. */
   private tipQueue: TipId[] = [];
   private tipTimer = 0;
@@ -245,7 +249,9 @@ export class Game {
     this.water = new Water(renderer.preset.waterSegments);
     this.scene.add(this.water.mesh);
     this.effects.budget = renderer.preset.particles;
+    this.precip.budget = Math.min(1, renderer.preset.particles);
     this.scene.add(this.effects.group);
+    this.scene.add(this.precip.group);
     this.player = new PlayerController(this.collision);
     this.enemies = new EnemyManager(this.enemyHost());
     this.companions = new Companions(this.companionHost());
@@ -796,6 +802,7 @@ export class Game {
     const hit = suitLogic.hitPart(this.state, limb as SuitSlot, raw);
     if (hit.absorbed) {
       if (hit.broke) {
+        sfx.suit('break');
         this.notify(t('suit.notify.partBroke', { part: tr(`suit.slots.${limb}`).toLowerCase() }), 'bad');
         if (limb === 'head' || limb === 'torso') this.notify(t('suit.notify.unsealed'), 'bad');
         this.d = derive(this.state);
@@ -1240,6 +1247,7 @@ export class Game {
       const activity: suitLogic.SuitActivity = pc.depth > 1 ? 'swim' : pc.speed > 0.6 ? 'move' : 'idle';
       const r = suitLogic.drainCore(s, dt, activity, stat(this.d, 'coreDrain'));
       if (r === 'swapped') {
+        sfx.suit('cell');
         this.notify(t('suit.notify.coreSwap'));
         this.suitWarn = 100;
       } else if (r === 'empty') {
@@ -1309,7 +1317,10 @@ export class Game {
       workshop,
       enter: () => this.enterSuit(),
       insertCore: () => {
-        if (suitLogic.insertCore(s)) this.notify(t('suit.notify.inserted'));
+        if (suitLogic.insertCore(s)) {
+          sfx.suit('cell');
+          this.notify(t('suit.notify.inserted'));
+        }
       },
       install: (stack) => {
         const id = stack.id;
@@ -1346,6 +1357,7 @@ export class Game {
     this.suitWarn = 100;
     this.d = derive(s);
     sfx.ui('unlock');
+    sfx.suit('in');
     this.notify(t('suit.notify.enter'));
   }
 
@@ -1380,6 +1392,7 @@ export class Game {
     this.player.setPosition(out.x, out.y + 0.05, out.z);
     this.d = derive(s);
     sfx.ui('click');
+    sfx.suit('out');
     this.notify(t('suit.notify.exit'));
   }
 
@@ -3243,6 +3256,25 @@ export class Game {
     }
     for (; fi < 6; fi++) this.water.setFoamPoint(fi, 0, 0, 0);
     this.effects.update(frameDt);
+    {
+      const cam = this.camera.position;
+      const storm = this.interiorDef ? 0 : this.env.storm;
+      const a = this.state.world.time / 5400 + this.state.world.seed;
+      const wind = { x: Math.cos(a), z: Math.sin(a) };
+      this.precip.update(frameDt, cam, storm, wind, this.waterLevel, this.player.headUnder, !!this.interiorDef);
+      // Spray whipped off the waves around you in a storm.
+      if (storm > 0.5 && !this.player.headUnder) {
+        this.sprayT -= frameDt;
+        if (this.sprayT <= 0) {
+          this.sprayT = 0.18 / Math.max(0.3, this.effects.budget);
+          const r = 6 + Math.random() * 14,
+            ang = Math.random() * Math.PI * 2;
+          const x = cam.x + Math.cos(ang) * r,
+            z = cam.z + Math.sin(ang) * r;
+          if (groundY(x, z) < this.waterLevel - 0.5 && !this.collision.raycast(x, this.waterLevel + 3, z, 0, -1, 0, 3)) this.effects.splash(new THREE.Vector3(x, this.waterLevel + waveHeight(x, z, this.realTime, 1 + storm * 1.6), z), 0.4 + storm * 0.5);
+        }
+      }
+    }
     this.renderer.render(this.scene, cam);
   }
   private deathT = 0;
@@ -3349,6 +3381,7 @@ export class Game {
     this.env.setShadowMapSize(this.renderer.preset.shadowMapSize);
     this.chunks.setRadii(this.renderer.preset.chunkRadius, this.renderer.preset.drawDistance);
     this.effects.budget = this.renderer.preset.particles;
+    this.precip.budget = Math.min(1, this.renderer.preset.particles);
     this.camera.updateProjectionMatrix();
   }
 

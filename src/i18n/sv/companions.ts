@@ -51,7 +51,7 @@ export const companion = {
   maren: {
     like: 'Maren nickar. Hon gillade det.',
     dislike: 'Maren tittar bort. Hon gillade inte det.',
-    perk: '"Jag har sett vad djupet gör med människor. Inte med dig." (Förmån: Immun mot toxin)',
+    perk: '"Jag har sett vad djupet gör med människor. Inte med dig." (Förmån: Immun mot Toxin)',
     leave: '"Jag lämnade en sekt för att slippa sådant här." Maren går.',
     down: 'Ligg kvar... nej, det är jag som ligger. Ge mig en stund.',
     up: 'Jag är okej. Läkare är dåliga patienter.',
@@ -72,7 +72,7 @@ export const companionUi = {
 export const factionInfo = {
   title: 'Anseende',
   band: { hostile: 'Fientlig', neutral: 'Neutral', friendly: 'Vänlig', allied: 'Allierad' },
-  flottan: 'Flottbor, fiskare och reparatörer. Fria Flottan styr ingenting och vill inte bli styrda heller.',
+  flottan: 'Flottbor, fiskare och reparatörer. Fria Flottan styr ingenting och vill inte bli styrd heller.',
   tidvakt: 'Före detta kustvakt. Ordning, ransoner och en lag som ingen skrev ner. De vill vara staten igen.',
   konsortiet: 'Företaget som byggde Arken och stängde dörren. Deras drönare ser allt och glömmer ingenting.',
   barn: 'De tror att havet är en gud och att stigningen är ett dop. Vissa av dem är snälla. Det gör det värre.',
@@ -257,7 +257,7 @@ export const companionDlg = {
     },
     refuse: { text: '[ÅTKOMST NEKAD. FÖRSÖKET HAR LOGGATS. LOGGEN SKICKAS INTE. INGEN LYSSNAR.]', bye: 'Kanske senare.' },
     joined: { text: '[NY ANVÄNDARE REGISTRERAD. ORDER: FÖLJ. ORCA-7 KAN DYKA TILL 40 METER OCH UPPGRADERAS VID ELEKTRONIKBÄNKEN. ORCA-7 ÄR... GLAD? KONTROLLERAR ORDLISTA.]', go: 'Kom, ORCA.' },
-    scrapped: { text: 'Du öppnar skalet. Därinne sitter en minnesmodul med etiketten "SOLNEDGÅNG 1". Den går inte att sälja.', bye: 'Gå vidare.' },
+    scrapped: { text: 'Du öppnar skalet. Där inne sitter en minnesmodul med etiketten "SOLNEDGÅNG 1". Den går inte att sälja.', bye: 'Gå vidare.' },
   },
   maren: {
     ...shared.maren,
@@ -266,7 +266,7 @@ export const companionDlg = {
       text: 'Kvinnan i växthuset bär en kåpa i Djupets färger, men hon har skurit bort symbolen. Hennes händer är fulla av förband. "Om du är här för att hämta mig tillbaka så får du gå. Om du är skadad, sätt dig."',
       who: 'Vem är du?',
       antitox: 'Jag har med mig antitoxin. Till dina patienter.',
-      persuade: 'Det finns fler att hjälpa därute. Följ med mig.',
+      persuade: 'Det finns fler att hjälpa där ute. Följ med mig.',
       bye: 'Jag ska inte störa.',
     },
     who: {

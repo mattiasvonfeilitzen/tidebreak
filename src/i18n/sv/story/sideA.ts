@@ -21,12 +21,12 @@ export const text = {
     sq_orkide: {
       title: 'Den sista orkidén',
       desc: 'I takträdgården på Glasrevet vaktar botanikern Lovisa Brandt den sista orkidén av sitt slag. Växthusets luftfilter håller på att ge upp, och Konsortiet väntar på att hon ska ge upp med det.',
-      s10: 'Lovisa behöver en ny filterkassett till växthuset – Konsortiets drönarnav har samma sort. En mäklare från Arken ligger med sin båt vid torgvraket och vill köpa orkidén. Lovisa hostar mer än hon borde.',
+      s10: 'Lovisa behöver en ny filterkassett till växthuset – Konsortiets drönarnav har samma sort. En mäklare från Arken ligger med sin båt vid Torgvraket och vill köpa orkidén. Lovisa hostar mer än hon borde.',
       done: 'Orkidén Meridiana har fått sitt öde avgjort. Lovisa också.',
       obj: {
         filter: 'Hämta en filterkassett från drönarnavet',
         journal: 'Läs Lovisas odlingsjournal',
-        maklare: 'Prata med mäklaren vid torgvraket',
+        maklare: 'Prata med mäklaren vid Torgvraket',
         beslut: 'Bestäm vad som händer med orkidén',
       },
     },
@@ -41,7 +41,7 @@ export const text = {
         skuldbok: 'Läs Vidars skuldbok',
         vidar: 'Gör upp med Vidar vid bussvraket',
         gang: 'Besegra Vidar och hans gäng',
-        majken: 'Prata med Majken på flytmarknaden',
+        majken: 'Prata med Majken på Flytmarknaden',
       },
     },
     sq_ekot: {
@@ -61,7 +61,7 @@ export const text = {
     },
     sq_saltmarknad: {
       title: 'Saltmarknaden',
-      desc: 'Saltförsäljaren Elis Granberg har hittats död på flytmarknaden. Marknadsfogden Birgitta Holm vill ha mördaren innan marknaden väljer en själv.',
+      desc: 'Saltförsäljaren Elis Granberg har hittats död på Flytmarknaden. Marknadsfogden Birgitta Holm vill ha mördaren innan marknaden väljer en själv.',
       s10: 'Elis hade fiender: lärlingen Jonna som ärver hans pannor, konkurrenten Torvald, Rostkrokarnas indrivare Bror. Och kunder. Jag ska undersöka kroppen, hans saker och de misstänkta, och sedan peka ut någon för Birgitta.',
       s20: 'Rostkrokarna har kommit till marknaden för att hämnas Bror Nyman. Marknaden behöver någon som kan skjuta.',
       done: 'Marknaden har fått sitt svar. Om det var rätt svar är en annan sak, och den saken ruttnar långsamt.',
@@ -108,9 +108,9 @@ export const text = {
     },
     sq_flykting: {
       title: 'Avhopparen',
-      desc: 'En avhoppare från Konsortiet gömmer sig i färjevraket. Konsortiet har satt upp affischer på flytmarknaden: fyrahundra kapsyler, levande.',
+      desc: 'En avhoppare från Konsortiet gömmer sig i färjevraket. Konsortiet har satt upp affischer på Flytmarknaden: fyrahundra kapsyler, levande.',
       s10: 'Någon gömmer sig i färjevraket. Konsortiet vill gärna veta vem.',
-      s20: 'Elias Wrede skrev algoritmen som delar ut vatten i Arkens yttre ring. Han flydde med en kopia av urvalslistan – vilka utanför Arken som ska få komma in när EBB är klar. Kristallen ligger kvar i patrullbåten vid Arken. Helena Ståhl från Konsortiet letar efter honom på flytmarknaden.',
+      s20: 'Elias Wrede skrev algoritmen som delar ut vatten i Arkens yttre ring. Han flydde med en kopia av urvalslistan – vilka utanför Arken som ska få komma in när EBB är klar. Kristallen ligger kvar i patrullbåten vid Arken. Helena Ståhl från Konsortiet letar efter honom på Flytmarknaden.',
       s30: 'Jag har urvalslistan. Elias väntar i färjevraket. Ståhl väntar på marknaden. Någon av dem kommer att bli besviken.',
       s40: 'Konsortiets jägare har hittat färjevraket. Elias är kvar där inne.',
       done: 'Elias Wrede och hans lista har fått ett slut. Listan tar inte slut lika lätt.',
@@ -118,7 +118,7 @@ export const text = {
         elias: 'Hitta den som gömmer sig i färjevraket',
         lista: 'Hämta datakristallen från patrullbåten vid Arken',
         vakter: 'Ta itu med drönarna vid patrullbåten',
-        stahl: 'Prata med Helena Ståhl på flytmarknaden',
+        stahl: 'Prata med Helena Ståhl på Flytmarknaden',
         beslut: 'Bestäm vad som händer med Elias och listan',
         jagare: 'Skydda Elias mot Konsortiets jägare',
       },
@@ -283,7 +283,7 @@ export const text = {
         nej: 'Jag har inte tid med blommor.',
       },
       maklare_info: {
-        text: 'En man från Arken. Lööf. Han ligger med sin båt vid torgvraket och väntar på att jag ska dö, tror jag. Han vill ha henne till Arkens samlingar. Bakom ännu mer glas, för ännu färre ögon.',
+        text: 'En man från Arken. Lööf. Han ligger med sin båt vid Torgvraket och väntar på att jag ska dö, tror jag. Han vill ha henne till Arkens samlingar. Bakom ännu mer glas, för ännu färre ögon.',
         ja: 'Jag hämtar kassetten åt dig.',
         nej: 'Det här är inte min sak.',
       },
@@ -353,23 +353,23 @@ export const text = {
         bye: 'Jag har inget att säga till dig.',
       },
       vill: {
-        text: 'Meridiana är det sista exemplaret. I Arken skulle hon få filtrerad luft, konstant temperatur och en egen tekniker. Fru Brandt får ingenting, för fru Brandt är inte i budgeten. Tre hundra kapsyler om du tar med blomman hit. Hur du får den är din sak.',
+        text: 'Meridiana är det sista exemplaret. I Arken skulle hon få filtrerad luft, konstant temperatur och en egen tekniker. Fru Brandt får ingenting, för fru Brandt är inte i budgeten. Trehundra kapsyler om du tar med blomman hit. Hur du får den är din sak.',
         moral: 'Du kunde ta med Lovisa också.',
         bye: 'Jag ska tänka på saken.',
       },
       moral: {
-        text: 'Det kunde jag. Men då måste jag ta med alla som odlar något, och alla som minns något, och snart är Arken bara en stad igen. Och då har vi ju misslyckats. Tre hundra.',
+        text: 'Det kunde jag. Men då måste jag ta med alla som odlar något, och alla som minns något, och snart är Arken bara en stad igen. Och då har vi ju misslyckats. Trehundra.',
         bye: 'Jag förstår hur du räknar.',
       },
       kop: {
         text: 'Där är hon. Försiktigt med locket. Ah. Hon är mindre än jag trodde. Det är alltid så med det sista av något.',
-        salj: 'Tre hundra, som vi sa.',
-        mer: 'Tre hundra för det sista exemplaret i världen? Fyra hundra.',
+        salj: 'Trehundra, som vi sa.',
+        mer: 'Trehundra för det sista exemplaret i världen? Fyrahundra.',
         nej: 'Jag har ändrat mig.',
       },
       kop_nej: {
-        text: 'Tre hundra. Sista budet. Det är en dag för sista saker.',
-        salj: 'Tre hundra, då.',
+        text: 'Trehundra. Sista budet. Det är en dag för sista saker.',
+        salj: 'Trehundra, då.',
         nej: 'Då behåller jag henne.',
       },
       salt: {
@@ -377,7 +377,7 @@ export const text = {
         bye: 'Ta hand om henne.',
       },
       salt_mer: {
-        text: 'Fyra hundra. Du förhandlar som någon som har sålt saker man inte borde sälja förut. Det var en komplimang, åtminstone inne i Arken.',
+        text: 'Fyrahundra. Du förhandlar som någon som har sålt saker man inte borde sälja förut. Det var en komplimang, åtminstone inne i Arken.',
         bye: 'Ta hand om henne.',
       },
     },
@@ -451,7 +451,7 @@ export const text = {
       annat: {
         text: 'Nå? Jag har inte hela dagen. Jo, det har jag. Men inte för dig.',
         anfall: 'Då slutar du vänta nu.',
-        forrad: 'Hon gömmer sig på flytmarknaden. Vid nätlagret.',
+        forrad: 'Hon gömmer sig på Flytmarknaden. Vid nätlagret.',
         tillbaka: 'Vänta, vi tar det från början.',
         bye: 'Glöm det.',
       },
@@ -460,7 +460,7 @@ export const text = {
         bye: 'Jag ska framföra det.',
       },
       overtala_ja: {
-        text: 'Två av tolv. De andra tio flyter fortfarande omkring därute, i mitt huvud. Nej, pengarna gör dem inte levande. Säg till henne... säg ingenting till henne. Jag drar.',
+        text: 'Två av tolv. De andra tio flyter fortfarande omkring där ute, i mitt huvud. Nej, pengarna gör dem inte levande. Säg till henne... säg ingenting till henne. Jag drar.',
         bye: 'Ta hand om dig, Vidar.',
       },
       overtala_nej: {
@@ -839,7 +839,7 @@ export const text = {
         ok: '[Ta kapsylerna]',
       },
       r_delad: {
-        text: 'Det sjönk en halvmeter. Inte mer. Vi kan bo på andra våningen igen, inte på första. Man lär sig vara tacksam för halvmetrar här nere. Ta de här sextio. Och tack. Det är en halv tack, men den är hel menad.',
+        text: 'Det sjönk en halvmeter. Inte mer. Vi kan bo på andra våningen igen, inte på första. Man lär sig vara tacksam för halvmetrar här nere. Ta de här sextio. Och tack. Det är ett halvt tack, men det är helt menat.',
         ok: 'Det var så lite. Bokstavligen.',
       },
       r_omlagd: {
@@ -930,7 +930,7 @@ export const text = {
         tillbaka: '[Försök med något annat]',
       },
       omlagd: {
-        text: 'Spjället till utlopp B ger efter med ett vrål. Vattnet tar den gamla kanalen mot Sänkans läger. Någonstans därborta kommer Rostkrokarna att vakna med fötterna i vatten. De kommer att undra varför. Sedan kommer de att undra vem.',
+        text: 'Spjället till utlopp B ger efter med ett vrål. Vattnet tar den gamla kanalen mot Sänkans läger. Någonstans där borta kommer Rostkrokarna att vakna med fötterna i vatten. De kommer att undra varför. Sedan kommer de att undra vem.',
         ok: '[Gå]',
       },
       oml_nej: {
@@ -958,7 +958,7 @@ export const text = {
         strunt: 'Jag hittade ingen.',
       },
       r_hemlig_ja: {
-        text: 'Salt i färgen. Ja. Det låter som något min mormor skulle ha sagt, och hon hade rätt om det mesta. Okej. Här, trettio för besväret. Jag får väl skaffa grå salt.',
+        text: 'Salt i färgen. Ja. Det låter som något min mormor skulle ha sagt, och hon hade rätt om det mesta. Okej. Här, trettio för besväret. Jag får väl skaffa grått salt.',
         ok: 'Gör det.',
       },
       r_hemlig_nej: {
@@ -1224,7 +1224,7 @@ export const text = {
     // sq_flykting
     sq_flykting_affisch: {
       title: 'Efterlyst',
-      body: 'KONSORTIET SÖKER: Elias Wrede, logistiker, ring tre. Senast sedd i patrullbåt utanför Arken. Belöning: 400 kapsyler. Levande. Uppgifter lämnas till Konsortiets representant på flytmarknaden. Konsortiet tackar för ert samarbete och påminner om att ansökningar inte tas emot på plats.',
+      body: 'KONSORTIET SÖKER: Elias Wrede, logistiker, ring tre. Senast sedd i patrullbåt utanför Arken. Belöning: 400 kapsyler. Levande. Uppgifter lämnas till Konsortiets representant på Flytmarknaden. Konsortiet tackar för ert samarbete och påminner om att ansökningar inte tas emot på plats.',
     },
     sq_flykting_kristall: { label: 'Ta datakristallen' },
   },

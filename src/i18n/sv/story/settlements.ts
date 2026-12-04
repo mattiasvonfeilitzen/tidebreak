@@ -233,7 +233,7 @@ export const text = {
         text: 'Hissen går fortfarande, jag har smort den. Vendela lyssnar inte på mig, men hon kanske lyssnar på någon som inte luktar dieselolja. Mitt provprotokoll ligger här på bryggan. Läs det, så förstår du vad hon har i tanken.',
         ok: 'Jag läser det.',
       },
-      vantar: { text: 'De sjunger däruppe igen. Det ekar i tanken. Det låter som när kranen stod och droppade i köket hemma.', bye: 'Jag är på väg.' },
+      vantar: { text: 'De sjunger där uppe igen. Det ekar i tanken. Det låter som när kranen stod och droppade i köket hemma.', bye: 'Jag är på väg.' },
       rapport: {
         text: 'Vendela har gått. Församlingen också. Jag gick upp och tittade i tanken i morse. Den är full och klar, som den alltid har varit. Flottan får tornet. Men vattnet, det måste vi bestämma om.',
         kran: 'Sätt en kran vid tornets fot. Alla i Kelpskogen får tappa.',
@@ -254,7 +254,7 @@ export const text = {
         ok: 'Bra skylt.',
       },
       r_last: {
-        text: 'Ja. Ja, det är väl förståndigt. Folk stjäl annars. Här, ta det här för besväret, det är mina sista kapsyler. Jag har inget annat att lägga dem på. Det var så det började förra gången också, med en lås.',
+        text: 'Ja. Ja, det är väl förståndigt. Folk stjäl annars. Här, ta det här för besväret, det är mina sista kapsyler. Jag har inget annat att lägga dem på. Det var så det började förra gången också, med ett lås.',
         ok: 'Det är bäst så.',
       },
       after: { text: 'Tornet läcker inte. Det är det enda i Meridian man kan säga det om.', bye: 'Ta hand om dig, Doris.' },
@@ -283,7 +283,7 @@ export const text = {
         bye: 'Jag går. För den här gången.',
       },
       tro: {
-        text: 'Regnvatten. Regn. Från himlen, inte från djupet. Hon tystnar länge. Då har vi döpt dem i ingenting. Hon tar sin stav och går mot hissen utan att se sig om. Församlingen följer efter, en efter en, med blöta fötter.',
+        text: '"Regnvatten. Regn. Från himlen, inte från djupet." Hon tystnar länge. "Då har vi döpt dem i ingenting." Hon tar sin stav och går mot hissen utan att se sig om. Församlingen följer efter, en efter en, med blöta fötter.',
         ok: '[Låt dem gå]',
       },
       delat: {
@@ -330,15 +330,15 @@ export const text = {
         bye: 'Jag återkommer.',
       },
       overtalad: {
-        text: 'Han står tyst en lång stund och tittar ut över staden. Sedan tar han av sig brickan och lägger den i din hand. Stäng av tornen själv. Jag vill inte vara den som gör det. Jag stannar, om ni har en säng. Jag kan peka ut alla tak i Meridian. Det måste väl vara till nytta för något.',
+        text: 'Han står tyst en lång stund och tittar ut över staden. Sedan tar han av sig brickan och lägger den i din hand. "Stäng av tornen själv. Jag vill inte vara den som gör det. Jag stannar, om ni har en säng. Jag kan peka ut alla tak i Meridian. Det måste väl vara till nytta för något."',
         ok: 'Det är det. Välkommen.',
       },
       hackad: {
-        text: 'Terminalen piper och byter färg. Tornen vänder sig mot dig, tvekar och vänder sig bort. Teodor stirrar på skärmen. Två år. Och du gjorde det på fyra minuter. Han packar en väska och går mot hissen. Den har jag i alla fall rätt att åka i.',
+        text: 'Terminalen piper och byter färg. Tornen vänder sig mot dig, tvekar och vänder sig bort. Teodor stirrar på skärmen. "Två år. Och du gjorde det på fyra minuter." Han packar en väska och går mot hissen. "Den har jag i alla fall rätt att åka i."',
         ok: '[Låt honom gå]',
       },
       larm: {
-        text: 'Teodor slår handflatan i en röd knapp och kastar sig in i sin glasbur. Förlåt! Det står i kontraktet! Över masten lyfter drönarna.',
+        text: 'Teodor slår handflatan i en röd knapp och kastar sig in i sin glasbur. "Förlåt! Det står i kontraktet!" Över masten lyfter drönarna.',
         ok: '[Gör dig redo]',
       },
       gomd: { text: 'Jag är inte här. Jag är ett skåp. Prata med drönarna.', bye: '[Lämna honom]' },

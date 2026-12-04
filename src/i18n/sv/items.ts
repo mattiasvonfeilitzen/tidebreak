@@ -41,7 +41,7 @@ export const items = {
   gear_set: { name: 'Kugghjul', desc: 'Ur en klocka, en vinsch eller ett leksakståg. Det spelar ingen roll längre.' },
   old_phone: { name: 'Gammal telefon', desc: 'Skärmen är död. Batteriet lever, på ett sätt.' },
   rope_coil: { name: 'Repbit', desc: 'Nylon och gummi. Användbart för allt utom att hänga upp sig själv – det håller inte.' },
-  alloy_fragment: { name: 'Legeringsbit', desc: 'Halcyon-legering. Lätt som aluminium, hård som diamant. Ingen vet längre hur man gör den.' },
+  alloy_fragment: { name: 'Legeringsbit', desc: 'HALCYON-legering. Lätt som aluminium, hård som diamant. Ingen vet längre hur man gör den.' },
   dead_corecell: { name: 'Urladdad kärncell', desc: 'Kan laddas om – i teorin. I praktiken ett dyrt stycke skrot.' },
   toy_boat: { name: 'Leksaksbåt', desc: 'En liten plastbåt. Den flyter fortfarande. Det är något.' },
   ceramic_mug: { name: 'Kaffemugg', desc: '"Världens bästa chef". Kaffe har inte funnits på trettio år.' },
@@ -124,7 +124,7 @@ export const enemies = {
   raider_captain: { name: 'Kaptenen' },
   tidewatch_soldier: { name: 'Tidvaktare' },
   consortium_guard: { name: 'Konsortievakt' },
-  deep_child: { name: 'Djupets barn' },
+  deep_child: { name: 'Djupets Barn' },
   kelp_creeper: { name: 'Tångkrypare' },
   eel_swarm: { name: 'Ålsvärm' },
   bloater: { name: 'Pösare' },
@@ -177,7 +177,7 @@ export const zones = {
 };
 
 export const locations = {
-  family_raft: { name: 'Familjeflotten', desc: 'Hem. Fyra tunnor, ett segel och allt du äger.' },
+  family_raft: { name: 'Familjeflotten', desc: 'Hem. Sex tunnor, ett segel och allt du äger.' },
   bus_wreck: { name: 'Bussvraket', desc: 'Linje 4 mot Centralen. Slutstation: botten.' },
   takbyn: { name: 'Takbyn', desc: 'Fria Flottans by på taket av ett gammalt varuhus.' },
   rust_lookout: { name: 'Rostkrokarnas utkik', desc: 'Plåt, eld och dålig utsikt över grannarnas affärer.' },

@@ -2,7 +2,7 @@
 export const quests = {
   mq01_flotten: {
     title: 'Flotten',
-    desc: 'Familjens flotte i Kransjön. Allt vi äger flyter på fyrtio tomfat.',
+    desc: 'Familjens flotte i Kransjön. Allt vi äger flyter på sex tunnor.',
     s10: 'Ilse har varit tystlåten i veckor. I kväll vill hon prata.',
     s20: 'Ilse tappade sin verktygsväska i bussvraket på sjöns botten. Vattnet faller – dyk nu, medan det är grunt. Ta det lugnt med syret.',
     s30: 'Väskan är bärgad. Tillbaka till flotten innan mörkret.',
@@ -22,7 +22,7 @@ export const quests = {
   mq02_takbyn: {
     title: 'Ett tak att stå på',
     desc: 'Takbyn – tre skjul, ett vattentorn och Fria Flottans flagga på ett hustak i Kransjön.',
-    s10: 'Någon på Takbyn kan ha sett drönaren. Den som bestämmer här heter Hedda Varg.',
+    s10: 'Någon i Takbyn kan ha sett drönaren. Den som bestämmer här heter Hedda Varg.',
     s20: 'Hedda hjälper till – om Takbyn får något tillbaka. Bygg en säng och en regnsamlare vid verkstadsbänken.',
     s30: 'Takbyn har en säng till och vatten som inte smakar tak. Prata med Hedda.',
     done: 'Hedda såg transportdrönaren dyka ner mot Sänkan, de gamla tunnelbanenedgångarna. Vid ebb går de att nå till fots. Spåret fortsätter där.',

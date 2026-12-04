@@ -33,14 +33,14 @@ export const text = {
     },
     sq_brev: {
       title: 'Brevbäraren',
-      desc: 'Algot Nyberg har burit post i Meridian i fyrtio år, även de sista åtta då ingen skickade något. När postbåten Ejdern kantrade drev fyra brev iväg med strömmen.',
+      desc: 'Algot Nyberg har burit post i Meridian i fyrtio år, även de sista sju då ingen skickade något. När postbåten Ejdern kantrade drev fyra brev iväg med strömmen.',
       s10: 'Fyra brev, spridda över staden: i färjevraket, i polisbåten på Glasrevets torg, vid viadukten i Sänkan och vid hamnkranen i Rostbukten.',
       s20: 'Breven ska fram. Ett till Ruben Ståhl i Pontongömman, ett till Henrik Alm i växthuset och ett till Saga Lund i Takbyn. Det sista är en bekännelse, och den är skriven av Ruben.',
       s30: 'Det fjärde brevet är adresserat till Algot själv. Han har haft det på sin lista i sju år utan att veta om det.',
       done: 'Alla brev har kommit fram, på sitt sätt. Algot bockar av sin lista för sista gången.',
       obj: {
         liv: 'Hitta brevet i färjevraket',
-        elin: 'Hitta brevet i torgvraket på Glasrevet',
+        elin: 'Hitta brevet i Torgvraket på Glasrevet',
         bekannelse: 'Hitta brevet vid viadukten i Sänkan',
         algots: 'Hitta brevet vid hamnkranen i Rostbukten',
         lev_liv: 'Lämna Livs brev till Ruben Ståhl',
@@ -166,8 +166,8 @@ export const text = {
       lyssna2: {
         text: 'Piloten, Arvid Ström: "Nej. Jag låser sektion B och går in i stormen. Vi tar oss över eller inte alls." Flygledningen: "Det är inte ett godkänt alternativ." Arvid: "Skriv upp det, då." Sedan vind, metall som ger efter, och någon som ber en bön på ett språk du inte känner igen. Sedan ingenting.',
         ta: '[Skruva loss färdskrivaren]',
-        kopiera: '[Koppla in din Våg och kopiera inspelningen]',
-        storm: '[Slita loss den och kasta ut den i stormen]',
+        kopiera: '[Koppla in Vågen och kopiera inspelningen]',
+        storm: '[Slit loss den och kasta ut den i stormen]',
         lamna: '[Låt den vara]',
       },
       kopierad: {
@@ -234,7 +234,7 @@ export const text = {
       },
       kopia: {
         text: 'Dagny tittar på dig utan att le. "Lägret säger att Ek är nöjd. Han betalade för något. Det var väl inte för Arvids låda?"',
-        ge: '[Spela upp kopian från din Våg] Han betalade för originalet. Det här är kopian.',
+        ge: '[Spela upp kopian från Vågen] Han betalade för originalet. Det här är kopian.',
         bye: 'Jag har inget mer att säga.',
       },
       kopia_given: {
@@ -323,7 +323,7 @@ export const text = {
         bye: 'Inte mitt problem.',
       },
       varfor: {
-        text: '"Jag har en kran, en pråm och fyra gubbar som inte dyker. Kranen behöver en vajer fäst i skrovet, och fäster man en vajer på sextio meters djup så kostar det mer än vad Tärnan är värd. Tills någon visar mig att det finns något därnere som är värt det."',
+        text: '"Jag har en kran, en pråm och fyra gubbar som inte dyker. Kranen behöver en vajer fäst i skrovet, och fäster man en vajer på sextio meters djup så kostar det mer än vad Tärnan är värd. Tills någon visar mig att det finns något där nere som är värt det."',
         ja: 'Jag tar reda på det.',
         bye: 'Inte i dag.',
       },
@@ -473,7 +473,7 @@ export const text = {
     // ---------------- sq_brev
     sq_brev_algot: {
       start: {
-        text: 'En gammal man i en postuniform som har lagats så många gånger att den mest består av lagningar. Han har en tom väska över axeln och en lista i handen. "Post! Ingenting till dig, tyvärr. Det har inte varit något till någon på åtta år."',
+        text: 'En gammal man i en postuniform som har lagats så många gånger att den mest består av lagningar. Han har en tom väska över axeln och en lista i handen. "Post! Ingenting till dig, tyvärr. Det har inte varit något till någon på sju år."',
         vem: 'Vem är du?',
         vaskan: 'Varför är väskan tom?',
         bye: 'Hej då.',
@@ -544,7 +544,7 @@ export const text = {
       last: {
         text: 'Hon läser det två gånger. Sedan viker hon ihop det och lägger det i knät, prydligt, som en servett. "Han skar av förtöjningen. Ruben. Vi låg ihopsurrade med hans flotte den natten, och den drog ner hans. Så han skar loss oss. Min man var på vår." Hon tittar mot Liv, som leker vid vattentornet. "Jag har uppfostrat hans dotter i elva år."',
         gora: 'Vad tänker du göra?',
-        bye: '[Lämna henne ifred]',
+        bye: '[Lämna henne i fred]',
       },
       gora: {
         text: '"Jag ska åka till Sänkan. Jag ska inte döda honom, om du är orolig för det. Jag ska sitta mitt emot honom och se på honom tills han förstår exakt vad han har kostat. Det kan ta ett tag. Jag har tid. Det är det enda han gav mig."',
@@ -612,7 +612,7 @@ export const text = {
         bye: 'Jag ska inte röra något.',
       },
       brev: {
-        text: 'Han öppnar det med jord på fingrarna. Han läser. Han skrattar, och sedan slutar han skratta. "Elin. Hon skriver att hon väntar vid Kranen varje söndag tills jag kommer. Det här är poststämplat för tre år sedan." Han viker brevet. "Jag gifte mig förra sommaren. Med en kvinna som odlar svamp. Hon är bra. Hon är verkligen bra."',
+        text: 'Han öppnar det med jord på fingrarna. Han läser. Han skrattar, och sedan slutar han skratta. "Elin. Hon skriver att hon väntar vid Kranen varje söndag tills jag kommer. Det här är poststämplat för sju år sedan." Han viker brevet. "Jag gifte mig förra sommaren. Med en kvinna som odlar svamp. Hon är bra. Hon är verkligen bra."',
         elin: 'Gick du någonsin till Kranen?',
         bye: '[Låt honom vara]',
       },
@@ -790,7 +790,7 @@ export const text = {
       },
       svar: {
         text: 'Ulla lägger filten åt sidan. "Nå? Vad sjunger där nere?"',
-        inspelning: '[Spela inspelningen från din Våg] Lyssna själv.',
+        inspelning: '[Spela inspelningen från Vågen] Lyssna själv.',
         tystad: 'Jag har tystat det. Det sjunger inte mer.',
         beratta: 'Jag vet vad det är.',
         notbok: '[Ge henne notboken] Jag hittade den här i kryptan.',
@@ -835,13 +835,13 @@ export const text = {
       start: {
         text: 'Vattnet rinner ur kryptan genom ett galler i väggen, och bakom gallret sitter den gamla orgelns pipor, nedstörtade från kyrkan ovanför. Medan vattnet sjunker trycks luft genom dem. Ett ackord stiger, flera toner på en gång, darrigt och mänskligt. Det låter som tjugo röster som har glömt orden.',
         lyssna: '[Stå still och lyssna]',
-        spela: '[Spela in ackordet med din Våg]',
+        spela: '[Spela in ackordet med Vågen]',
         tata: '[Täpp till piporna]',
         lamna: '[Gå därifrån]',
       },
       lyssna: {
         text: 'Du vet vad det är: luft, rör, tidvatten. Det hjälper inte. Ackordet stiger och faller och stiger igen, och någonstans i det finns en ton som låter som någon som andas in före en fras. Ljusen vid kanten fladdrar. Någon har lagt blommor av plast vid gallret.',
-        spela: '[Spela in ackordet med din Våg]',
+        spela: '[Spela in ackordet med Vågen]',
         tata: '[Täpp till piporna]',
         lamna: '[Gå därifrån]',
       },
@@ -1028,7 +1028,7 @@ export const text = {
         lyssna: '[Lyssna]',
       },
       kapten2: {
-        text: '"Flotten. Det är den du vill prata om. Den betalade inte tull. Tullen är lagen här ute, Kalle. Utan lag är vi bara folk med båtar som slår varandra. Jag sänkte en flotte, och sedan betalade alla andra. Ingen fler behövde sänkas. Räkna på det. Du var alltid bra på att räkna." En paus. "Vad vill du, Kalle?"',
+        text: '"Flotten. Det är den du vill prata om. Den betalade inte tull. Tullen är lagen här ute, Kalle. Utan lag är vi bara folk med båtar som slår varandra. Jag sänkte en flotte, och sedan betalade alla andra. Inga fler behövde sänkas. Räkna på det. Du var alltid bra på att räkna." En paus. "Vad vill du, Kalle?"',
         vidare: '[Titta på Rost]',
       },
       val: {
@@ -1060,7 +1060,7 @@ export const text = {
         strid: 'Du har rätt. Vi går in.',
       },
       ga_ok: {
-        text: '"Fan." Rost står tyst länge. Sedan drar han ur sladden ur radion och kastar luren i vattnet. "Okej. Han får sitta där och vänta på att någon annan kommer. Det kommer någon, förr eller senare. Det gör det alltid till sådana som han. Det behöver inte vara jag."',
+        text: '"Fan." Rost står tyst länge. Sedan drar han sladden ur radion och kastar luren i vattnet. "Okej. Han får sitta där och vänta på att någon annan kommer. Det kommer någon, förr eller senare. Det gör det alltid till sådana som han. Det behöver inte vara jag."',
         bye: 'Kom, Rost.',
       },
       ga_fel: {
@@ -1359,11 +1359,11 @@ export const text = {
     },
     sq_brev_elin: {
       name: 'Brev till Henrik Alm',
-      desc: 'Ett tjockt kuvert med en torkad blomma instoppad under fliken. Poststämplat för tre år sedan.',
+      desc: 'Ett tjockt kuvert med en torkad blomma instoppad under fliken. Poststämplat för sju år sedan.',
     },
     sq_brev_bekannelse: {
       name: 'Brev till Saga Lund',
-      desc: 'Avsändare: R. Ståhl. Skrivet med darrig hand på baksidan av en tullkvitto från Rostkrokarna. Kuvertet är igenklistrat två gånger, som om någon ångrade sig och sedan ångrade ångern.',
+      desc: 'Avsändare: R. Ståhl. Skrivet med darrig hand på baksidan av ett tullkvitto från Rostkrokarna. Kuvertet är igenklistrat två gånger, som om någon ångrade sig och sedan ångrade ångern.',
     },
     sq_brev_algots: {
       name: 'Brev till Algot Nyberg',
@@ -1379,7 +1379,7 @@ export const text = {
     },
     sq_koren_inspelning: {
       name: 'Inspelning från kryptan',
-      desc: 'Fyra minuter och tolv sekunder av ett ackord som stiger och sjunker. Det ligger i din Våg, mellan tidvattentabellen och en inköpslista.',
+      desc: 'Fyra minuter och tolv sekunder av ett ackord som stiger och sjunker. Det ligger i Vågen, mellan tidvattentabellen och en inköpslista.',
     },
   },
 
@@ -1414,7 +1414,7 @@ export const text = {
     },
     tape_02: {
       title: 'HALCYON-band 02: Finansieringen',
-      body: '[Lars Dahl, ekonomiansvarig. Ett kontor, en fläkt.] "Arkbolaget går in med sextio procent. Villkoren är rimliga, säger juristerna. Den första torrlagda zonen ska vara deras nya byggplats ute på reveln. De kallar den Arken. Ja, jag vet. De har humor." [Paus.] "Kalibreringschefen frågade vad som händer med vattnet som pressas bort från Arken. Jag sa att det står i bilaga fjorton. Det står inte i bilaga fjorton. Det finns ingen bilaga fjorton."',
+      body: '[Lars Dahl, ekonomiansvarig. Ett kontor, en fläkt.] "Arkbolaget går in med sextio procent. Villkoren är rimliga, säger juristerna. Den första torrlagda zonen ska vara deras nya byggplats ute på revet. De kallar den Arken. Ja, jag vet. De har humor." [Paus.] "Kalibreringschefen frågade vad som händer med vattnet som pressas bort från Arken. Jag sa att det står i bilaga fjorton. Det står inte i bilaga fjorton. Det finns ingen bilaga fjorton."',
     },
     tape_03: {
       title: 'HALCYON-band 03: Styrelsemötet',
@@ -1438,7 +1438,7 @@ export const text = {
     },
     tape_08: {
       title: 'HALCYON-band 08: Skolorna',
-      body: '[Internt möte. Röster dämpade.] "Om vi evakuerar skolorna i Kelpskogen inför fullskalekörningen blir det panik. Panik blir rubriker. Rubriker blir en utredning." "Och om modellen stämmer?" "Modellen säger trettio procents risk för översvämning i förorten. Sjuttio procent att ingenting händer." "Och skolbåten?" "Skolbåten går som vanligt. Vi kan inte stänga en stad på trettio procent." [Någon lämnar rummet. En dörr slår igen. Det är kalibreringschefen. Ingen säger något på en lång stund.]',
+      body: '[Internt möte. Röster dämpade.] "Om vi evakuerar skolorna i Kelpskogen inför fullskalekörningen blir det panik. Panik blir rubriker. Rubriker blir en utredning." "Och om modellen stämmer?" "Modellen säger trettio procents risk för översvämning i förorten. Sjuttio procent att ingenting händer." "Och Skolbåten?" "Skolbåten går som vanligt. Vi kan inte stänga en stad på trettio procent." [Någon lämnar rummet. En dörr slår igen. Det är kalibreringschefen. Ingen säger något på en lång stund.]',
     },
     tape_09: {
       title: 'HALCYON-band 09: Kvällen då vattnet kom',
@@ -1454,7 +1454,7 @@ export const text = {
     },
     tape_12: {
       title: 'HALCYON-band 12: Sista bandet',
-      body: '[Sofia Wennerholm, många år senare. En båtmotor, storm.] "Om du hittar det här är du antagligen en av hans barn, för ingen annan skulle leta. Jag har inget försvar. Vi trodde att vi kunde välja var havet skulle ta vägen, och vi valde dem som inte satt i rummet. Det finns inget sätt att sänka havet. Det finns bara sätt att bestämma vem som drunknar." [Vågor.] "Så välj inte ensam. Det är allt jag har lärt mig. Välj aldrig ensam. Och om någon säger att det finns ett torrt ställe för alla, fråga vart vattnet tar vägen." [Motorn tystnar. Vinden fortsätter.]',
+      body: '[Sofia Wennerholm, många år senare. En båtmotor, storm.] "Om du hittar det här är du antagligen ett av hans barn, för ingen annan skulle leta. Jag har inget försvar. Vi trodde att vi kunde välja var havet skulle ta vägen, och vi valde dem som inte satt i rummet. Det finns inget sätt att sänka havet. Det finns bara sätt att bestämma vem som drunknar." [Vågor.] "Så välj inte ensam. Det är allt jag har lärt mig. Välj aldrig ensam. Och om någon säger att det finns ett torrt ställe för alla, fråga vart vattnet tar vägen." [Motorn tystnar. Vinden fortsätter.]',
     },
 
     // environmental notes
