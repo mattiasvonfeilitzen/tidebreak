@@ -114,7 +114,7 @@ id (t.ex. `sq_orkide_botanist`) så att inget krockar mellan moduler.
 * Text: `quests.<id>.title`, `.desc`, `.s<n>` (dagboksrad per steg), `.done`, `.obj.<målId>`.
 
 ### Dialoger (`DialogueDef`)
-* Max 4 alternativ per nod. Noder med `redirect` väljer gren efter villkor. Färdighetskontroller: `check: { attr: 'cha'|'str'|'end'|'per'|'tec'|'ins', difficulty: 3..9, fail: '<nod>' }` (spelet lägger själv till "[Karisma 40%]" – skriv inte taggen i texten). `tone`: yes/no/sarcastic/question/neutral.
+* Max 4 alternativ per nod. Noder med `redirect` väljer gren efter villkor. Färdighetskontroller: `check: { attr: 'cha'|'str'|'end'|'pre'|'tec'|'ins', difficulty: 3..9, fail: '<nod>' }` (spelet lägger själv till "[Karisma 40%]" – skriv inte taggen i texten). `tone`: yes/no/sarcastic/question/neutral.
 * Effekter i alternativ eller noder: `setFlag`, `addFlag` (tal), `give`/`take`, `caps`, `xp`, `startQuest`, `setStage`, `completeObjective`, `completeQuest`, `failQuest`, `faction`, `affinity`, `act` (kompanjonsreaktion: `kind`, `cruel`, `greedy`, `bribe`, `steal`, `help`, …), `openTrade`, `heal`, `event`.
 * Villkor: `flag` (med `eq`/`gte`), `quest` (`stage`, `status`, `stageGte`), `item`, `attr`, `perk`, `tide`, `level`, `faction` (`gte`/`lte`), `affinity`, `caps`, `companion`, `not`, `any`, `all`.
 * Text: `dlg.<dialogId>.<nodId>.text` och `dlg.<dialogId>.<nodId>.<alternativId>`.
