@@ -8,10 +8,9 @@
 import * as THREE from 'three';
 import type { DamageType, ThrownInfo, WeaponDef } from '../data/types';
 import { WEAPON, ITEM, MOD, LEGENDARY } from '../data';
-import { VIEWMODELS, muzzleFlash, attachMods, type ViewModel } from '../render/models/weapons';
+import { VIEWMODELS, muzzleFlash, attachMods, fistsViewModel, type ViewModel } from '../render/models/weapons';
 import { effectiveWeapon, derive } from './stats';
 import { equipWeaponId, equippedStack } from './equipment';
-import { part } from '../render/models/util';
 import type { Input } from '../input/Input';
 import type { GameStateData } from '../state/GameState';
 import { add, count, remove } from './inventory';
@@ -93,21 +92,8 @@ interface Projectile {
 const tmp = new THREE.Vector3();
 const tmp2 = new THREE.Vector3();
 
-function fistsModel(): ViewModel {
-  const g = new THREE.Group();
-  const fist = (x: number) =>
-    part((b) => {
-      b.box(x, -0.12, -0.05, 0.08, 0.08, 0.1, { color: '#3a3530' });
-      b.box(x, -0.14, 0.12, 0.08, 0.08, 0.26, { color: '#4a4a52' });
-    });
-  const l = fist(-0.17),
-    r = fist(0.17);
-  g.add(l, r);
-  const muzzle = new THREE.Object3D();
-  muzzle.position.set(0, -0.1, -0.3);
-  g.add(muzzle);
-  return { group: g, muzzle, extra: { l, r } };
-}
+/** Bare hands: two gloved fists (extra.l / extra.r punch). */
+const fistsModel = (): ViewModel => fistsViewModel();
 
 /** Distance along a ray to the heightfield ground (null if none within max). */
 export function rayGround(o: THREE.Vector3, d: THREE.Vector3, max: number): number | null {
