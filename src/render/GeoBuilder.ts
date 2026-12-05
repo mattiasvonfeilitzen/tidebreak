@@ -61,6 +61,11 @@ export class GeoBuilder {
   static detail = true;
   /** Cylinders with 5+ sides get at least this many (smooth-shaded) when detail is on. */
   static minSeg = 14;
+  /** Scales the segment count of smooth primitives (spheres, capsules, tubes…); 0.5 on Low. */
+  static segScale = 1;
+  static seg(n: number, min: number): number {
+    return Math.max(min, Math.round(n * GeoBuilder.segScale));
+  }
 
   pos: number[] = [];
   nor: number[] = [];
@@ -367,6 +372,7 @@ export class GeoBuilder {
 
   /** Sphere (or ellipsoid via `t.scale`) centred on (x, y, z). */
   sphere(x: number, y: number, z: number, r: number, color: THREE.ColorRepresentation, t: Xform = {}, seg = 16): this {
+    seg = GeoBuilder.seg(seg, 6);
     const g = template(`sph${seg}`, () => new THREE.SphereGeometry(1, seg, Math.max(6, Math.round(seg * 0.75))));
     const s = t.scale ?? [1, 1, 1];
     return this.geo(g, x, y, z, color, { ...t, scale: [s[0] * r, s[1] * r, s[2] * r] });
@@ -377,12 +383,14 @@ export class GeoBuilder {
    * before rotation. Limbs, fingers, hoses, sandbags.
    */
   capsule(x: number, y: number, z: number, r: number, len: number, color: THREE.ColorRepresentation, t: Xform = {}, seg = 12): this {
+    seg = GeoBuilder.seg(seg, 6);
     const g = template(`cap${len.toFixed(3)}/${r.toFixed(3)}/${seg}`, () => new THREE.CapsuleGeometry(r, len, Math.max(2, seg >> 2), seg));
     return this.geo(g, x, y, z, color, t);
   }
 
   /** Smooth-shaded cylinder or cone centred on (x, y, z), along Y before rotation. */
   tube(x: number, y: number, z: number, r1: number, r2: number, h: number, color: THREE.ColorRepresentation, t: Xform = {}, seg = 16, open = false): this {
+    seg = GeoBuilder.seg(seg, 5);
     const g = template(`cyl${seg}${open ? 'o' : ''}/${(r2 / Math.max(1e-6, r1)).toFixed(3)}`, () => new THREE.CylinderGeometry(r2 / Math.max(1e-6, r1), 1, 1, seg, 1, open));
     const s = t.scale ?? [1, 1, 1];
     return this.geo(g, x, y, z, color, { ...t, scale: [s[0] * r1, s[1] * h, s[2] * r1] });
@@ -390,12 +398,14 @@ export class GeoBuilder {
 
   /** Box with rounded edges, centred on (x, y, z). `r` is the edge radius. */
   rbox(x: number, y: number, z: number, w: number, h: number, d: number, r: number, color: THREE.ColorRepresentation, t: Xform = {}, seg = 2): this {
+    seg = GeoBuilder.seg(seg, 1);
     const g = template(`rb${w.toFixed(3)}/${h.toFixed(3)}/${d.toFixed(3)}/${r.toFixed(3)}/${seg}`, () => new RoundedBoxGeometry(w, h, d, seg, Math.min(r, w / 2, h / 2, d / 2) * 0.999));
     return this.geo(g, x, y, z, color, t);
   }
 
   /** Surface of revolution around Y from (radius, height) points, base at (x, y, z). */
   lathe(points: [number, number][], x: number, y: number, z: number, color: THREE.ColorRepresentation, t: Xform = {}, seg = 16): this {
+    seg = GeoBuilder.seg(seg, 6);
     const key = `la${seg}:${points.map((p) => `${p[0].toFixed(3)},${p[1].toFixed(3)}`).join(';')}`;
     const g = template(key, () => new THREE.LatheGeometry(points.map(([r, yy]) => new THREE.Vector2(Math.max(0, r), yy)), seg));
     return this.geo(g, x, y, z, color, t);
@@ -403,6 +413,7 @@ export class GeoBuilder {
 
   /** Torus centred on (x, y, z), ring in the XY plane before rotation. */
   torus(x: number, y: number, z: number, r: number, tube: number, color: THREE.ColorRepresentation, t: Xform = {}, seg = 20, arc = Math.PI * 2): this {
+    seg = GeoBuilder.seg(seg, 8);
     const g = template(`to${(tube / r).toFixed(3)}/${seg}/${arc.toFixed(3)}`, () => new THREE.TorusGeometry(1, tube / r, 8, seg, arc));
     const s = t.scale ?? [1, 1, 1];
     return this.geo(g, x, y, z, color, { ...t, scale: [s[0] * r, s[1] * r, s[2] * r] });

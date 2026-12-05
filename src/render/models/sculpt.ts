@@ -88,6 +88,7 @@ function twoSided(g: THREE.BufferGeometry): THREE.BufferGeometry {
 
 /** Sphere cap from the +Y pole down to `theta` radians; with `gap` a front opening (around +Z) of that half-angle. */
 export function capGeo(theta: number, seg = 16, gap = 0, both = false): THREE.BufferGeometry {
+  seg = GeoBuilder.seg(seg, 6);
   return shape(`cap${theta.toFixed(3)}/${seg}/${gap.toFixed(3)}/${both}`, () => {
     const rows = Math.max(4, Math.round((seg * theta) / Math.PI));
     // SphereGeometry puts +Z at phi = π/2.
@@ -98,6 +99,7 @@ export function capGeo(theta: number, seg = 16, gap = 0, both = false): THREE.Bu
 
 /** Lathe with an optional opening around +Z (coat fronts), optionally two-sided. */
 export function latheGeo(points: [number, number][], seg = 16, gap = 0, both = false): THREE.BufferGeometry {
+  seg = GeoBuilder.seg(seg, 6);
   return shape(`lg${seg}/${gap.toFixed(3)}/${both}:${points.map((p) => `${p[0].toFixed(3)},${p[1].toFixed(3)}`).join(';')}`, () => {
     const pts = points.map(([r, y]) => new THREE.Vector2(Math.max(0, r), y));
     const g = gap ? new THREE.LatheGeometry(pts, seg, gap, Math.PI * 2 - gap * 2) : new THREE.LatheGeometry(pts, seg);
@@ -333,6 +335,8 @@ const baked = new Map<string, Baked[]>();
 export function sculpt(x: number, y: number, z: number, fn: (k: Kit) => void, tone?: Tone, key?: string): THREE.Group {
   const g = new THREE.Group();
   g.position.set(x, y, z);
+  // Segment detail is part of the key: Low builds the same shapes with fewer sides.
+  if (key) key = `${key}@${GeoBuilder.segScale}`;
   let parts = key ? baked.get(key) : undefined;
   if (!parts) {
     const k = new Kit();

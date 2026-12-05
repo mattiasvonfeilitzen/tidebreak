@@ -127,6 +127,7 @@ export class Renderer {
     setTextureDetail(this.quality === 'low' ? 256 : 512);
     GeoBuilder.detail = this.quality !== 'low';
     GeoBuilder.minSeg = this.quality === 'high' ? 16 : 12;
+    GeoBuilder.segScale = this.quality === 'low' ? 0.5 : this.quality === 'medium' ? 0.75 : 1;
     this.gl.setPixelRatio(this.preset.pixelRatio * this.renderScale);
     this.gl.shadowMap.enabled = this.preset.shadows;
     this.dropComposer();
