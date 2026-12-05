@@ -15,7 +15,7 @@ import { COMPANION, COMPANIONS, LOCATION } from '../data';
 import type { GameStateData } from '../state/GameState';
 import { moveCharacter, type CollisionWorld, type Mover } from './physics';
 import type { AllyTarget, Enemy, EnemyManager } from './enemies';
-import { humanoid, type CharModel } from '../render/models/characters';
+import { humanoid, giveWeapon, type CharModel } from '../render/models/characters';
 import { orcaDrone } from '../render/models/creatures';
 import { NPC } from '../data';
 import { groundY } from '../world/City';
@@ -79,19 +79,14 @@ export class CompanionActor {
   ) {
     const npc = NPC.get(def.id)!;
     const m = npc.model;
-    this.model = def.role === 'drone' ? orcaDrone() : humanoid({ skin: m.skin, hair: m.hair, hairColor: m.hairColor, outfit: m.outfit, height: m.height });
+    this.model = def.role === 'drone' ? orcaDrone() : humanoid({ skin: m.skin, hair: m.hair, hairColor: m.hairColor, outfit: m.outfit, height: m.height, body: m.body === 'f' ? 'f' : undefined });
     this.hp = def.health;
     this.body = { x: pos.x, y: pos.y, z: pos.z, vx: 0, vy: 0, vz: 0, radius: 0.35, height: def.role === 'drone' ? 0.6 : 1.75, grounded: false, ground: null };
     this.head.position.set(0, def.role === 'drone' ? 0.3 : 1.45, 0);
     this.model.root.add(this.head);
     if (def.role !== 'drone') {
-      // A weapon in hand: wrench for Rost, a rifle or pistol for the others.
-      const gun = new THREE.Mesh(
-        new THREE.BoxGeometry(0.06, 0.07, def.attack.melee ? 0.55 : def.role === 'stealth' ? 0.85 : 0.35),
-        new THREE.MeshLambertMaterial({ color: def.attack.melee ? '#7a7a74' : '#3a3e42' }),
-      );
-      gun.position.set(0.05, -0.55, def.attack.melee ? -0.1 : 0.15);
-      this.model.pivots.armR!.add(gun);
+      // A weapon in hand: a club for the melee fighter, a rifle for the others.
+      giveWeapon(this.model, def.attack.melee ? 'club' : 'rifle');
     }
   }
 
