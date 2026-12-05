@@ -61,6 +61,12 @@ export class Environment {
   readonly sunDir = new THREE.Vector3();
   private fogColor = new THREE.Color();
   nightFactor = 0;
+  /** Image-based lighting rendered from the sky dome (see refreshEnv). */
+  private envScene = new THREE.Scene();
+  private pmrem: THREE.PMREMGenerator | null = null;
+  private envRT: THREE.WebGLRenderTarget | null = null;
+  private envAt = -1e9;
+  private envState = '';
 
   constructor(private scene: THREE.Scene) {
     this.sun = new THREE.DirectionalLight('#ffe0b0', 2.4);
@@ -75,6 +81,26 @@ export class Environment {
     this.fog = new THREE.FogExp2('#8f9e9a', this.fogBase);
     scene.fog = this.fog;
     scene.add(this.sun, this.sun.target, this.hemi, this.sky.mesh);
+    const dome = Sky.dome(this.sky.uniforms, true);
+    dome.scale.setScalar(50);
+    this.envScene.add(dome);
+  }
+
+  /**
+   * Re-render the sky into a prefiltered environment map every `every`
+   * seconds (and at once when going in or out of water or a building), so
+   * metal, glass and wet stone reflect the sky that is actually there.
+   */
+  refreshEnv(gl: THREE.WebGLRenderer, realTime: number, every: number): void {
+    const state = `${this.indoor}|${this.underwater}`;
+    if (realTime - this.envAt < every && state === this.envState) return;
+    this.envAt = realTime;
+    this.envState = state;
+    this.pmrem ??= new THREE.PMREMGenerator(gl);
+    const rt = this.pmrem.fromScene(this.envScene, 0, 0.1, 100);
+    this.envRT?.dispose();
+    this.envRT = rt;
+    this.scene.environment = rt.texture;
   }
 
   setShadowMapSize(size: number): void {
@@ -140,8 +166,11 @@ export class Environment {
     u.uStorm.value = st;
     u.uTime.value = realTime;
     this.sun.intensity = sunI;
-    // Hemisphere light carries the shaded sides; tuned for physically based light units.
-    this.hemi.intensity = ambI * 2.2;
+    // Hemisphere light carries the shaded sides; the sky's environment map
+    // adds direction and reflections on top. Tuned for physical light units.
+    const env = !!this.scene.environment;
+    this.hemi.intensity = ambI * (env ? 1.25 : 2.2);
+    this.scene.environmentIntensity = this.indoor ? 0.25 : this.underwater ? 0.35 : 1.4 * (1 - st * 0.3);
     this.hemi.groundColor.set('#4f5c55');
 
     // Shadow camera follows the player.
@@ -160,6 +189,7 @@ export class Environment {
       (wu.uFogColor!.value as THREE.Color).copy(this.fogColor);
       wu.uFogDensity!.value = this.fog.density;
       wu.uTime!.value = realTime;
+      wu.uNight!.value = this.nightFactor;
       wu.uWaveScale!.value = this.indoor ? 0.15 : 1 + st * 1.6;
       wu.uLight!.value = this.indoor ? 0.45 : 1;
       wu.uFoamAmt!.value = this.indoor ? 0.12 : 1;

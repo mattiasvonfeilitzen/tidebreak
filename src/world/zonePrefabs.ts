@@ -48,9 +48,23 @@ function tower(ctx: ChunkCtx, loc: LocationDef, w: number, d: number, rng: Rng):
 function containerStack(ctx: ChunkCtx, x: number, y: number, z: number, n: number, rng: Rng, alongX = true): void {
   for (let k = 0; k < n; k++) {
     const col = rng.pick(CONTAINER_COLS);
-    ctx.box('metal', x + rng.range(-0.3, 0.3), y + k * 2.6, z + rng.range(-0.3, 0.3), alongX ? 6 : 2.5, 2.6, alongX ? 2.5 : 6, { color: col, jitter: 0.08 }, true, 'metal');
-    // Corrugation ribs on the long side
-    ctx.box('metal', x, y + k * 2.6 + 0.3, z + (alongX ? 1.27 : 0), alongX ? 5.6 : 0.04, 2.0, alongX ? 0.04 : 5.6, { color: col, jitter: 0.2 }, false);
+    const ox = x + rng.range(-0.3, 0.3),
+      oz = z + rng.range(-0.3, 0.3),
+      oy = y + k * 2.6;
+    ctx.box('corrugated', ox, oy, oz, alongX ? 6 : 2.5, 2.6, alongX ? 2.5 : 6, { color: col, jitter: 0.08, uvScale: [3, 2.6] }, true, 'metal');
+    // Corner castings and the door end's locking bars.
+    for (const sx of [-1, 1])
+      for (const sz of [-1, 1]) {
+        const cxp = ox + sx * (alongX ? 2.92 : 1.17),
+          czp = oz + sz * (alongX ? 1.17 : 2.92);
+        ctx.box('metal', cxp, oy, czp, 0.18, 0.18, 0.18, { color: '#2a2826' }, false);
+        ctx.box('metal', cxp, oy + 2.42, czp, 0.18, 0.18, 0.18, { color: '#2a2826' }, false);
+      }
+    if (ctx.inClip(ox, oz)) for (const t of [-0.75, -0.3, 0.3, 0.75]) {
+      const bx = alongX ? ox + 3.02 : ox + t,
+        bz = alongX ? oz + t : oz + 3.02;
+      ctx.geo('metal').tube(bx, oy + 1.3, bz, 0.03, 0.03, 2.3, '#3a3634', {}, 8);
+    }
   }
 }
 
@@ -266,7 +280,7 @@ const pontoonStash: Prefab = (ctx, loc) => {
     build: (f) => {
       f.box('wood', 0, 0, 0, 5, 0.25, 4, { color: '#7a6a4a', uvScale: [2, 2], jitter: 0.15 });
       for (const [bx, bz] of [[-2, -1.5], [2, -1.5], [-2, 1.5], [2, 1.5]] as const) f.geo('metal').cylinder(bx, -0.6, bz, 0.4, 0.4, 0.6, 8, '#2a4a5a');
-      f.geo('cloth').prism(0.5, 0.25, 0, 3, 1.4, 2.8, '#3d5a3a');
+      f.geo('cloth').prism(0.5, 0.25, 0, 3, 1.4, 2.8, '#3d5a3a', 0, 0.15);
       f.collider(-1, 0.25, -1.4, 2, 1.0, 1.4, 'cloth');
       f.containers.push({ id: `${loc.id}:stash`, loot: 'wreck_stash', x: -1.6, y: 0.25, z: 0.8, yaw: 0, kind: 'chest' });
       f.box('wood', -2.2, 0.25, -1.7, 0.12, 2.2, 0.12, { color: '#5b4330' }, false);

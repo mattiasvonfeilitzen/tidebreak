@@ -7,7 +7,11 @@ import * as THREE from 'three';
 import { GeoBuilder, type BoxOpts } from '../render/GeoBuilder';
 import type { AABB } from '../game/physics';
 
-export type MatKey = 'facade0' | 'facade1' | 'facade2' | 'facade3' | 'concrete' | 'wood' | 'metal' | 'prop' | 'cloth' | 'glowWarm' | 'glowRed' | 'glowCyan' | 'ground';
+export type MatKey = 'facade0' | 'facade1' | 'facade2' | 'facade3' | 'concrete' | 'wood' | 'metal' | 'prop' | 'cloth' | 'glowWarm' | 'glowRed' | 'glowCyan' | 'ground' | 'corrugated' | 'trim';
+
+/** Default edge chamfer per material (m). Facades, ground, cloth and glows stay sharp.
+ * 'trim' is concrete facade relief, left out of the far LOD meshes. */
+const BEVEL: Partial<Record<MatKey, number>> = { wood: 0.025, metal: 0.03, prop: 0.02, corrugated: 0.05, concrete: 0.05 };
 
 export interface ContainerSpec {
   id: string;
@@ -103,7 +107,8 @@ export class ChunkCtx {
   /** Box with geometry and (optionally) an AABB collider. Rotated boxes get an enclosing AABB. */
   box(key: MatKey, x: number, y: number, z: number, w: number, h: number, d: number, opts: BoxOpts = {}, solid = true, material: string = key): void {
     if (!this.inClip(x, z)) return;
-    this.geo(key).box(x, y, z, w, h, d, opts);
+    const bevel = opts.bevel ?? BEVEL[key];
+    this.geo(key).box(x, y, z, w, h, d, bevel ? { ...opts, bevel } : opts);
     if (solid) {
       const r = opts.rotY ?? 0;
       const cs = Math.abs(Math.cos(r)),

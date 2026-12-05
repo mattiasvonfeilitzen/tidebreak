@@ -22,7 +22,7 @@ const PREFABS = { ...BASE_PREFABS, ...ZONE_PREFABS };
 import { LOCATIONS, BLOCK } from '../data/locations';
 import { SKYLINE } from '../data/zones';
 import type { CollisionWorld, Collider } from '../game/physics';
-import { facadeMaterials, concreteMaterial, woodMaterial, metalMaterial, propMaterial, clothMaterial, glowMaterial, lodMaterial } from '../render/materials';
+import { facadeMaterials, corrugatedMaterial, groundMaterial, concreteMaterial, woodMaterial, metalMaterial, propMaterial, clothMaterial, glowMaterial, lodMaterial } from '../render/materials';
 import { GeoBuilder } from '../render/GeoBuilder';
 import { Rng, hash2 } from '../core/Rng';
 import { waveHeight } from '../render/Water';
@@ -51,8 +51,12 @@ function materialFor(key: MatKey): THREE.Material {
     case 'facade3':
       return f3!;
     case 'concrete':
-    case 'ground':
+    case 'trim':
       return concreteMaterial();
+    case 'ground':
+      return groundMaterial();
+    case 'corrugated':
+      return corrugatedMaterial();
     case 'wood':
       return woodMaterial();
     case 'metal':
@@ -300,6 +304,16 @@ export class ChunkManager {
     const x0 = cx * CHUNK,
       z0 = cz * CHUNK;
     const col = new THREE.Color();
+    // Smooth normals from the height field, and world-anchored UVs (one texture per 8 m)
+    // so the paving runs on across chunk borders.
+    const nrm = (x: number, z: number) => {
+      const e = 0.75;
+      const dx = groundY(x + e, z) - groundY(x - e, z),
+        dz = groundY(x, z + e) - groundY(x, z - e);
+      const l = Math.hypot(dx, 2 * e, dz);
+      return [-dx / l, (2 * e) / l, -dz / l];
+    };
+    const T = 8;
     for (let i = 0; i < N; i++)
       for (let j = 0; j < N; j++) {
         const xa = x0 + i * s,
@@ -312,9 +326,9 @@ export class ChunkManager {
           yd = groundY(xa, zb);
         const avg = (ya + yb + yc + yd) / 4;
         const n = hash2(i + cx * N, j + cz * N, 3);
-        if (avg > -2) col.setRGB(0.36 + n * 0.06, 0.35 + n * 0.05, 0.31 + n * 0.04); // silted asphalt
-        else col.setRGB(0.3 + n * 0.08, 0.3 + n * 0.06, 0.22 + n * 0.04); // lake mud
-        g.quadAuto([xa, yd, zb], [xb, yc, zb], [xb, yb, za], [xa, ya, za], col);
+        if (avg > -2) col.setRGB(0.36 + n * 0.04, 0.35 + n * 0.035, 0.31 + n * 0.03); // silted asphalt
+        else col.setRGB(0.3 + n * 0.06, 0.3 + n * 0.045, 0.22 + n * 0.03); // lake mud
+        g.quadN([xa, yd, zb], [xb, yc, zb], [xb, yb, za], [xa, ya, za], [nrm(xa, zb), nrm(xb, zb), nrm(xb, za), nrm(xa, za)], [[xa / T, zb / T], [xb / T, zb / T], [xb / T, za / T], [xa / T, za / T]], col);
       }
   }
 
