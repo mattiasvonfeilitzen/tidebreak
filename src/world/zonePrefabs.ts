@@ -5,6 +5,7 @@
  * clip rectangle (see ChunkCtx.clip) – they must draw through ctx.box / cyl /
  * prism / collider only, never ctx.geo() directly.
  */
+import { withDressing } from './prefabDress';
 import type { ChunkCtx, MatKey } from './ChunkCtx';
 import type { LocationDef } from '../data/types';
 import { buildBuilding, kelp } from './buildings';
@@ -1103,7 +1104,7 @@ const observationDeck: Prefab = (ctx, loc) => {
   if (ctx.inClip(x, z)) ctx.markers.push({ id: `${loc.id}_center`, x, y: top, z });
 };
 
-export const ZONE_PREFABS: Record<string, Prefab> = {
+export const ZONE_PREFABS: Record<string, Prefab> = withDressing({
   roof_camp: roofCamp,
   sky_garden: skyGarden,
   drone_hub: droneHub,
@@ -1131,4 +1132,4 @@ export const ZONE_PREFABS: Record<string, Prefab> = {
   settlement_tanker: settlementTanker,
   water_tower: waterTower,
   observation_deck: observationDeck,
-};
+});

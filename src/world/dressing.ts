@@ -553,7 +553,7 @@ export interface AreaOpts {
 }
 
 export type AreaPiece = 'crates' | 'drum' | 'pallet' | 'cardboard' | 'rubble' | 'planks' | 'trashbags' | 'tyres' | 'bedroll' | 'mattress' | 'chair' | 'table' | 'sandbags' | 'campfire' | 'net' | 'buoy' | 'litter' | 'papers' | 'glass' | 'reel' | 'goods' | 'junk' | 'pot' | 'bucket' | 'cone' | 'laundry' | 'tent' | 'bench' | 'stool' | 'workbench';
-const AREA_SIZE: Record<AreaPiece, [number, number]> = {
+export const AREA_SIZE: Record<AreaPiece, [number, number]> = {
   crates: [1.1, 1.1],
   drum: [0.7, 0.7],
   pallet: [1.3, 0.9],

@@ -7,7 +7,7 @@
  * of merged meshes (one per surface).
  */
 import * as THREE from 'three';
-import { GeoBuilder } from '../GeoBuilder';
+import { GeoBuilder, type Xform } from '../GeoBuilder';
 import type { ModelSurface } from '../materials';
 import { Acc, mix, shade, type Kit, type V3 } from './sculpt';
 
@@ -77,6 +77,25 @@ const sstep = (a: number, b: number, x: number) => {
 const gauss = (x: number, s: number) => Math.exp(-((x / s) ** 2));
 const col = (c: THREE.ColorRepresentation, k = 1) => new THREE.Color(c).multiplyScalar(k);
 
+/** Horizontal outward directions for a loop around a vertical axis at (0, ·, cz): flattens bands radially. */
+export function radialUp(pts: V3[], cz = 0): V3[] {
+  return pts.map((p) => {
+    const l = Math.hypot(p[0], p[2] - cz) || 1;
+    return [p[0] / l, 0, (p[2] - cz) / l];
+  });
+}
+
+const UNIT_BOX = new THREE.BoxGeometry(1, 1, 1);
+/** Small kit box: one bevel step on High, a plain 12-triangle box on lower settings or when the bevel would not show. */
+function rbox(B: GeoBuilder, x: number, y: number, z: number, w: number, h: number, d: number, r: number, color: THREE.ColorRepresentation, t: Xform = {}): void {
+  if (GeoBuilder.detail && GeoBuilder.segScale >= 1 && r >= 0.004) {
+    B.rbox(x, y, z, w, h, d, r, color, t, 1);
+    return;
+  }
+  const s = t.scale ?? [1, 1, 1];
+  B.geo(UNIT_BOX, x, y, z, color, { ...t, scale: [s[0] * w, s[1] * h, s[2] * d] });
+}
+
 // ------------------------------------------------------------------ torso
 
 /** Torso cross-sections: [y, half width, front depth, back depth, squareness]. */
@@ -90,8 +109,8 @@ const MALE: Sec[] = [
   [0.35, 0.182, 0.122, 0.1, 2.4],
   [0.43, 0.191, 0.12, 0.105, 2.6],
   [0.5, 0.196, 0.098, 0.1, 2.8],
-  [0.55, 0.16, 0.074, 0.084, 2.6],
-  [0.585, 0.1, 0.06, 0.068, 2.2],
+  [0.545, 0.152, 0.074, 0.084, 2.5],
+  [0.582, 0.096, 0.06, 0.068, 2.2],
   [0.615, 0.062, 0.05, 0.054, 2],
 ];
 const FEMALE: Sec[] = [
@@ -103,8 +122,8 @@ const FEMALE: Sec[] = [
   [0.35, 0.167, 0.105, 0.094, 2.3],
   [0.43, 0.175, 0.1, 0.098, 2.5],
   [0.5, 0.18, 0.09, 0.094, 2.7],
-  [0.55, 0.148, 0.07, 0.078, 2.5],
-  [0.585, 0.094, 0.056, 0.062, 2.2],
+  [0.545, 0.14, 0.07, 0.078, 2.4],
+  [0.582, 0.09, 0.056, 0.062, 2.2],
   [0.615, 0.056, 0.046, 0.05, 2],
 ];
 
@@ -173,7 +192,7 @@ const yawOf = (n: V3) => Math.atan2(n[0], n[2]);
 /** Garment loft over the torso from y0 to y1; `out` offset, `fold` adds wrinkles. */
 function torsoLoft(c: BodyCtx, ys: number[], out: (y: number, a: number) => number, color: (y: number, a: number, fold: number) => THREE.Color, fold = 1, closeBottom = false): Acc {
   const A = new Acc();
-  const around = GeoBuilder.seg(32, 14);
+  const around = GeoBuilder.seg(28, 14);
   const rings: V3[][] = [];
   const cols: THREE.Color[][] = [];
   for (const y of ys) {
@@ -273,10 +292,11 @@ export function torsoParts(k: Kit, c: BodyCtx, outfit: string): void {
   );
   k.mesh(top, shirt);
   // Hem lip: the garment's edge rolls under with real thickness.
-  strip(
+  if (detail)
+    strip(
     T,
     c,
-    Array.from({ length: GeoBuilder.seg(33, 13) }, (_, i) => [hem + 0.002, -(i / GeoBuilder.seg(32, 12)) * Math.PI * 2] as [number, number]),
+    Array.from({ length: GeoBuilder.seg(29, 13) }, (_, i) => [hem + 0.002, -(i / GeoBuilder.seg(28, 12)) * Math.PI * 2] as [number, number]),
     thick(hem) + 0.001,
     HEM,
     shade(fit.top, 0.85),
@@ -305,15 +325,18 @@ export function torsoParts(k: Kit, c: BodyCtx, outfit: string): void {
     if (close === 'zip') {
       strip(M, c, along([Math.max(frontY0, hem), 0], [yTop, 0], 8), placketOff, 0.003, '#6a6a66', 0.35, 4);
       const { p } = onBody(c, yTop - 0.03, 0, placketOff + 0.004);
-      k.on('metal').rbox(p[0], p[1], p[2], 0.008, 0.02, 0.004, 0.002, '#8a8a84', {}, 1);
+      rbox(k.on('metal'), p[0], p[1], p[2], 0.008, 0.02, 0.004, 0.002, '#8a8a84', {});
     } else {
       strip(T, c, along([Math.max(frontY0, hem), 0.0], [yTop, 0.0], 8), placketOff, 0.012, shade(fit.top, 0.92), 0.22, 4);
       const rows = close === 'double' ? [-0.16, 0.16] : [0];
       const metal = close === 'double' || close === 'toggles';
       for (const a of rows)
-        for (let y = yTop - 0.04; y > hem + 0.02; y -= close === 'double' ? 0.075 : 0.06) {
+        for (let y = yTop - 0.04; y > hem + 0.02 && GeoBuilder.detail; y -= close === 'double' ? 0.075 : 0.06) {
           const { p, n } = onBody(c, y, a, placketOff + 0.003);
-          if (close === 'toggles') k.on('wood').capsule(p[0], p[1], p[2], 0.005, 0.02, '#8a6a4a', { rot: [0, 0, Math.PI / 2] }, 6);
+          if (close === 'toggles') {
+            if (GeoBuilder.detail) k.on('wood').capsule(p[0], p[1], p[2], 0.005, 0.02, '#8a6a4a', { rot: [0, 0, Math.PI / 2] }, 6);
+            else rbox(k.on('wood'), p[0], p[1], p[2], 0.03, 0.01, 0.01, 0, '#8a6a4a', { rot: [0, yawOf(n), 0] });
+          }
           else k.on(metal ? 'metal' : 'plastic').tube(p[0], p[1], p[2], 0.0065, 0.0065, 0.004, metal ? fit.acc : shade(fit.top, 0.6), { rot: [Math.PI / 2, yawOf(n), 0] }, 8);
         }
     }
@@ -331,8 +354,9 @@ export function torsoParts(k: Kit, c: BodyCtx, outfit: string): void {
       const inner: V3[] = [],
         outer: V3[] = [];
       for (const [y, a, w] of pts) {
-        inner.push(onBody(c, y, s * a * 0.5, thick(y) + 0.003).p);
-        outer.push(onBody(c, y - w * 0.3, s * (a + w * 3 + 0.12), thick(y) + 0.004).p);
+        const lift = st.waistcoat ? 0.006 : 0;
+        inner.push(onBody(c, y, s * (a * 0.5 + (st.waistcoat ? 0.42 : 0)), thick(y) + 0.003 + lift).p);
+        outer.push(onBody(c, y - w * 0.3, s * (a + w * 3 + 0.12 + (st.waistcoat ? 0.42 : 0)), thick(y) + 0.004 + lift).p);
       }
       A.grid([inner, outer], shade(fit.top, 0.9), true, s > 0);
       A.grid([inner, outer], shade(fit.top, 0.7), true, s < 0);
@@ -340,19 +364,19 @@ export function torsoParts(k: Kit, c: BodyCtx, outfit: string): void {
     }
   // ---- waistcoat (broker): a second layer with buttons and a watch chain
   if (st.waistcoat) {
-    const wc = torsoLoft(
-      c,
-      heights(0.02, 0.5, 0.04),
-      (y) => thick(y) + 0.004 + (y < 0.1 ? 0.002 : 0),
-      (_y, a) => col(shade(fit.acc, 0.7), 1 + 0.05 * Math.sin(a * 30)),
-      0.4,
+    // Front panel only: the open coat frames it at the sides.
+    const wc = new Acc();
+    const cols = GeoBuilder.seg(14, 8);
+    const wcRings = heights(0.075, 0.5, 0.04).map((y) =>
+      Array.from({ length: cols }, (_, j) => onBody(c, y, 0.95 - (j / (cols - 1)) * 1.9, thick(y) + 0.0045).p),
     );
+    wc.grid(wcRings, (_i, j) => col(shade(fit.acc, 0.7), 1 + 0.05 * Math.sin(j * 2.1)), true, true);
     k.mesh('cloth', wc);
     for (let y = 0.42; y > 0.06; y -= 0.06) {
       const { p, n } = onBody(c, y, 0, thick(y) + 0.008);
       k.on('metal').tube(p[0], p[1], p[2], 0.0055, 0.0055, 0.003, '#c8a860', { rot: [Math.PI / 2, yawOf(n), 0] }, 8);
     }
-    strip(T, c, along([0.02, 0], [0.5, 0], 6), thick(0.3) + 0.0085, 0.002, shade(fit.acc, 0.45), 0.4, 3);
+    strip(T, c, along([0.075, 0], [0.5, 0], 6), thick(0.3) + 0.0085, 0.002, shade(fit.acc, 0.45), 0.4, 3);
     // V opening showing the shirt.
     strip(T, c, along([0.48, 0.0], [0.6, 0.0], 3), thick(0.55) + 0.002, 0.03, '#d8d0c0', 0.15, 4);
   }
@@ -375,8 +399,8 @@ export function torsoParts(k: Kit, c: BodyCtx, outfit: string): void {
       const y = 0.4;
       const { p, n } = onBody(c, y, s * 0.42, thick(y) + 0.003);
       const ry = yawOf(n);
-      k.on(top).rbox(p[0], p[1] - 0.008, p[2], 0.07, 0.07, 0.008, 0.004, shade(fit.top, 0.94), { rot: [-0.06, ry, 0] }, 1);
-      k.on(top).rbox(p[0] + n[0] * 0.004, p[1] + 0.024, p[2] + n[2] * 0.004, 0.074, 0.024, 0.008, 0.004, shade(fit.top, 0.86), { rot: [-0.15, ry, 0] }, 1);
+      rbox(k.on(top), p[0], p[1] - 0.008, p[2], 0.07, 0.07, 0.008, 0.004, shade(fit.top, 0.94), { rot: [-0.06, ry, 0] });
+      rbox(k.on(top), p[0] + n[0] * 0.004, p[1] + 0.024, p[2] + n[2] * 0.004, 0.074, 0.024, 0.008, 0.004, shade(fit.top, 0.86), { rot: [-0.15, ry, 0] });
       if (detail) k.on('plastic').tube(p[0] + n[0] * 0.009, p[1] + 0.02, p[2] + n[2] * 0.009, 0.004, 0.004, 0.003, shade(fit.top, 0.55), { rot: [Math.PI / 2, ry, 0] }, 6);
     }
   // ---- armour plate on the chest
@@ -424,7 +448,7 @@ function collar(k: Kit, T: Acc, c: BodyCtx): void {
       const a = gap + (j / (n - 1)) * (Math.PI * 2 - gap * 2);
       return [Math.sin(a) * r * 1.08, y, Math.cos(a) * r - 0.006] as V3;
     }));
-    A.grid(rings, (i) => col(fit.top, i >= 3 ? 0.8 : 0.95), true, true);
+    A.grid(rings, (i) => col(fit.top, i >= 3 ? 0.8 : 0.95), true, false);
     k.mesh(st.top, A);
     return;
   }
@@ -464,7 +488,7 @@ function coatTails(k: Kit, c: BodyCtx, L: number): void {
   const { st, fit } = c;
   const n = GeoBuilder.seg(26, 12);
   const rowsN = GeoBuilder.detail ? 6 : 4;
-  const gap = st.close === 'double' ? 0.18 : 0.32;
+  const gap = st.close === 'double' ? 0.18 : st.waistcoat ? 0.5 : 0.32;
   const rings: V3[][] = [];
   const C: THREE.Color[][] = [];
   for (let i = 0; i < rowsN; i++) {
@@ -503,10 +527,10 @@ function chestPlate(k: Kit, c: BodyCtx, colr: string): void {
   const ys = heights(0.22, 0.5, 0.035);
   const span = 1.15;
   const rings = ys.map((y) => Array.from({ length: n }, (_, j) => onBody(c, y, -span + (j / (n - 1)) * span * 2, 0.022 + 0.008 * Math.cos(((j / (n - 1)) * 2 - 1) * 1.4)).p));
-  P.grid(rings, (i) => col(colr, 0.96 + i * 0.01), true, true);
+  P.grid(rings, (i) => col(colr, 0.96 + i * 0.01), true, false);
   // Back plate.
   const back = ys.map((y) => Array.from({ length: n }, (_, j) => onBody(c, y, Math.PI - span * 0.8 + (j / (n - 1)) * span * 1.6, 0.02).p));
-  P.grid(back, () => col(colr, 0.85), true, true);
+  P.grid(back, () => col(colr, 0.85), true, false);
   // Rims and segmented belly plates.
   const rim = (y: number, a0: number, a1: number, out: number) => strip(P, c, along([y, a0], [y, a1], 8), out, 0.005, shade(colr, 0.78), 0.6, 4);
   rim(0.22, -span, span, 0.028);
@@ -514,7 +538,7 @@ function chestPlate(k: Kit, c: BodyCtx, colr: string): void {
   for (let i = 0; i < 2; i++) {
     const y = 0.17 - i * 0.05;
     const seg = ys.slice(0, 2).map((_, r) => Array.from({ length: n }, (_, j) => onBody(c, y + r * 0.04, -0.9 + (j / (n - 1)) * 1.8, 0.02).p));
-    P.grid(seg, () => col(colr, 0.9 - i * 0.04), true, true);
+    P.grid(seg, () => col(colr, 0.9 - i * 0.04), true, false);
   }
   if (st.panels && GeoBuilder.detail) {
     strip(P, c, along([0.25, 0], [0.48, 0], 5), 0.034, 0.0018, shade(colr, 0.6), 0.5, 3);
@@ -524,7 +548,7 @@ function chestPlate(k: Kit, c: BodyCtx, colr: string): void {
   // Faction stripe and rivets.
   if (st.top === 'plastic' || fit.acc === '#c83a2a') {
     const { p, n: nn } = onBody(c, 0.44, 0.45, 0.034);
-    k.on('paint').rbox(p[0], p[1], p[2], 0.06, 0.016, 0.006, 0.003, fit.acc, { rot: [0, yawOf(nn), 0] }, 1);
+    rbox(k.on('paint'), p[0], p[1], p[2], 0.06, 0.016, 0.006, 0.003, fit.acc, { rot: [0, yawOf(nn), 0] });
   }
   if (GeoBuilder.detail)
     for (const a of [-0.9, -0.45, 0.45, 0.9]) {
@@ -539,19 +563,19 @@ function scrapArmour(k: Kit, c: BodyCtx): void {
   const n = GeoBuilder.seg(18, 8);
   const ys = heights(0.24, 0.47, 0.03);
   const rings = ys.map((y) => Array.from({ length: n }, (_, j) => onBody(c, y, -0.75 + (j / (n - 1)) * 1.5, 0.024).p));
-  A.grid(rings, (i, j) => col('#1e1e1e', (j + i) % 2 ? 0.75 : 1.1), true, true);
+  A.grid(rings, (i, j) => col('#1e1e1e', (j + i) % 2 ? 0.75 : 1.1), true, false);
   // Tread blocks.
   if (GeoBuilder.detail)
     for (let i = 0; i < 4; i++)
       for (const a of [-0.45, 0, 0.45]) {
         const { p, n: nn } = onBody(c, 0.27 + i * 0.055, a, 0.03);
-        k.on('rubber').rbox(p[0], p[1], p[2], 0.04, 0.02, 0.012, 0.004, '#242424', { rot: [0, yawOf(nn), 0.3] }, 1);
+        rbox(k.on('rubber'), p[0], p[1], p[2], 0.04, 0.02, 0.012, 0.004, '#242424', { rot: [0, yawOf(nn), 0.3] });
       }
   k.mesh('rubber', A);
   // A bent road sign on the back.
   const S = new Acc();
   const back = heights(0.2, 0.48, 0.04).map((y) => Array.from({ length: 8 }, (_, j) => onBody(c, y, Math.PI - 0.6 + (j / 7) * 1.2, 0.03).p));
-  S.grid(back, (i, j) => col((i + j) % 4 < 2 ? '#c8c4b8' : '#a82820', 1), true, true);
+  S.grid(back, (i, j) => col((i + j) % 4 < 2 ? '#c8c4b8' : '#a82820', 1), true, false);
   k.mesh('paint', S);
   // Spikes on the shoulders.
   for (const s of [-1, 1])
@@ -565,11 +589,11 @@ function belt(k: Kit, c: BodyCtx, thick: (y: number) => number): void {
   const { st } = c;
   const y = 0.068;
   const leather = st.top === 'plastic' && st.plate ? '#3a3e42' : '#2e2420';
-  const n = GeoBuilder.seg(32, 12);
+  const n = GeoBuilder.seg(26, 12);
   const out = (st.coat ? 0.02 : thick(y)) + 0.004;
   const A = new Acc();
   const rings = [y - 0.019, y, y + 0.019].map((yy, r) => Array.from({ length: n }, (_, j) => onBody(c, yy, -(j / n) * Math.PI * 2, out + (r === 1 ? 0.003 : 0)).p));
-  A.grid(rings, (i) => col(leather, i === 1 ? 1.1 : 0.9));
+  A.grid(rings, (i) => col(leather, i === 1 ? 1.1 : 0.9), false, true);
   k.mesh('leather', A);
   // Buckle frame and prong.
   const { p, n: nn } = onBody(c, y, 0, out + 0.005);
@@ -581,8 +605,8 @@ function belt(k: Kit, c: BodyCtx, thick: (y: number) => number): void {
     [-0.022, 0, 0.006, 0.04],
     [0.022, 0, 0.006, 0.04],
   ] as const)
-    M.rbox(p[0] + dx, p[1] + dy, p[2] + 0.001, w, h, 0.006, 0.002, '#a89a78', { rot: [0, ry, 0] }, 1);
-  if (GeoBuilder.detail) M.rbox(p[0] - 0.004, p[1], p[2] + 0.004, 0.028, 0.004, 0.003, 0.0015, '#8a7c5c', { rot: [0, ry, 0] }, 1);
+    rbox(M, p[0] + dx, p[1] + dy, p[2] + 0.001, w, h, 0.006, 0.002, '#a89a78', { rot: [0, ry, 0] });
+  if (GeoBuilder.detail) rbox(M, p[0] - 0.004, p[1], p[2] + 0.004, 0.028, 0.004, 0.003, 0.0015, '#8a7c5c', { rot: [0, ry, 0] });
   // Pouches with flaps and press studs.
   for (const [a, w] of [
     [0.95, 0.07],
@@ -592,8 +616,8 @@ function belt(k: Kit, c: BodyCtx, thick: (y: number) => number): void {
     if (a < 0 && !st.pockets) continue;
     const q = onBody(c, 0.035, a, out + 0.02);
     const r2 = yawOf(q.n);
-    k.on('leather').rbox(q.p[0], q.p[1], q.p[2], w, 0.075, 0.038, 0.01, shade(leather, 1.45), { rot: [0, r2, 0] }, 2);
-    k.on('leather').rbox(q.p[0] + q.n[0] * 0.006, q.p[1] + 0.03, q.p[2] + q.n[2] * 0.006, w + 0.006, 0.03, 0.036, 0.008, shade(leather, 1.25), { rot: [-0.12, r2, 0] }, 1);
+    rbox(k.on('leather'), q.p[0], q.p[1], q.p[2], w, 0.075, 0.038, 0.01, shade(leather, 1.45), { rot: [0, r2, 0] });
+    rbox(k.on('leather'), q.p[0] + q.n[0] * 0.006, q.p[1] + 0.03, q.p[2] + q.n[2] * 0.006, w + 0.006, 0.03, 0.036, 0.008, shade(leather, 1.25), { rot: [-0.12, r2, 0] });
     if (GeoBuilder.detail) k.on('metal').tube(q.p[0] + q.n[0] * 0.026, q.p[1] + 0.024, q.p[2] + q.n[2] * 0.026, 0.004, 0.004, 0.003, '#9a9a90', { rot: [Math.PI / 2, r2, 0] }, 6);
   }
 }
@@ -603,7 +627,7 @@ function straps(k: Kit, c: BodyCtx, thick: (y: number) => number, D: Acc): void 
   const off = (y: number) => thick(y) + 0.006 + (st.plate ? 0.03 : 0) + (st.scrap ? 0.02 : 0);
   const buckle = (y: number, a: number) => {
     const { p, n } = onBody(c, y, a, off(y) + 0.004);
-    k.on('metal').rbox(p[0], p[1], p[2], 0.03, 0.026, 0.005, 0.002, '#9a9a92', { rot: [0, yawOf(n), 0] }, 1);
+    rbox(k.on('metal'), p[0], p[1], p[2], 0.03, 0.026, 0.005, 0.002, '#9a9a92', { rot: [0, yawOf(n), 0] });
   };
   if (st.strap === 'sash' || st.strap === 'bandolier') {
     // Across the chest from one shoulder to the opposite hip and round the back.
@@ -686,13 +710,13 @@ function scarf(k: Kit, c: BodyCtx): void {
     const a = (j / n) * Math.PI * 2;
     return [Math.sin(a) * r * 1.12, 0.585 + Math.cos(a) * 0.006, Math.cos(a) * r + 0.004] as V3;
   });
-  A.sweep(ring, 0.022, (i) => col(fit.acc, 0.92 + 0.12 * Math.sin(i * 1.7)), { sides: 7, flat: 0.75 });
+  A.sweep(ring, 0.022, (i) => col(fit.acc, 0.92 + 0.12 * Math.sin(i * 1.7)), { sides: 7, flat: 0.55, up: radialUp(ring, 0.004) });
   // Knot and two loose ends.
   const knot: V3 = [0.03, 0.565, r + 0.016];
   A.sweep([knot, [knot[0] + 0.006, knot[1] - 0.008, knot[2] + 0.004]], 0.017, shade(fit.acc, 0.95), { sides: 7 });
   for (const [dx, len] of [
-    [0.012, 0.15],
-    [0.04, 0.11],
+    [0.012, 0.1],
+    [0.04, 0.075],
   ] as const) {
     const ps: V3[] = [];
     for (let i = 0; i < 5; i++) {
@@ -700,7 +724,7 @@ function scarf(k: Kit, c: BodyCtx): void {
       const y = knot[1] - 0.01 - t * len;
       ps.push([knot[0] + dx * t, y, onBody(c, Math.min(0.55, y), 0.1 + dx * 2, 0.02).p[2] + 0.006]);
     }
-    A.sweep(ps, ps.map((_, i) => 0.02 - i * 0.0015), shade(fit.acc, 0.88), { sides: 4, flat: 0.22, up: [0, 0, 1] });
+    A.sweep(ps, ps.map((_, i) => 0.019 + i * 0.001), shade(fit.acc, 0.88), { sides: 6, flat: 0.2, up: [0, 0, 1] });
   }
   k.mesh('cloth', A);
 }
@@ -724,8 +748,8 @@ function hoodDown(k: Kit, c: BodyCtx): void {
     }
     rings.push(ring);
   }
-  A.grid(rings, (i) => col(fit.top, 0.9 - i * 0.03), true);
-  A.grid(rings, () => col(fit.top, 0.55), true, true);
+  A.grid(rings, (i) => col(fit.top, 0.9 - i * 0.03), true, true);
+  A.grid(rings, () => col(fit.top, 0.55), true);
   k.mesh(st.top, A);
 }
 
@@ -753,8 +777,8 @@ function apron(k: Kit, c: BodyCtx): void {
     k.mesh('leather', S);
   }
   const { p } = onBody(c, 0.12, 0, 0.036);
-  k.on('leather').rbox(p[0], p[1], p[2], 0.2, 0.1, 0.012, 0.005, '#3e3022', {}, 1);
-  k.on('leather').rbox(p[0], p[1] + 0.04, p[2] + 0.004, 0.205, 0.024, 0.012, 0.005, '#352818', { rot: [-0.1, 0, 0] }, 1);
+  rbox(k.on('leather'), p[0], p[1], p[2], 0.2, 0.1, 0.012, 0.005, '#3e3022', {});
+  rbox(k.on('leather'), p[0], p[1] + 0.04, p[2] + 0.004, 0.205, 0.024, 0.012, 0.005, '#352818', { rot: [-0.1, 0, 0] });
 }
 
 function shells(k: Kit, c: BodyCtx): void {
@@ -796,12 +820,12 @@ function satchel(k: Kit, c: BodyCtx, cross: boolean): void {
   const x = s * 0.205;
   const L = k.on('leather');
   const bag = cross ? '#e0dcd0' : '#5a4632';
-  L.rbox(x, 0.0, 0.035, 0.07, 0.16, 0.2, 0.03, bag, { rot: [0, 0, s * 0.06] }, 2);
-  L.rbox(x + s * 0.03, 0.055, 0.035, 0.022, 0.07, 0.205, 0.012, shade(bag, 0.85), { rot: [0, 0, s * 0.06] }, 1);
-  k.on('metal').rbox(x + s * 0.044, 0.035, 0.035, 0.004, 0.018, 0.02, 0.002, '#9a9a90', {}, 1);
+  rbox(L, x, 0.0, 0.035, 0.07, 0.16, 0.2, 0.03, bag, { rot: [0, 0, s * 0.06] });
+  rbox(L, x + s * 0.03, 0.055, 0.035, 0.022, 0.07, 0.205, 0.012, shade(bag, 0.85), { rot: [0, 0, s * 0.06] });
+  rbox(k.on('metal'), x + s * 0.044, 0.035, 0.035, 0.004, 0.018, 0.02, 0.002, '#9a9a90', {});
   if (cross) {
-    k.on('paint').rbox(x + s * 0.037, -0.01, 0.035, 0.004, 0.06, 0.018, 0.002, '#c83a2a', {}, 1);
-    k.on('paint').rbox(x + s * 0.037, -0.01, 0.035, 0.004, 0.018, 0.06, 0.002, '#c83a2a', {}, 1);
+    rbox(k.on('paint'), x + s * 0.037, -0.01, 0.035, 0.004, 0.06, 0.018, 0.002, '#c83a2a', {});
+    rbox(k.on('paint'), x + s * 0.037, -0.01, 0.035, 0.004, 0.018, 0.06, 0.002, '#c83a2a', {});
   }
 }
 
@@ -809,10 +833,10 @@ function satchel(k: Kit, c: BodyCtx, cross: boolean): void {
 
 /** Arm surface radius profile (arm-local y, radius, forward offset). */
 const ARM: [number, number, number][] = [
-  [0.036, 0.0, 0],
-  [0.03, 0.03, 0],
-  [0.012, 0.047, 0],
-  [-0.025, 0.051, 0],
+  [0.024, 0.0, 0],
+  [0.018, 0.028, 0],
+  [0.002, 0.044, 0],
+  [-0.03, 0.051, 0],
   [-0.08, 0.048, 0],
   [-0.14, 0.046, 0],
   [-0.2, 0.046, 0.002],
@@ -826,8 +850,8 @@ const ARM: [number, number, number][] = [
 
 function armLoft(side: number, y0: number, y1: number, out: number, color: (y: number, a: number) => THREE.Color, muscle = 0, R = 1): Acc {
   const A = new Acc();
-  const n = GeoBuilder.seg(22, 10);
-  const prof = ARM.filter(([y]) => y <= y0 + 1e-6 && y >= y1 - 1e-6);
+  const n = GeoBuilder.seg(18, 8);
+  const prof = ARM.filter(([y], i) => y <= y0 + 1e-6 && y >= y1 - 1e-6 && (GeoBuilder.detail || i % 2 === 0 || i < 3));
   const ys = prof.map((p) => p[0]);
   if (ys[0]! < y0) ys.unshift(y0);
   if (ys[ys.length - 1]! > y1) ys.push(y1);
@@ -866,7 +890,7 @@ export function armParts(k: Kit, side: number, c: BodyCtx): void {
   const topC = new THREE.Color(fit.top);
   const detail = GeoBuilder.detail;
   const cuffY = st.rolled ? -0.3 : -0.495;
-  const sleeve = armLoft(side, 0.036, cuffY, 0.006, (y, a) => {
+  const sleeve = armLoft(side, 0.024, cuffY, 0.006, (y, a) => {
     const crease = gauss(y + 0.29, 0.025) * Math.max(0, Math.cos(a));
     return col(topC, (1 - 0.18 * crease) * (1 + 0.04 * Math.sin(a * 5 + y * 60) * gauss(y + 0.29, 0.03)) * (1 - 0.06 * sstep(-0.2, -0.5, y)));
   }, 0.4, R);
@@ -892,7 +916,7 @@ export function armParts(k: Kit, side: number, c: BodyCtx): void {
   }
   // Epaulettes with fringe.
   if (st.epaulettes) {
-    k.on('cloth').rbox(side * 0.005, 0.058, 0, 0.1, 0.018, 0.1, 0.008, fit.acc, { rot: [0, 0, -side * 0.2] }, 1);
+    rbox(k.on('cloth'), side * 0.005, 0.058, 0, 0.1, 0.018, 0.1, 0.008, fit.acc, { rot: [0, 0, -side * 0.2] });
     if (detail)
       for (let i = 0; i < 7; i++) {
         const z = -0.045 + i * 0.015;
@@ -901,10 +925,11 @@ export function armParts(k: Kit, side: number, c: BodyCtx): void {
   }
   // Armband (left arm) with a cross for medics.
   if (st.armband && side < 0) {
-    S.sweep(ring(-0.12, 0.05 * R + 0.008, 0), 0.016, st.armband, { sides: 4, flat: 0.25, up: [0, 1, 0] });
+    const band = ring(-0.12, 0.05 * R + 0.006, 0);
+    S.sweep(band, 0.016, st.armband, { sides: 4, flat: 0.25, up: radialUp(band) });
     if (st.armband === '#e8e4dc') {
-      k.on('paint').rbox(side * 0.057 * R, -0.12, 0, 0.004, 0.022, 0.008, 0.001, '#c83a2a', {}, 1);
-      k.on('paint').rbox(side * 0.057 * R, -0.12, 0, 0.004, 0.008, 0.022, 0.001, '#c83a2a', {}, 1);
+      rbox(k.on('paint'), side * 0.057 * R, -0.12, 0, 0.004, 0.022, 0.008, 0.001, '#c83a2a', {});
+      rbox(k.on('paint'), side * 0.057 * R, -0.12, 0, 0.004, 0.008, 0.022, 0.001, '#c83a2a', {});
     }
   }
   // Shoulder patch / insignia.
@@ -926,11 +951,11 @@ function hand(k: Kit, side: number, c: BodyCtx, R: number): void {
   const w = R * (c.fem ? 0.92 : 1);
   // Palm faces the thigh (−X on the right side), thumb forward (+Z).
   const px = -side * 0.002;
-  H.rbox(px, -0.575, 0.012, 0.03 * w, 0.085, 0.074 * w, 0.013, hc, { rot: [0.05, 0, side * 0.05] }, 2);
+  rbox(H, px, -0.575, 0.012, 0.03 * w, 0.085, 0.074 * w, 0.013, hc, { rot: [0.05, 0, side * 0.05] });
   if (glove) k.on(surf).tube(0, -0.522, 0.012, 0.038 * w, 0.034 * w, 0.03, hc, {}, 12);
   if (!GeoBuilder.detail) {
     // Mitten: fingers as one block, plus the thumb.
-    H.rbox(px - side * 0.006, -0.645, 0.014, 0.024 * w, 0.065, 0.07 * w, 0.011, hc, { rot: [0.06, 0, side * 0.2] }, 1);
+    rbox(H, px - side * 0.006, -0.645, 0.014, 0.024 * w, 0.065, 0.07 * w, 0.011, hc, { rot: [0.06, 0, side * 0.2] });
     k.limb(surf, [-side * 0.008, -0.56, 0.05 * w], [-side * 0.02, -0.61, 0.064 * w], 0.011 * w, hc, {}, 6);
     return;
   }
@@ -1008,8 +1033,8 @@ export function legParts(k: Kit, side: number, c: BodyCtx): void {
   // Trousers over or into the boots.
   const over = !st.tallBoots && st.bottom === 'cloth' && !st.laces;
   const yEnd = over ? -0.87 : bootTop + 0.02;
-  const n = GeoBuilder.seg(22, 10);
-  const ys = LEG.map((l) => l[0]).filter((y) => y > yEnd);
+  const n = GeoBuilder.seg(18, 8);
+  const ys = LEG.map((l) => l[0]).filter((y, i) => y > yEnd && (detail || i % 2 === 0));
   ys.push(yEnd);
   if (detail) ys.push(-0.44, -0.5, -0.27);
   ys.sort((a, b) => b - a);
@@ -1046,8 +1071,8 @@ export function legParts(k: Kit, side: number, c: BodyCtx): void {
   // Cargo pocket with flap.
   if (st.pockets) {
     const L = k.on(st.bottom);
-    L.rbox(side * 0.09 * W, -0.27, 0.01, 0.018, 0.12, 0.1, 0.008, shade(fit.bottom, 1.08), {}, 1);
-    L.rbox(side * 0.096 * W, -0.215, 0.01, 0.014, 0.03, 0.104, 0.006, shade(fit.bottom, 0.95), { rot: [0, 0, side * 0.1] }, 1);
+    rbox(L, side * 0.09 * W, -0.27, 0.01, 0.018, 0.12, 0.1, 0.008, shade(fit.bottom, 1.08), {});
+    rbox(L, side * 0.096 * W, -0.215, 0.01, 0.014, 0.03, 0.104, 0.006, shade(fit.bottom, 0.95), { rot: [0, 0, side * 0.1] });
     if (detail) k.on('metal').tube(side * 0.104 * W, -0.22, 0.01, 0.004, 0.004, 0.003, '#8a8a80', { rot: [0, 0, Math.PI / 2] }, 6);
   }
   if (st.patches) k.on(st.bottom).sphere(0, -0.47, 0.06, 0.04, shade(fit.bottom, 0.78), { scale: [1, 1.15, 0.2] }, 10);
@@ -1061,7 +1086,7 @@ export function legParts(k: Kit, side: number, c: BodyCtx): void {
           const a = (j / 8) * Math.PI * 2;
           return [Math.sin(a) * 0.066, -0.475 + dy, 0.012 + Math.cos(a) * 0.066] as V3;
         });
-        S.sweep(pts, 0.006, '#2a2622', { sides: 4, flat: 0.3, up: [0, 1, 0] });
+        S.sweep(pts, 0.006, '#2a2622', { sides: 4, flat: 0.3, up: radialUp(pts, 0.012) });
       }
       k.mesh('leather', S);
     }
@@ -1074,7 +1099,7 @@ function boot(k: Kit, side: number, c: BodyCtx, top: number, over: boolean): voi
   const detail = GeoBuilder.detail;
   const bc = st.boots ?? '#2a2420';
   const bs: ModelSurface = st.top === 'rubber' || st.boots === '#2e3530' ? 'rubber' : 'leather';
-  const n = GeoBuilder.seg(20, 10);
+  const n = GeoBuilder.seg(16, 8);
   const shaft = new Acc();
   // Shaft from the ankle up, a little wider at the top; the trouser is tucked in (or covers it).
   const ys = [-0.905, -0.86, -0.8, top + 0.04, top];
@@ -1085,8 +1110,8 @@ function boot(k: Kit, side: number, c: BodyCtx, top: number, over: boolean): voi
       return [Math.sin(a) * r * 0.96, y, 0.006 + Math.cos(a) * r * 1.05] as V3;
     });
   });
-  shaft.grid(rings, (i) => col(bc, 1 - 0.1 * (i === ys.length - 1 ? 0 : 0) + i * 0.01));
-  if (!over) {
+  shaft.grid(rings, (i) => col(bc, 1 - 0.1 * (i === ys.length - 1 ? 0 : 0) + i * 0.01), false, true);
+  if (!over && detail) {
     // Rolled top edge.
     shaft.sweep([...rings[rings.length - 1]!, rings[rings.length - 1]![0]!].map((p) => [p[0] * 1.03, p[1], (p[2] - 0.006) * 1.03 + 0.006] as V3), 0.006, shade(bc, 1.15), { sides: 4 });
   }
@@ -1097,14 +1122,14 @@ function boot(k: Kit, side: number, c: BodyCtx, top: number, over: boolean): voi
     [-0.04, 0.041, 0.078],
     [0.0, 0.044, 0.088],
     [0.05, 0.046, 0.07],
-    [0.1, 0.048, 0.054],
-    [0.14, 0.046, 0.047],
-    [0.168, 0.04, 0.042],
-    [0.186, 0.028, 0.035],
-    [0.196, 0.004, 0.02],
-  ];
+    [0.1, 0.048, 0.06],
+    [0.14, 0.047, 0.056],
+    [0.168, 0.042, 0.05],
+    [0.188, 0.032, 0.042],
+    [0.2, 0.01, 0.028],
+  ].filter((_, i) => GeoBuilder.detail || [0, 2, 3, 5, 7, 9].includes(i)) as [number, number, number][];
   const sole = -0.935;
-  const fn = GeoBuilder.seg(16, 8);
+  const fn = GeoBuilder.seg(14, 8);
   const toe = new THREE.Color(shade(bc, 0.8));
   // Rounded-box cross-sections: flat underneath, a domed instep and toe box.
   const footR = secs.map(([z, hw, h]) =>
@@ -1117,34 +1142,40 @@ function boot(k: Kit, side: number, c: BodyCtx, top: number, over: boolean): voi
       return [x, y, z] as V3;
     }),
   );
-  shaft.grid(footR, (i) => (secs[i]![0] > 0.11 && bs === 'leather' ? toe : col(bc, 1)), false, true);
+  shaft.grid(footR, (i) => (secs[i]![0] > 0.11 && bs === 'leather' ? toe : col(bc, 1)));
   k.mesh(bs, shaft);
   // Sole and heel.
   const S = new Acc();
   const soleR = secs.map(([z, hw]) =>
-    Array.from({ length: 8 }, (_, j) => {
-      const a = (j / 8) * Math.PI * 2;
+    Array.from({ length: detail ? 8 : 6 }, (_, j) => {
+      const a = (j / (detail ? 8 : 6)) * Math.PI * 2;
       return [Math.cos(a) * (hw + 0.005), sole - 0.008 + Math.sin(a) * 0.011, z + (z > 0.17 ? 0.005 : z < -0.06 ? -0.005 : 0)] as V3;
     }),
   );
-  S.grid(soleR, () => col('#161412'), false, true);
+  S.grid(soleR, () => col('#161412'));
   k.mesh('rubber', S);
-  k.on('rubber').rbox(0, sole - 0.008, -0.04, 0.084, 0.028, 0.05, 0.008, '#141210', {}, 1);
+  rbox(k.on('rubber'), 0, sole - 0.008, -0.04, 0.084, 0.028, 0.05, 0.008, '#141210', {});
   // Laces criss-crossing the instep, or buckled straps on tall boots.
   if (detail && (st.laces || (!st.tallBoots && bs === 'leather'))) {
     const L = new Acc();
     for (let i = 0; i < 4; i++) {
-      const z = 0.075 - i * 0.03,
-        y = sole + 0.05 + i * 0.022;
-      L.sweep([[-0.022, y, z + 0.024], [0.022, y + 0.01, z + 0.02]], 0.0024, '#c8b890', { sides: 3 });
-      L.sweep([[0.022, y, z + 0.024], [-0.022, y + 0.01, z + 0.02]], 0.0024, '#b8a880', { sides: 3 });
+      // Over the instep, following the top of the foot.
+      const z = 0.112 - i * 0.022;
+      const hAt = (zz: number) => {
+        for (let j = 0; j < secs.length - 1; j++) if (zz >= secs[j]![0] && zz <= secs[j + 1]![0]) return secs[j]![2] + ((secs[j + 1]![2] - secs[j]![2]) * (zz - secs[j]![0])) / (secs[j + 1]![0] - secs[j]![0]);
+        return 0.06;
+      };
+      const y0 = sole + hAt(z) + 0.002,
+        y1 = sole + hAt(z - 0.01) + 0.002;
+      L.sweep([[-0.02, y0 - 0.003, z], [0, y0 + 0.001, z - 0.005], [0.02, y1 - 0.003, z - 0.01]], 0.0022, '#c8b890', { sides: 3 });
+      L.sweep([[0.02, y0 - 0.003, z], [0, y0 + 0.0015, z - 0.005], [-0.02, y1 - 0.003, z - 0.01]], 0.0022, '#b8a880', { sides: 3 });
     }
     k.mesh('cloth', L);
   } else if (detail && st.tallBoots && bs === 'leather') {
     for (const y of [-0.82, top + 0.06]) {
       const r = 0.06 + (y + 0.9) * 0.02;
       k.on('leather').torus(0, y, 0.006, r, 0.005, shade(bc, 0.7), { rot: [Math.PI / 2, 0, 0], scale: [0.96, 1.05, 1] }, 16);
-      k.on('metal').rbox(side * r * 0.96, y, 0.006, 0.006, 0.016, 0.02, 0.002, '#8a8a80', {}, 1);
+      rbox(k.on('metal'), side * r * 0.96, y, 0.006, 0.006, 0.016, 0.02, 0.002, '#8a8a80', {});
     }
   }
 }

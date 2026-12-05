@@ -8,7 +8,7 @@ import * as THREE from 'three';
 import { glow } from './util';
 import { Acc, Kit, sculpt, mix, mid, shade, type Tone, type V3 } from './sculpt';
 import { buildHead, rng, type BeardStyle, type FaceLook, type HairStyle, type HeadFit } from './face';
-import { armParts, legParts, torsoParts, type BodyCtx, type Fit, type Style } from './body';
+import { armParts, legParts, radialUp, torsoParts, type BodyCtx, type Fit, type Style } from './body';
 import { GeoBuilder } from '../GeoBuilder';
 import type { ModelSurface } from '../materials';
 
@@ -60,6 +60,7 @@ const STYLE: Record<string, Style> = {
 };
 
 /** Named hair styles for `HumanOpts.hair` values 4 and up. */
+const MILITARY = new Set(['consortium', 'tidewatch', 'captain', 'bomber', 'brute']);
 const NAMED_HAIR: HairStyle[] = ['side', 'buzz', 'ponytail', 'braid', 'mohawk', 'curly', 'receding', 'bald', 'crop', 'long', 'shaved', 'bun'];
 const BEARDS: BeardStyle[] = ['none', 'moustache', 'full', 'goatee', 'stubble'];
 
@@ -130,10 +131,12 @@ function derive(o: HumanOpts, seed: number): Ctx {
   else if (h === 0) hairStyle = fem ? 'buzz' : age > 0.55 ? 'bald' : 'shaved';
   else if (h === 2) hairStyle = fem ? (['long', 'ponytail', 'braid', 'long'] as const)[Math.floor(r() * 4)]! : r() < 0.5 ? 'long' : 'ponytail';
   else if (h === 3) hairStyle = 'bun';
-  else if (outfit === 'raider' && r() < 0.45) hairStyle = 'mohawk';
+  else if (outfit === 'raider' && r() < 0.6) hairStyle = 'mohawk';
   else if (!fem && age > 0.6) hairStyle = 'receding';
   else if (skinI >= 3 && r() < 0.55) hairStyle = 'curly';
   else hairStyle = (fem ? (['crop', 'side', 'curly'] as const) : (['crop', 'side', 'crop', 'buzz'] as const))[Math.floor(r() * (fem ? 3 : 4))]!;
+  // Soldiers keep their hair short enough to fit under a helmet.
+  if (!o.hairStyle && MILITARY.has(outfit)) hairStyle = hairStyle === 'long' || hairStyle === 'braid' ? 'ponytail' : hairStyle === 'curly' || hairStyle === 'mohawk' || hairStyle === 'side' ? 'buzz' : hairStyle;
   const beard: BeardStyle = o.beardStyle ?? (o.beard !== undefined ? (BEARDS[o.beard] ?? 'none') : fem ? 'none' : (['none', 'stubble', 'moustache', 'full', 'goatee', 'stubble', 'none', 'full'] as const)[Math.floor(r() * 8)]!);
   const build = o.build ?? Math.max(-1, Math.min(1, v() * 0.6 + (outfit === 'brute' ? 0.7 : 0) + (outfit === 'broker' && !fem ? 0.3 : 0)));
   const skin = SKIN[skinI] ?? SKIN[1]!;
@@ -228,7 +231,7 @@ function hat(k: Kit, c: Ctx, fit: HeadFit): void {
     const cc = new THREE.Color(col);
     fit.cover(A, line(0.222), (p) => 0.006 + 0.006 * Math.max(0, p[1] - 0.26) * 20, (p) => cc.clone().multiplyScalar(0.92 + 0.12 * Math.sin(Math.atan2(p[0], p[2]) * 40)));
     const loop = rimLoop(fit, lineY(0.232), 0.01, n);
-    A.sweep(loop, 0.014, (i) => new THREE.Color(col).multiplyScalar(0.85 + 0.1 * (i % 2)), { sides: 6, flat: 0.8, up: [0, 1, 0] });
+    A.sweep(loop, 0.014, (i) => new THREE.Color(col).multiplyScalar(0.85 + 0.1 * (i % 2)), { sides: 6, flat: 0.8, up: radialUp(loop, -0.012) });
   } else if (c.hat === 'souwester') {
     surf = 'plastic';
     const col = '#c8a040';
@@ -284,7 +287,7 @@ function headParts(k: Kit, c: Ctx): void {
       ps.push([p[0] + (p[0] / l) * (h + 0.004), p[1], p[2] + ((p[2] + 0.012) / l) * (h + 0.004)]);
     }
     const S = new Acc();
-    S.sweep(ps, 0.007, '#1a1a1a', { sides: 4, flat: 0.35, up: [0, 1, 0] });
+    S.sweep(ps, 0.007, '#1a1a1a', { sides: 4, flat: 0.35, up: radialUp(ps, -0.012) });
     k.mesh('rubber', S);
     for (const s of [-1, 1]) {
       const p = fit.surf(s * 0.032, y + 0.004, 0.1);
@@ -296,20 +299,39 @@ function headParts(k: Kit, c: Ctx): void {
     }
     k.on('metal').rbox(0, y + 0.004, fit.surf(0, y, 0.1)[2] + 0.02, 0.016, 0.008, 0.01, 0.003, '#4a4a44', {}, 1);
   }
-  // Rebreather mask over nose and mouth.
+  // Rebreather: a moulded half-face shell over nose, mouth and chin, with filter
+  // canisters (a single flat valve on clean Consortium gear) and a head strap.
   if (c.mask) {
-    const R = k.on('rubber');
-    R.sphere(0, 0.124, 0.07, 0.064, '#34342f', { scale: [1.1, 1.02, 0.98] }, 16);
-    for (const s of [-1, 1]) {
-      k.on('metal').tube(s * 0.048, 0.104, 0.11, 0.022, 0.024, 0.04, '#5a5a52', { rot: [Math.PI / 2 - 0.35, s * 0.5, 0] }, 12);
-      k.on('metal').tube(s * 0.056, 0.096, 0.124, 0.016, 0.016, 0.012, '#2a2a26', { rot: [Math.PI / 2 - 0.35, s * 0.5, 0] }, 10);
-      if (GeoBuilder.detail) k.on('metal').torus(s * 0.056, 0.096, 0.13, 0.016, 0.0025, '#6a6a62', { rot: [-0.35, s * 0.5, 0] }, 10);
+    const A = new Acc();
+    const rub = new THREE.Color('#34342f');
+    const inside = (p: V3) => (p[2] < 0.0 ? -1 : 1 - (p[0] / 0.062) ** 2 - ((p[1] - 0.126) / (p[1] > 0.126 ? 0.06 : 0.068)) ** 2);
+    const lift = (p: V3) => 0.005 + 0.016 * Math.exp(-((p[0] / 0.04) ** 2) - ((p[1] - 0.122) / 0.032) ** 2);
+    fit.cover(A, inside, lift, (p) => rub.clone().multiplyScalar(0.9 + 0.2 * Math.max(0, p[1] - 0.15) * 20));
+    k.mesh('rubber', A);
+    const at = (x: number, y: number, out: number): V3 => {
+      const p = fit.surf(x, y, 0.1);
+      const l = Math.hypot(p[0], p[2] + 0.012) || 1;
+      const h = fit.hairAt(p) + lift(p) + out;
+      return [p[0] + (p[0] / l) * h, p[1], p[2] + ((p[2] + 0.012) / l) * h];
+    };
+    if (c.outfit === 'consortium') {
+      const v = at(0, 0.118, 0.004);
+      k.on('plastic').tube(v[0], v[1], v[2], 0.02, 0.018, 0.012, '#c8ccd0', { rot: [Math.PI / 2, 0, 0] }, 14);
+      k.on('metal').tube(v[0], v[1], v[2] + 0.006, 0.012, 0.012, 0.004, '#3a3e42', { rot: [Math.PI / 2, 0, 0] }, 10);
+    } else {
+      for (const s of [-1, 1]) {
+        const f = at(s * 0.04, 0.112, 0.008);
+        k.on('metal').tube(f[0], f[1], f[2], 0.019, 0.021, 0.034, '#5a5a52', { rot: [Math.PI / 2 - 0.3, s * 0.55, 0] }, 12);
+        if (GeoBuilder.detail) k.on('metal').torus(f[0] + s * 0.009, f[1] - 0.005, f[2] + 0.014, 0.015, 0.0025, '#6a6a62', { rot: [-0.3, s * 0.55, 0] }, 10);
+      }
+      const v = at(0, 0.116, 0.002);
+      k.on('metal').tube(v[0], v[1], v[2], 0.012, 0.014, 0.014, '#6a6a62', { rot: [Math.PI / 2, 0, 0] }, 10);
     }
     // Strap round the back of the head.
     const strap = new Acc();
-    strap.sweep(rimLoop(fit, (a) => 0.17 + 0.04 * Math.max(0, -Math.cos(a)), 0.004, GeoBuilder.seg(24, 12)), 0.006, '#22221e', { sides: 4, flat: 0.4, up: [0, 1, 0] });
+    const band = rimLoop(fit, (a) => 0.15 + 0.06 * Math.max(0, -Math.cos(a)), 0.004, GeoBuilder.seg(24, 12)).filter((p) => p[2] < 0.04);
+    strap.sweep(band, 0.006, '#22221e', { sides: 4, flat: 0.4, up: radialUp(band, -0.012) });
     k.mesh('rubber', strap);
-    k.on('metal').tube(0, 0.118, 0.13, 0.014, 0.016, 0.015, '#6a6a62', { rot: [Math.PI / 2, 0, 0] }, 10);
   }
 }
 

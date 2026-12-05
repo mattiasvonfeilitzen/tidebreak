@@ -214,7 +214,7 @@ function field(f: FaceLook, m: Marks): (x: number, y: number, z: number) => numb
     // Neck with the muscles that run from behind the ear to the collarbone.
     d = smin(d, capsule(x, y, z, 0, 0.13, -0.02, 0, -0.09, -0.008, neck), 0.02);
     d = smin(d, capsule(ax, y, z, 0.05, 0.15, -0.028, 0.013, -0.01, 0.03, 0.011 * (f.fem ? 0.85 : 1)), 0.014);
-    if (!f.fem) d = smin(d, ell(x, y, z, 0, 0.055, 0.04, 0.008, 0.012, 0.008), 0.008);
+    if (!f.fem) d = smin(d, ell(x, y, z, 0, 0.06, 0.03, 0.0085, 0.013, 0.008), 0.014);
     return d;
   };
 }
@@ -376,8 +376,8 @@ export function buildHead(k: Kit, f: FaceLook): HeadFit {
   const m = marks(f);
   const sdf = field(f, m);
   const detail = GeoBuilder.detail;
-  const N = detail ? GeoBuilder.seg(52, 26) : 26,
-    M = detail ? GeoBuilder.seg(40, 20) : 20;
+  const N = detail ? GeoBuilder.seg(44, 26) : 18,
+    M = detail ? GeoBuilder.seg(33, 20) : 14;
   const rnd = rng(f.seed ^ 0x5bd1e995);
 
   // Grid directions: denser around the face (front, mid latitudes).
@@ -629,6 +629,7 @@ function ears(k: Kit, S: Acc, f: FaceLook, m: Marks): void {
         sk,
         { sides: 4, flat: 0.8, up: O },
       );
+    if (!detail) continue;
     k.on('skin').sphere(...at(0.006, -0.004, 0.0025), 0.001, inner, { scale: [2.5, 8, 6], rot: [0, -s * 0.34, 0] }, 8);
     // Tragus.
     k.on('skin').sphere(...at(0.0, -0.005, 0.0), 0.003, sk, { scale: [0.7, 1.3, 0.8] }, 6);
@@ -667,7 +668,7 @@ function eyes(k: Kit, S: Acc, f: FaceLook, m: Marks): void {
       [0.22, 1.14],
       [0.5, 1.13],
       [0.8, 1.0],
-    ];
+    ].filter((_, i) => detail || i % 2 === 0) as [number, number][];
     const rings: V3[][] = rows.map(() => []);
     const cols: THREE.Color[][] = rows.map(() => []);
     const lashPts: V3[] = [];
@@ -694,8 +695,8 @@ function eyes(k: Kit, S: Acc, f: FaceLook, m: Marks): void {
         rings[r]!.push(p);
         let c: THREE.Color;
         if (r === 0) c = wet;
-        else if (r === 1) c = upper ? lash : _d.copy(skin).lerp(lash, 0.35).clone();
-        else if (r === 2 && upper) c = crease;
+        else if (push < 0.1) c = upper ? lash : _d.copy(skin).lerp(lash, 0.35).clone();
+        else if (push < 0.3 && upper) c = crease;
         else c = skin;
         cols[r]!.push(c);
       });
