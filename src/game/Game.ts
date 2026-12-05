@@ -66,6 +66,8 @@ import type { ScheduleEnv } from './schedule';
 import { add, count, remove, rollLoot, weight, carryCapacity, scrap, legendaryDrop } from './inventory';
 import { isTaken, takePickup, pruneTaken, containerRestocked, magazinePlacements, readMagazine, taggedIn, type PickupRef } from './loot';
 import { MAGAZINE } from '../data';
+import { setItemModels } from '../world/pickups';
+import { itemParts } from '../render/models/items';
 import { playerDamage, enemyDamage, maxHp, xpForLevel, focusHitChance, applyArmor, type BodyPart } from './combat';
 import { derive, stat, toxinMul, critChance, damageBonus, speechCharisma, oxygenCapacity, focusMax, focusRegen, takePerk, raiseAttribute, skillRank, type Derived } from './stats';
 import { equipWeaponStack, wear, takeOff } from './equipment';
@@ -271,6 +273,7 @@ export class Game {
     renderer.aoHidden = [this.weapons.holder];
     this.scene.add(this.weapons.projectileGroup);
     this.quests = new QuestEngine(state, this.questEvents(), this.rulesEvents());
+    setItemModels(itemParts);
     this.chunks = new ChunkManager(this.collision, this.worldHooks(), renderer.preset.shadows);
     this.chunks.setRadii(renderer.preset.chunkRadius, renderer.preset.drawDistance);
     this.chunks.frameMs = renderer.preset.streamMs;

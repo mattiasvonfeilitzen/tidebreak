@@ -14,6 +14,7 @@ import * as THREE from 'three';
 import { salvageInChunk, type SalvageSite } from './salvage';
 import { ChunkCtx, type ContainerSpec, type FloaterSpec, type LightSpec, type NpcSpawn, type MatKey, type MarkerSpec, type PickupSpec } from './ChunkCtx';
 import { PickupLayer } from './pickups';
+import { containerModel } from './clutter';
 import { blockBuildings, blockBridges, blockExists, groundY, locY, zoneAt, SEED } from './City';
 import { buildBuilding, buildBridge, streetProps, kelp } from './buildings';
 import { PREFABS as BASE_PREFABS } from './prefabs';
@@ -173,7 +174,7 @@ export class ChunkManager {
   /** Show an interior scene (built by world/interior.ts) and hide the outside. */
   enterInterior(ctx: ChunkCtx): void {
     this.exitInterior();
-    for (const c of ctx.containers) containerMesh(ctx, c);
+    for (const c of ctx.containers) containerModel(ctx, c);
     const chunk: Chunk = { cx: 0, cz: 0, level: 'full', group: new THREE.Group(), colliders: [], containers: [], interactables: [], npcs: [], lights: [], lightSpecs: [] };
     chunk.group.name = 'interior';
     this.realize(ctx, chunk);
@@ -326,7 +327,7 @@ export class ChunkManager {
     const wreck = salvageInChunk(cx, cz);
     if (wreck) wreckMesh(ctx, wreck);
     // Containers get a simple mesh
-    for (const c of ctx.containers) containerMesh(ctx, c);
+    for (const c of ctx.containers) containerModel(ctx, c);
     this.ground(ctx, cx, cz);
     this.generated++;
     return ctx;
@@ -433,7 +434,7 @@ export class ChunkManager {
     const f = new Floater(spec);
     const ctx = new ChunkCtx();
     spec.build(ctx);
-    for (const c of ctx.containers) containerMesh(ctx, c);
+    for (const c of ctx.containers) containerModel(ctx, c);
     for (const [k, gb] of ctx.b) {
       if (gb.empty) continue;
       const m = new THREE.Mesh(gb.build(), materialFor(k));
@@ -661,21 +662,3 @@ function wreckMesh(ctx: ChunkCtx, w: SalvageSite): void {
   }
 }
 
-/** Visual for a loot container. */
-function containerMesh(ctx: ChunkCtx, c: ContainerSpec): void {
-  switch (c.kind) {
-    case 'locker':
-      ctx.box('metal', c.x, c.y, c.z, 0.9, 1.9, 0.6, { color: '#4a6a6a', rotY: c.yaw });
-      break;
-    case 'safe':
-      ctx.box('metal', c.x, c.y, c.z, 0.9, 0.9, 0.8, { color: '#3a3f44', rotY: c.yaw });
-      break;
-    case 'chest':
-      ctx.box('wood', c.x, c.y, c.z, 1.2, 0.7, 0.7, { color: '#7a5030', rotY: c.yaw });
-      ctx.geo('metal').box(c.x, c.y + 0.5, c.z, 1.22, 0.08, 0.72, { color: '#8a8a7a', rotY: c.yaw });
-      break;
-    default:
-      ctx.box('wood', c.x, c.y, c.z, 1.0, 0.8, 1.0, { color: '#8a6a40', rotY: c.yaw, jitter: 0.2 });
-      ctx.geo('wood').box(c.x, c.y + 0.8, c.z, 1.04, 0.06, 1.04, { color: '#6a4a2a', rotY: c.yaw });
-  }
-}

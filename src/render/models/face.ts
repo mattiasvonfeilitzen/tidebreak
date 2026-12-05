@@ -53,6 +53,11 @@ export interface HeadFit {
   hairAt(p: V3): number;
   /** Highest point of skin + hair. */
   top: number;
+  /**
+   * A shell over the scalp (hats, hoods): where `inside` is positive, `lift`
+   * metres above skin and hair. Returns its highest point.
+   */
+  cover(A: Acc, inside: (p: V3) => number, lift: (p: V3) => number, color: (p: V3) => THREE.Color): number;
 }
 
 // ------------------------------------------------------------------ SDF bits
@@ -136,16 +141,16 @@ function marks(f: FaceLook): Marks {
   const W = 1 + f.width * 0.045 + f.heavy * 0.02 - (f.fem ? 0.035 : 0);
   return {
     W,
-    cw: 0.0725 * W,
+    cw: 0.075 * W,
     ex: 0.0315 * (1 + f.eyes * 0.045),
     EY: 0.188,
     EZ: 0.0705,
-    R: 0.0123,
-    jw: (f.fem ? 0.049 : 0.056) * (1 + f.jaw * 0.08 + f.heavy * 0.06) * W,
+    R: 0.0118,
+    jw: (f.fem ? 0.039 : 0.042) * (1 + f.jaw * 0.08 + f.heavy * 0.06) * W,
     tipY: 0.1505 - 0.006 * f.nose - 0.003 * f.age,
-    tipZ: 0.1155 + 0.004 * f.nose + (f.fem ? -0.002 : 0.001) + 0.002 * f.age,
-    tipR: 0.0098 * (1 + 0.1 * f.noseW + 0.08 * f.age) * (f.fem ? 0.92 : 1),
-    wingX: 0.0122 * (1 + 0.14 * f.noseW),
+    tipZ: 0.1125 + 0.004 * f.nose + (f.fem ? -0.004 : 0.001) + 0.002 * f.age,
+    tipR: 0.009 * (1 + 0.1 * f.noseW + 0.08 * f.age) * (f.fem ? 0.85 : 1),
+    wingX: 0.0112 * (1 + 0.14 * f.noseW),
     mouthW: 0.0212 * (1 + 0.05 * f.width),
     lip: (1 + 0.18 * f.lips) * (f.fem ? 1.12 : 0.92) * (1 - 0.15 * f.age),
     neck: (f.fem ? 0.043 : 0.05) * (1 + 0.1 * f.heavy),
@@ -153,43 +158,61 @@ function marks(f: FaceLook): Marks {
   };
 }
 
+/** Mouth line height and the depth of the lips' centres. */
+const MY = 0.117,
+  LIP_UZ = 0.0855,
+  LIP_LZ = 0.084;
+const lipDist = (x: number, y: number, z: number, m: Marks) =>
+  Math.min(ell(x, y, z, 0, MY + 0.007, LIP_UZ, m.mouthW, 0.006 * m.lip, 0.0075 * m.lip), ell(x, y, z, 0, MY - 0.007, LIP_LZ, m.mouthW * 0.88, 0.0072 * m.lip, 0.008 * m.lip));
+
+/** Red of the lips seen from the front: upper lip with a cupid's bow, fuller lower lip. */
+function lipMask(x: number, y: number, z: number, m: Marks): number {
+  if (z < 0.07) return 0;
+  const ax = Math.abs(x),
+    w = m.mouthW;
+  const e = Math.max(0, 1 - (ax / w) ** 2);
+  const up = MY + 0.0072 * m.lip * Math.sqrt(e) - 0.0012 * Math.exp(-((x / 0.0035) ** 2)) + 0.0008 * Math.exp(-(((ax - 0.0065) / 0.0035) ** 2));
+  const lo = MY - 0.0088 * m.lip * Math.pow(e, 0.6);
+  return sstep(up + 0.001, up - 0.0006, y) * sstep(lo - 0.001, lo + 0.0006, y) * sstep(w * 1.04, w * 0.85, ax);
+}
+
 /** The head's signed distance field. */
 function field(f: FaceLook, m: Marks): (x: number, y: number, z: number) => number {
   const { W, cw, ex, EY, EZ, jw, tipY, tipZ, tipR, wingX, mouthW, lip, neck } = m;
   const brow = (f.fem ? 0.0085 : 0.0115) * (1 + 0.18 * f.brow);
   const chinW = (f.fem ? 0.018 : 0.022) * (1 + 0.1 * f.jaw);
-  const chinZ = 0.064 + 0.004 * f.chin;
+  const chinZ = 0.069 + 0.004 * f.chin;
   const cheekR = 0.015 * (1 + 0.2 * f.cheek);
   const sag = f.age * 0.008;
   const fat = Math.max(0, f.heavy);
   return (x, y, z) => {
     const ax = Math.abs(x);
     let d = ell(x, y, z, 0, 0.212, -0.014, cw, 0.094, 0.097);
-    d = smin(d, ell(x, y, z, 0, 0.236, 0.027, 0.057 * W, 0.05, 0.058), 0.03);
+    d = smin(d, ell(x, y, z, 0, 0.236, 0.027, 0.06 * W, 0.05, 0.058), 0.03);
     d = smin(d, ell(x, y, z, 0, 0.158, 0.027, 0.057 * W * (1 + 0.06 * fat), 0.064, 0.064), 0.03);
     // Cheekbones and the softer lower cheeks.
-    d = smin(d, ell(ax, y, z, 0.045 * W, 0.171, 0.05, 0.025, cheekR, 0.024), 0.018);
-    d = smin(d, ell(ax, y, z, 0.038 * W, 0.128 - sag, 0.044, 0.025 + 0.006 * fat, 0.03, 0.03), 0.02);
+    d = smin(d, ell(ax, y, z, 0.043 * W, 0.171, 0.05, 0.021, cheekR, 0.024), 0.022);
+    d = smin(d, ell(ax, y, z, 0.03 * W, 0.131 - sag, 0.044, 0.021 + 0.006 * fat, 0.028, 0.03), 0.02);
     // Jaw line, ramus and chin.
-    d = smin(d, capsule(ax, y, z, jw, 0.112 - sag * 0.5, -0.012, 0.018, 0.078, 0.058, 0.017 + 0.003 * fat), 0.025);
-    d = smin(d, capsule(ax, y, z, jw, 0.112, -0.012, jw * 0.95, 0.165, -0.022, 0.016), 0.02);
-    d = smin(d, ell(x, y, z, 0, 0.078, chinZ, chinW, 0.017, 0.018), 0.016);
+    d = smin(d, capsule(ax, y, z, jw, 0.115 - sag * 0.5, -0.012, 0.017, 0.084, 0.06, 0.014 + 0.003 * fat), 0.024);
+    d = smin(d, capsule(ax, y, z, jw, 0.115, -0.012, jw * 1.05, 0.165, -0.022, 0.014), 0.02);
+    d = smin(d, ell(x, y, z, 0, 0.085, chinZ, chinW, 0.016, 0.018), 0.016);
     // Muzzle around the teeth, then the lips and the line between them.
-    d = smin(d, ell(x, y, z, 0, 0.122, 0.058, 0.032, 0.032, 0.036), 0.02);
-    d = smin(d, ell(x, y, z, 0, 0.1205, 0.0905, mouthW, 0.006 * lip, 0.0085 * lip), 0.006);
-    d = smin(d, ell(x, y, z, 0, 0.1065, 0.0885, mouthW * 0.88, 0.0072 * lip, 0.009 * lip), 0.006);
-    d = smax(d, -ell(x, y, z, 0, 0.1135, 0.1, mouthW * 1.02, 0.0011, 0.013), 0.0015);
+    d = smin(d, ell(x, y, z, 0, 0.125, 0.052, 0.036, 0.032, 0.037), 0.025);
+    d = smin(d, ell(x, y, z, 0, MY + 0.007, LIP_UZ, mouthW, 0.006 * lip, 0.0075 * lip), 0.006);
+    d = smin(d, ell(x, y, z, 0, MY - 0.007, LIP_LZ, mouthW * 0.88, 0.0072 * lip, 0.008 * lip), 0.006);
+    d = smax(d, -ell(x, y, z, 0, MY, 0.094, mouthW * 1.02, 0.0009, 0.004), 0.0015);
     // Brow ridge.
     d = smin(d, capsule(ax, y, z, 0, 0.207, 0.08, 0.047 * W, 0.206, 0.066, brow), 0.012);
     // Nose: bridge, tip, wings, septum.
-    d = smin(d, capsule(x, y, z, 0, 0.197, 0.084, 0, tipY + 0.007, tipZ - 0.005, 0.0068 * (1 + 0.1 * f.noseW)), 0.008);
+    d = smin(d, capsule(x, y, z, 0, 0.197, 0.084, 0, tipY + 0.007, tipZ - 0.005, 0.006 * (1 + 0.1 * f.noseW)), 0.007);
     d = smin(d, ell(x, y, z, 0, tipY, tipZ, tipR, tipR * 0.95, tipR), 0.006);
-    d = smin(d, ell(ax, y, z, wingX, tipY - 0.0045, tipZ - 0.016, 0.0075, 0.007, 0.0085), 0.006);
-    d = smin(d, capsule(x, y, z, 0, tipY - 0.006, tipZ - 0.004, 0, 0.136, 0.096, 0.0038), 0.004);
+    d = smin(d, ell(ax, y, z, wingX, tipY - 0.0045, tipZ - 0.016, 0.0066, 0.0065, 0.008), 0.009);
+    d = smin(d, capsule(x, y, z, 0, tipY - 0.006, tipZ - 0.004, 0, MY + 0.021, 0.096, 0.0038), 0.004);
     // Eye sockets.
     d = smax(d, -ell(ax, y, z, ex, EY + 0.0005, EZ + 0.0065, 0.0175, 0.0098, 0.0125), 0.004);
     // Neck with the muscles that run from behind the ear to the collarbone.
-    d = smin(d, capsule(x, y, z, 0, 0.13, -0.018, 0, -0.09, -0.008, neck), 0.03);
+    d = smin(d, capsule(x, y, z, 0, 0.13, -0.02, 0, -0.09, -0.008, neck), 0.02);
     d = smin(d, capsule(ax, y, z, 0.05, 0.15, -0.028, 0.013, -0.01, 0.03, 0.011 * (f.fem ? 0.85 : 1)), 0.014);
     if (!f.fem) d = smin(d, ell(x, y, z, 0, 0.055, 0.04, 0.008, 0.012, 0.008), 0.008);
     return d;
@@ -235,9 +258,9 @@ const LINE_SHORT: [number, number][] = [
   [1.17, 0.162],
   [1.27, 0.16],
   [1.34, 0.214],
-  [1.88, 0.214],
-  [2.2, 0.15],
-  [3.2, 0.126],
+  [1.85, 0.21],
+  [2.3, 0.165],
+  [3.2, 0.13],
 ];
 const LINE_LONG: [number, number][] = [
   [0, 0.27],
@@ -259,30 +282,32 @@ const LINE_RECEDE: [number, number][] = [
 
 const azimuth = (p: V3) => Math.atan2(Math.abs(p[0]), p[2] + 0.012);
 
-/** Coverage (0..1) and thickness of scalp hair at a skin point. */
+/**
+ * Scalp hair at a skin point: signed distance inside the hair region (m,
+ * positive inside; the shell is clipped where it crosses 0) and thickness.
+ */
 function hairCover(f: FaceLook, p: V3): [number, number] {
-  if (f.covered) return [0, 0];
+  if (f.covered) return [-1, 0];
   const st = f.hairStyle;
   const phi = azimuth(p);
   const y = p[1];
-  const long = st === 'long';
-  let y0 = knots(long ? LINE_LONG : LINE_SHORT, phi) - (f.fem ? 0.003 : 0);
+  let y0 = knots(st === 'long' ? LINE_LONG : LINE_SHORT, phi) - (f.fem ? 0.003 : 0);
   if (st === 'receding' || st === 'bald' || (!f.fem && f.age > 0.6)) y0 = Math.max(y0, knots(LINE_RECEDE, phi) - (st === 'receding' ? 0 : 0.01 * (1 - f.age)));
-  let m = sstep(y0 - 0.004, y0 + 0.006, y);
-  if (st === 'bald') m *= sstep(0.95, 1.25, phi) * sstep(0.262, 0.236, y + (phi - 2) * 0.012);
-  if (st === 'mohawk') m *= sstep(0.03, 0.02, Math.abs(p[0]));
-  if (m <= 0) return [0, 0];
+  let g = y - y0;
+  if (st === 'bald') g = Math.min(g, (phi - 1.05) * 0.06, 0.25 - (phi - 2) * 0.012 - y);
+  if (st === 'mohawk') g = Math.min(g, 0.022 - Math.abs(p[0]));
+  if (g <= 0) return [g, 0];
   const top = sstep(0.215, 0.3, y);
   let h: number;
   switch (st) {
     case 'shaved':
-      h = 0.0007;
+      h = 0.0006;
       break;
     case 'bald':
-      h = 0.0016;
+      h = 0.0014;
       break;
     case 'buzz':
-      h = 0.0024;
+      h = 0.0022;
       break;
     case 'side': {
       h = 0.006 + 0.008 * top;
@@ -301,8 +326,6 @@ function hairCover(f: FaceLook, p: V3): [number, number] {
     case 'ponytail':
     case 'braid':
     case 'bun':
-      h = 0.0045;
-      break;
     case 'mohawk':
       h = 0.0045;
       break;
@@ -310,18 +333,18 @@ function hairCover(f: FaceLook, p: V3): [number, number] {
       h = 0.005 + 0.007 * top;
   }
   if (f.hat) h = Math.min(h, 0.005);
-  return [m, h * m];
+  return [g, h * sstep(0, 0.012, g)];
 }
 
-/** Beard coverage at a skin point (0 none … 1 full), for stubble tint and beard shells. */
+/** Beard region at a skin point as a signed distance (m, positive inside). */
 function beardCover(p: V3, m: Marks): number {
   const phi = azimuth(p);
   const y = p[1];
   const top = knots(
     [
-      [0, 0.1375],
-      [0.18, 0.136],
-      [0.4, 0.13],
+      [0, 0.1405],
+      [0.18, 0.139],
+      [0.4, 0.133],
       [0.6, 0.142],
       [0.9, 0.158],
       [1.15, 0.168],
@@ -332,18 +355,15 @@ function beardCover(p: V3, m: Marks): number {
   );
   const bottom = knots(
     [
-      [0, 0.048],
-      [0.7, 0.052],
+      [0, 0.055],
+      [0.7, 0.058],
       [1.1, 0.075],
       [1.35, 0.11],
     ],
     phi,
   );
-  let c = sstep(top + 0.003, top - 0.004, y) * sstep(bottom - 0.01, bottom + 0.006, y);
   // Keep the lips bare.
-  const lipD = Math.min(ell(p[0], y, p[2], 0, 0.1205, 0.0905, m.mouthW, 0.006 * m.lip, 0.0085 * m.lip), ell(p[0], y, p[2], 0, 0.1065, 0.0885, m.mouthW * 0.88, 0.0072 * m.lip, 0.009 * m.lip));
-  c *= sstep(0.0005, 0.0035, lipD);
-  return c;
+  return Math.min(top - y, y - bottom, lipDist(p[0], y, p[2], m) - 0.0015);
 }
 
 // ------------------------------------------------------------------ build
@@ -356,8 +376,8 @@ export function buildHead(k: Kit, f: FaceLook): HeadFit {
   const m = marks(f);
   const sdf = field(f, m);
   const detail = GeoBuilder.detail;
-  const N = GeoBuilder.seg(48, 18),
-    M = GeoBuilder.seg(36, 14);
+  const N = detail ? GeoBuilder.seg(52, 26) : 26,
+    M = detail ? GeoBuilder.seg(40, 20) : 20;
   const rnd = rng(f.seed ^ 0x5bd1e995);
 
   // Grid directions: denser around the face (front, mid latitudes).
@@ -374,13 +394,13 @@ export function buildHead(k: Kit, f: FaceLook): HeadFit {
     NN.set([g.x, g.y, g.z], v * 3);
   };
   const lat = (v: number) => {
-    const b = 0.55,
+    const b = 0.62,
       v0 = 0.067;
     return Math.PI * (v + (b / (2 * Math.PI)) * (Math.sin(2 * Math.PI * (v - v0)) - Math.sin(-2 * Math.PI * v0)));
   };
   const lon = (u: number) => {
     const s = 2 * u - 1;
-    return Math.PI * s * (0.45 + 0.55 * s * s);
+    return Math.PI * s * (0.42 + 0.58 * s * s * s * s);
   };
   const vid = (i: number, j: number) => (j === 0 ? 0 : j === M ? count - 1 : 1 + (j - 1) * N + (((i % N) + N) % N));
   put(0, 0, 1, 0);
@@ -431,7 +451,7 @@ export function buildHead(k: Kit, f: FaceLook): HeadFit {
   const skin = new THREE.Color(f.skin);
   const lum = skin.r * 0.3 + skin.g * 0.55 + skin.b * 0.15;
   const red = new THREE.Color(mix(f.skin, lum > 0.45 ? '#c8504a' : '#7a3028', 0.5));
-  const lipC = new THREE.Color(mix(f.skin, shade(mix(f.skin, '#a8464c', 0.6), lum > 0.45 ? 0.86 : 0.7), f.fem ? 0.6 : 0.42));
+  const lipC = new THREE.Color(lum > 0.45 ? mix(f.skin, '#b0565a', f.fem ? 0.6 : 0.42) : mix(f.skin, shade(mix(f.skin, '#a8464c', 0.5), 0.72), f.fem ? 0.75 : 0.6));
   const hairC = new THREE.Color(f.hair);
   const stub = f.beard === 'stubble' ? 0.42 : f.beard === 'none' ? (f.fem ? 0 : 0.1) : 0.25;
   const beardTint = new THREE.Color(shade(f.hair, 0.75));
@@ -454,17 +474,19 @@ export function buildHead(k: Kit, f: FaceLook): HeadFit {
     const eyeD = Math.hypot((ax - m.ex) / 0.022, (y - m.EY + 0.003) / 0.015);
     _c.lerp(shadow, Math.exp(-eyeD * eyeD) * (0.22 + 0.25 * f.age) * front);
     // Lips, the line between them, nostrils.
-    const lipD = Math.min(ell(x, y, z, 0, 0.1205, 0.0905, m.mouthW, 0.006 * m.lip, 0.0085 * m.lip), ell(x, y, z, 0, 0.1065, 0.0885, m.mouthW * 0.88, 0.0072 * m.lip, 0.009 * m.lip));
-    _c.lerp(lipC, sstep(0.003, 0.0, lipD) * sstep(m.mouthW * 1.05, m.mouthW * 0.8, ax));
-    const slit = ell(x, y, z, 0, 0.1135, 0.1, m.mouthW * 1.02, 0.0011, 0.013);
-    _c.multiplyScalar(1 - 0.5 * sstep(0.0022, 0.0, slit) * sstep(m.mouthW * 1.05, m.mouthW * 0.7, ax));
+    _c.lerp(lipC, lipMask(x, y, z, m));
+    _c.multiplyScalar(1 - 0.65 * sstep(0.0026, 0.0006, Math.abs(y - MY)) * sstep(m.mouthW * 1.02, m.mouthW * 0.6, ax) * sstep(0.08, 0.09, z));
+    // Laugh lines from the nose wings towards the mouth corners.
+    const fold = Math.abs(ax - (m.wingX + 0.008 + (m.tipY - 0.004 - y) * 0.35));
+    if (y < m.tipY - 0.002 && y > 0.108) _c.multiplyScalar(1 - (0.1 + 0.12 * f.age) * sstep(0.003, 0.0, fold) * front);
     const nos = Math.hypot(ax - 0.0068 * (1 + 0.1 * f.noseW), y - (m.tipY - 0.0085), z - (m.tipZ - 0.007));
     _c.multiplyScalar(1 - 0.55 * sstep(0.0055, 0.002, nos));
     // Stubble shadow, scalp under short hair.
-    const b = beardCover(p, m);
+    const b = sstep(-0.004, 0.005, beardCover(p, m));
     if (stub > 0 && !f.mask) _c.lerp(beardTint, b * stub);
-    const [hm] = hairCover(f, p);
-    if (hm > 0) _c.lerp(hairC, hm * 0.45);
+    // Scalp tint reaching a little past the hairline softens its edge.
+    const hm = sstep(-0.012, 0.004, hairCover(f, p)[0]);
+    if (hm > 0) _c.lerp(hairC, hm * 0.42);
     if (f.freckles > 0 && z > 0.04 && y > 0.13 && y < 0.205 && ax < 0.06 && rnd() < f.freckles * 0.35) _c.lerp(freckle, 0.35 + rnd() * 0.3);
     S.vert(x, y, z, NN[v * 3]!, NN[v * 3 + 1]!, NN[v * 3 + 2]!, _c);
   }
@@ -472,7 +494,7 @@ export function buildHead(k: Kit, f: FaceLook): HeadFit {
 
   // ---- ears (hidden under long hair)
   const longHair = !f.covered && (f.hairStyle === 'long' || (f.hairStyle === 'curly' && f.fem));
-  if (!longHair) ears(k, f, m);
+  if (!longHair) ears(k, S, f, m);
 
   // ---- eyes and lids
   eyes(k, S, f, m);
@@ -490,70 +512,137 @@ export function buildHead(k: Kit, f: FaceLook): HeadFit {
   if (!f.covered) top = Math.max(top, hair(H, f, P, NN, count, tris, surf, normalAt, rnd));
   if (!f.mask && (f.beard === 'moustache' || f.beard === 'goatee' || f.beard === 'full')) beard(H, f, m, P, NN, count, tris, surf, normalAt, rnd);
   if (H.count) k.mesh('cloth', H);
-  return { surf, hairAt, top };
+  const cover: HeadFit['cover'] = (A, inside, lift, color) =>
+    shell(
+      A,
+      P,
+      NN,
+      count,
+      tris,
+      (v) => {
+        const p = pt(v);
+        return [inside(p), hairAt(p) + lift(p)];
+      },
+      (v) => color(pt(v)),
+    );
+  return { surf, hairAt, top, cover };
 }
 
-/** Offset a sub-mesh of the head grid along its normals where `w(v)` > 0. */
-function shell(A: Acc, P: Float32Array, NN: Float32Array, count: number, tris: number[], w: (v: number) => [number, number], color: (v: number, cover: number) => THREE.Color): number {
-  const remap = new Int32Array(count).fill(-1);
-  const cov = new Float32Array(count),
-    th = new Float32Array(count);
-  for (let v = 0; v < count; v++) {
-    const [c, h] = w(v);
-    cov[v] = c;
-    th[v] = h;
-  }
+/**
+ * Offset the part of the head grid where `w(v)` gives a positive signed
+ * distance along its normals by the thickness `w` returns. Triangles that
+ * cross the border are clipped on it, so hairlines follow the field rather
+ * than the grid.
+ */
+function shell(A: Acc, P: Float32Array, NN: Float32Array, count: number, tris: number[], w: (v: number) => [number, number], color: (v: number, g: number) => THREE.Color): number {
+  const G = new Float32Array(count),
+    T = new Float32Array(count);
+  for (let v = 0; v < count; v++) [G[v], T[v]] = w(v);
   const base = A.count;
+  const remap = new Int32Array(count).fill(-1);
+  const cols: (THREE.Color | undefined)[] = [];
+  const edges = new Map<number, number>();
   let top = 0;
+  const off = (v: number, h: number): V3 => [P[v * 3]! + NN[v * 3]! * h, P[v * 3 + 1]! + NN[v * 3 + 1]! * h, P[v * 3 + 2]! + NN[v * 3 + 2]! * h];
+  const colOf = (v: number) => (cols[v] ??= color(v, G[v]!));
+  const vert = (v: number) => {
+    if (remap[v]! < 0) {
+      const p = off(v, 0.001 + T[v]!);
+      top = Math.max(top, p[1]);
+      remap[v] = A.vert(p[0], p[1], p[2], 0, 0, 0, colOf(v));
+    }
+    return remap[v]!;
+  };
+  const cut = (a: number, b: number) => {
+    const key = a < b ? a * count + b : b * count + a;
+    let i = edges.get(key);
+    if (i === undefined) {
+      const t = G[a]! / (G[a]! - G[b]!);
+      const pa = off(a, 0.001 + T[a]!),
+        pb = off(b, 0.001 + T[b]!);
+      _c.copy(colOf(a)).lerp(colOf(b), t);
+      i = A.vert(pa[0] + (pb[0] - pa[0]) * t, pa[1] + (pb[1] - pa[1]) * t, pa[2] + (pb[2] - pa[2]) * t, 0, 0, 0, _c);
+      edges.set(key, i);
+    }
+    return i;
+  };
   for (let t = 0; t < tris.length; t += 3) {
-    const a = tris[t]!,
-      b = tris[t + 1]!,
-      c = tris[t + 2]!;
-    if (Math.max(cov[a]!, cov[b]!, cov[c]!) < 0.02) continue;
-    for (const v of [a, b, c])
-      if (remap[v]! < 0) {
-        const h = 0.0011 + th[v]!;
-        const x = P[v * 3]! + NN[v * 3]! * h,
-          y = P[v * 3 + 1]! + NN[v * 3 + 1]! * h,
-          z = P[v * 3 + 2]! + NN[v * 3 + 2]! * h;
-        top = Math.max(top, y);
-        remap[v] = A.vert(x, y, z, 0, 0, 0, color(v, cov[v]!));
-      }
-    A.tri(remap[a]!, remap[b]!, remap[c]!);
+    const tri = [tris[t]!, tris[t + 1]!, tris[t + 2]!];
+    const ins = tri.map((v) => G[v]! > 0);
+    const n = ins.filter(Boolean).length;
+    if (n === 0) continue;
+    if (n === 3) {
+      A.tri(vert(tri[0]!), vert(tri[1]!), vert(tri[2]!));
+      continue;
+    }
+    // Rotate (keeping the winding) so the odd one out comes first.
+    let r = 0;
+    while (ins[r] !== (n === 1)) r++;
+    const [o, j, k] = [tri[r]!, tri[(r + 1) % 3]!, tri[(r + 2) % 3]!];
+    if (n === 1) A.tri(vert(o), cut(o, j), cut(k, o));
+    else {
+      const oj = cut(o, j),
+        ko = cut(k, o);
+      A.tri(oj, vert(j), vert(k));
+      A.tri(oj, vert(k), ko);
+    }
   }
   A.smooth(base);
   return top;
 }
 
-function ears(k: Kit, f: FaceLook, m: Marks): void {
-  const sk = mix(f.skin, '#c05048', 0.08);
-  const inner = shade(f.skin, 0.78);
-  const S = k.on('skin');
+function ears(k: Kit, S: Acc, f: FaceLook, m: Marks): void {
+  const sk = new THREE.Color(mix(f.skin, '#c05048', 0.1));
+  const inner = new THREE.Color(shade(f.skin, 0.7));
   const sz = 1 + 0.12 * f.age;
-  const seg = GeoBuilder.detail ? 12 : 8;
+  const detail = GeoBuilder.detail;
   for (const s of [-1, 1]) {
-    const x = s * m.earX,
-      y = 0.178,
-      z = -0.013;
-    const yaw = s * 0.32;
-    // Shell of the ear, the rim (helix) curling round it and the lobe.
-    S.sphere(x, y, z, 0.029 * sz, sk, { scale: [0.3, 1, 0.6], rot: [0.12, yaw, s * 0.1] }, seg);
-    S.sphere(x + s * 0.004, y - 0.002, z + 0.002, 0.016 * sz, inner, { scale: [0.3, 1, 0.75], rot: [0.12, yaw, 0] }, 8);
-    S.torus(x + s * 0.003, y + 0.003, z - 0.002, 0.021 * sz, 0.0042, sk, { rot: [0, Math.PI / 2 + yaw, -0.9], scale: [1, 1.3 * sz, 0.75] }, seg + 4, Math.PI * 1.35);
-    S.sphere(x + s * 0.001, y - 0.025 * sz, z + 0.006, 0.0075 * sz, sk, { scale: [0.6, 1.1, 1] }, 8);
+    // Ear frame: B runs back along the ear (flaring out), Y up, O outward.
+    const B: V3 = [s * 0.33, 0, -0.94],
+      O: V3 = [s * 0.94, 0, 0.33];
+    const C: V3 = [s * (m.earX - 0.005), 0.178, 0.003];
+    const at = (b: number, v: number, o = 0): V3 => [C[0] + (B[0] * b + O[0] * o) * sz, C[1] + v * sz, C[2] + (B[2] * b + O[2] * o) * sz];
+    // Plate of the ear.
+    k.on('skin').sphere(...at(0.012, -0.002, 0.001), 0.001, sk, { scale: [5 * sz, 26 * sz, 12.5 * sz], rot: [0, -s * 0.34, 0] }, detail ? 12 : 8);
+    // Rim (helix) curling from the temple over the top, down the back to the lobe.
+    const rim: [number, number][] = [
+      [0.001, 0.013],
+      [0.006, 0.024],
+      [0.016, 0.027],
+      [0.024, 0.017],
+      [0.026, 0.002],
+      [0.022, -0.013],
+      [0.013, -0.022],
+      [0.006, -0.029],
+    ];
+    S.sweep(
+      rim.map(([b, v], i) => at(b, v, 0.003 + (i > 5 ? -0.001 : 0))),
+      [0.0028, 0.0034, 0.0036, 0.0036, 0.0035, 0.0036, 0.0052, 0.0058],
+      sk,
+      { sides: detail ? 6 : 4, flat: 0.7, up: O },
+    );
+    // Antihelix ridge and the darker bowl (concha) inside it.
+    if (detail)
+      S.sweep(
+        [at(0.008, 0.017, 0.004), at(0.016, 0.009, 0.004), at(0.018, -0.003, 0.004), at(0.012, -0.013, 0.004)],
+        [0.0018, 0.0024, 0.0024, 0.0016],
+        sk,
+        { sides: 4, flat: 0.8, up: O },
+      );
+    k.on('skin').sphere(...at(0.006, -0.004, 0.0025), 0.001, inner, { scale: [2.5, 8, 6], rot: [0, -s * 0.34, 0] }, 8);
     // Tragus.
-    S.sphere(x - s * 0.002, y - 0.006, z + 0.016, 0.0045, sk, {}, 6);
+    k.on('skin').sphere(...at(0.0, -0.005, 0.0), 0.003, sk, { scale: [0.7, 1.3, 0.8] }, 6);
   }
 }
 
 function eyes(k: Kit, S: Acc, f: FaceLook, m: Marks): void {
   const { ex, EY, EZ, R } = m;
   const detail = GeoBuilder.detail;
-  const white = mix('#e8e2da', f.skin, 0.12);
+  const white = mix('#d6cec6', f.skin, 0.18);
   const iris = f.eye;
   const E = k.on('plastic');
-  const up = (f.fem ? 0.44 : 0.4) - 0.05 * f.age,
-    lo = 0.34,
+  const up = (f.fem ? 0.4 : 0.36) - 0.05 * f.age,
+    lo = 0.32,
     tilt = f.fem ? 0.08 : 0.05;
   const K = GeoBuilder.seg(22, 12);
   const skin = new THREE.Color(f.skin);
@@ -562,7 +651,7 @@ function eyes(k: Kit, S: Acc, f: FaceLook, m: Marks): void {
   const crease = new THREE.Color(shade(f.skin, 0.8));
   for (const s of [-1, 1]) {
     const ox = s * ex;
-    E.sphere(ox, EY, EZ, R, white, {}, detail ? 14 : 8);
+    E.sphere(ox, EY, EZ, R, white, {}, detail ? 12 : 8);
     // Iris and pupil as caps on the eyeball, looking slightly inward.
     const look: [number, number, number] = [Math.PI / 2 + 0.02, 0, 0];
     const yaw = -s * 0.04;
@@ -574,8 +663,8 @@ function eyes(k: Kit, S: Acc, f: FaceLook, m: Marks): void {
     // margin over the eyeball and sink under the surrounding skin.
     const rows: [number, number][] = [
       [0, 1.02],
-      [0.035, 1.13],
-      [0.22, 1.17],
+      [0.035, 1.09],
+      [0.22, 1.14],
       [0.5, 1.13],
       [0.8, 1.0],
     ];
@@ -628,7 +717,7 @@ function eyes(k: Kit, S: Acc, f: FaceLook, m: Marks): void {
 function brows(S: Acc, f: FaceLook, m: Marks, surf: HeadFit['surf'], normalAt: (p: V3) => V3): void {
   const col = new THREE.Color(mix(shade(f.hair, 0.8), f.skin, f.hairStyle === 'bald' ? 0.2 : 0.05));
   if (f.age > 0.5) col.lerp(new THREE.Color('#9a968e'), (f.age - 0.5) * 0.8);
-  const thick = (f.fem ? 0.75 : 1.05) * (1 + 0.25 * f.brow) * (1 + 0.2 * f.age);
+  const thick = (f.fem ? 0.62 : 0.85) * (1 + 0.25 * f.brow) * (1 + 0.2 * f.age);
   const arch = f.fem ? 0.0075 : 0.0045;
   const n = GeoBuilder.detail ? 7 : 4;
   for (const s of [-1, 1]) {
@@ -638,13 +727,13 @@ function brows(S: Acc, f: FaceLook, m: Marks, surf: HeadFit['surf'], normalAt: (
     for (let i = 0; i < n; i++) {
       const t = i / (n - 1);
       const x = s * (0.011 + t * 0.047) * m.W;
-      const y = 0.2025 + Math.sin(Math.min(1, t * 1.35) * Math.PI) * arch + (1 - t) * 0.0005 - t * t * 0.003;
+      const y = 0.2025 + arch * (1 - ((t - 0.62) / 0.62) ** 2) - 0.001 * t;
       const p = surf(x, y, 0.1, 0.0016);
       pts.push(p);
       ups.push(normalAt(p));
       rad.push((0.0042 - t * 0.0022) * thick);
     }
-    S.sweep(pts, rad, col, { sides: 4, flat: 0.32, up: ups });
+    S.sweep(pts, rad, col, { sides: 4, flat: 0.26, up: ups });
   }
 }
 
@@ -657,16 +746,6 @@ function lines(S: Acc, f: FaceLook, m: Marks, surf: HeadFit['surf'], rnd: () => 
   };
   const a = f.age;
   for (const s of [-1, 1]) {
-    // Nasolabial fold from the nose wing towards the mouth corner.
-    if (a > 0.15 || f.heavy > 0.3)
-      line(
-        [
-          [s * (m.wingX + 0.006), m.tipY - 0.004, 0.1],
-          [s * (m.wingX + 0.01), 0.128, 0.1],
-          [s * (m.mouthW + 0.006), 0.112, 0.1],
-        ],
-        0.0011 + a * 0.0006,
-      );
     if (a > 0.45) {
       // Crow's feet.
       for (const dy of [-0.004, 0, 0.004]) line([[s * (m.ex + 0.017), m.EY + dy * 0.4, 0.06], [s * (m.ex + 0.027), m.EY + dy * 1.6, 0.04]], 0.0006);
@@ -720,10 +799,10 @@ function hair(H: Acc, f: FaceLook, P: Float32Array, NN: Float32Array, count: num
     count,
     tris,
     (v) => hairCover(f, pt(v)),
-    (v, c) => {
+    (v, g) => {
       const p = pt(v);
       _c.copy(base).multiplyScalar(0.82 + 0.3 * streak(p));
-      return _c.lerp(skin, (1 - c) * 0.7 + (shaved ? (st === 'shaved' ? 0.55 : 0.28) : 0)).clone();
+      return _c.lerp(skin, sstep(0.008, 0, g) * 0.35 + (shaved ? (st === 'shaved' ? 0.55 : 0.28) : 0)).clone();
     },
   );
   if (shaved) return top;
@@ -757,13 +836,13 @@ function hair(H: Acc, f: FaceLook, P: Float32Array, NN: Float32Array, count: num
       for (let j = 0; j < 3; j++) {
         const t = j / 2;
         const d = 0.02 + t * len;
-        pts.push(onHair(start[0] + dx * d * 2.4, 0.3 - t * len * 0.6 - el * 0.02, start[2] + dz * d * 2.4, -0.001 - t * 0.0015));
+        pts.push(onHair(start[0] + dx * d * 2.4, 0.3 - t * len * 0.6 - el * 0.02, start[2] + dz * d * 2.4, 0.0015 - t * 0.002));
       }
-      if (pts.every((p) => hairCover(f, surf(p[0], p[1], p[2]))[0] > 0.6)) clump(pts, r, r * 0.35, 1, 0.45, 4);
+      if (pts.every((p) => hairCover(f, surf(p[0], p[1], p[2]))[0] > 0.008)) clump(pts, r, r * 0.35, 1, 0.45, 4);
     }
   };
   if (st === 'crop' || st === 'receding') {
-    if (detail) tufts(f.hat ? 0 : 16, 0.03, 0.0055, (a) => [Math.sin(a) * 0.5, Math.cos(a) * 0.5 + 0.35]);
+    if (detail) tufts(f.hat ? 0 : 16, 0.032, 0.006, (a) => [Math.sin(a) * 0.5, Math.cos(a) * 0.5 + 0.35]);
   } else if (st === 'side') {
     const part = (f.seed & 1 ? 1 : -1) * 0.026;
     const n = detail ? 12 : 6;
@@ -890,15 +969,15 @@ function beard(H: Acc, f: FaceLook, m: Marks, P: Float32Array, NN: Float32Array,
       tris,
       (v) => {
         const p = pt(v);
-        let c = beardCover(p, m);
-        if (!full) c *= sstep(0.03, 0.018, Math.abs(p[0])) * sstep(0.118, 0.11, p[1]);
+        let g = beardCover(p, m);
+        if (!full) g = Math.min(g, 0.024 - Math.abs(p[0]), 0.116 - p[1]);
         const chin = sstep(0.12, 0.07, p[1]);
-        return [c, c * (full ? 0.004 + 0.01 * chin : 0.004 + 0.004 * chin)];
+        return [g, sstep(0, 0.008, g) * (full ? 0.004 + 0.01 * chin : 0.003 + 0.004 * chin)];
       },
-      (v, c) => {
+      (v, g) => {
         const p = pt(v);
         _c.copy(base).multiplyScalar(0.85 + 0.25 * Math.sin(p[0] * 600 + p[1] * 200) * Math.sin(p[1] * 500));
-        return _c.lerp(skin, (1 - c) * 0.6).clone();
+        return _c.lerp(skin, sstep(0.006, 0, g) * 0.4).clone();
       },
     );
   // Moustache: two clumps from under the nose to the mouth corners.
@@ -906,24 +985,12 @@ function beard(H: Acc, f: FaceLook, m: Marks, P: Float32Array, NN: Float32Array,
   for (const s of [-1, 1]) {
     const pts = (
       [
-        [0.002, 0.1345],
-        [0.011, 0.1325],
-        [0.02, 0.1255],
-        [0.025, 0.114],
+        [0.002, 0.138],
+        [0.011, 0.136],
+        [0.02, 0.129],
+        [0.025, 0.1175],
       ] as const
     ).map(([x, y]) => surf(s * x * (m.mouthW / 0.0212), y, 0.1, 0.0026));
     H.sweep(pts, [0.0032, 0.0045, 0.0038, 0.0022], col, { sides: GeoBuilder.detail ? 5 : 4, flat: 0.55, up: pts.map(normalAt) });
   }
-  if (full && GeoBuilder.detail)
-    for (let i = 0; i < 7; i++) {
-      const x = (i - 3) * 0.012;
-      const p = surf(x, 0.085 - Math.abs(x) * 0.3, 0.06, 0.006);
-      const n = normalAt(p);
-      H.sweep(
-        [p, [p[0] + n[0] * 0.004, p[1] - 0.012, p[2] + n[2] * 0.004 + 0.002], [p[0] * 0.9, p[1] - 0.026 - rnd() * 0.008, p[2] + 0.002]],
-        [0.008, 0.007, 0.0025],
-        col,
-        { sides: 5, flat: 0.6, up: n },
-      );
-    }
 }
