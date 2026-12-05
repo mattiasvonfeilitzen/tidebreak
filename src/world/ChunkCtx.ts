@@ -6,6 +6,7 @@
 import * as THREE from 'three';
 import { GeoBuilder, type BoxOpts } from '../render/GeoBuilder';
 import type { AABB } from '../game/physics';
+import type { ContainerKind } from '../data/types';
 
 export type MatKey = 'facade0' | 'facade1' | 'facade2' | 'facade3' | 'concrete' | 'wood' | 'metal' | 'prop' | 'cloth' | 'glowWarm' | 'glowRed' | 'glowCyan' | 'ground' | 'corrugated' | 'trim';
 
@@ -20,11 +21,27 @@ export interface ContainerSpec {
   y: number;
   z: number;
   yaw: number;
-  kind: 'crate' | 'locker' | 'chest' | 'safe';
+  kind: ContainerKind;
   locked?: number;
   requiresTide?: 'low' | 'high';
   /** Terminal that can unlock this container. */
   terminal?: string;
+}
+
+/** A loose item lying in the world, picked up with [E]. */
+export interface PickupSpec {
+  /** Stable id from the position (see ChunkCtx.item). */
+  id: string;
+  item: string;
+  count: number;
+  x: number;
+  y: number;
+  z: number;
+  yaw: number;
+  /** Placed once and never respawns (magazines, story items). */
+  unique?: boolean;
+  /** Set dressing only: drawn like a pickup but cannot be taken (shop goods, settlement shelves). */
+  decor?: boolean;
 }
 
 export interface LightSpec {
@@ -78,6 +95,7 @@ export class ChunkCtx {
   readonly b = new Map<MatKey, GeoBuilder>();
   readonly colliders: { box: AABB; material: string }[] = [];
   readonly containers: ContainerSpec[] = [];
+  readonly pickups: PickupSpec[] = [];
   readonly lights: LightSpec[] = [];
   readonly npcs: NpcSpawn[] = [];
   readonly floaters: FloaterSpec[] = [];
@@ -137,6 +155,32 @@ export class ChunkCtx {
   prism(key: MatKey, x: number, y: number, z: number, w: number, h: number, d: number, color: string, rotY = 0): void {
     if (!this.inClip(x, z)) return;
     this.geo(key).prism(x, y, z, w, h, d, color, rotY);
+  }
+
+  /**
+   * A loose item at (x, y, z) – y is the surface it rests on. The id comes
+   * from the position, so the same generator always yields the same ids
+   * (picked-up state is stored per id). Clipped like the other primitives.
+   */
+  item(item: string, x: number, y: number, z: number, yaw = 0, count = 1, unique = false): void {
+    if (!this.inClip(x, z)) return;
+    this.pickups.push({ id: `i:${x.toFixed(2)},${y.toFixed(2)},${z.toFixed(2)}`, item, count, x, y, z, yaw, unique: unique || undefined });
+  }
+
+  /** An item model as set dressing that cannot be picked up (goods on a market stall, a settler's mug). */
+  decor(item: string, x: number, y: number, z: number, yaw = 0): void {
+    if (!this.inClip(x, z)) return;
+    this.pickups.push({ id: `d:${x.toFixed(2)},${y.toFixed(2)},${z.toFixed(2)}`, item, count: 1, x, y, z, yaw, decor: true });
+  }
+
+  /**
+   * A searchable container (furniture or a crate) with a position-derived id.
+   * The caller draws the furniture; kinds crate/locker/chest/safe also get
+   * their own mesh from the ChunkManager.
+   */
+  container(kind: ContainerKind, loot: string, x: number, y: number, z: number, yaw = 0, locked?: number): void {
+    if (!this.inClip(x, z)) return;
+    this.containers.push({ id: `w:${x.toFixed(1)},${y.toFixed(1)},${z.toFixed(1)}`, loot, x, y, z, yaw, kind, locked });
   }
 
   collider(minX: number, minY: number, minZ: number, maxX: number, maxY: number, maxZ: number, material = 'concrete'): void {

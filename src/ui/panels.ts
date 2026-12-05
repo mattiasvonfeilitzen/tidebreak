@@ -103,7 +103,8 @@ export class LootUi {
     root.appendChild(this.el);
   }
 
-  show(name: string, items: ItemStack[], caps: number): void {
+  /** `mark` adds a suffix per item id (the ⌕ of tagged components). */
+  show(name: string, items: ItemStack[], caps: number, mark: (id: string) => string = () => ''): void {
     this.title.textContent = name;
     clear(this.list);
     if (caps > 0) {
@@ -113,7 +114,7 @@ export class LootUi {
     }
     items.forEach((st, i) => {
       const d = ITEM.get(st.id);
-      const r = h('div', { class: 'inv-row' }, h('span', { class: 'ic' }, d?.icon ?? '·'), h('span', { class: 'nm' }, `${stackName(st)}${st.count > 1 ? ` (${st.count})` : ''}`), h('span', { class: 'wt' }, ((d?.weight ?? 0) * st.count).toFixed(1)));
+      const r = h('div', { class: 'inv-row' }, h('span', { class: 'ic' }, d?.icon ?? '·'), h('span', { class: 'nm' }, `${stackName(st)}${st.count > 1 ? ` (${st.count})` : ''}${mark(st.id)}`), h('span', { class: 'wt' }, ((d?.weight ?? 0) * st.count).toFixed(1)));
       r.addEventListener('click', () => this.onTake(i));
       this.list.appendChild(r);
     });

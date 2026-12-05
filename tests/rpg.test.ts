@@ -120,6 +120,7 @@ describe('crafting and mods', () => {
     add(s.inventory, 'w_pipe_pistol', 2);
     add(s.inventory, 'rusty_wrench', 2); // 6 steel
     add(s.inventory, 'glue_tube', 1);
+    add(s.inventory, 'coil_spring', 1); // receivers need springs (phase 9)
     const st = s.inventory.find((x) => x.id === 'w_pipe_pistol')!;
     expect(modSlots(st)).toContain('receiver');
     expect(modsFor(st, 'receiver').map((m) => m.id)).toContain('pp_rec_calibrated');

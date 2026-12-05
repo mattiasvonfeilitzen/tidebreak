@@ -61,19 +61,31 @@ describe('migrations', () => {
     expect(f.game.settlements.takbyn).toEqual({ objects: [], nextUid: 1 });
   });
 
-  it('migrates v3 saves to v4 (interiors, weather, boat)', () => {
+  it('migrates v3 saves through v4 (interiors, weather, boat)', () => {
     const g = createNewGame({ name: 'V3' }) as unknown as { world: Record<string, unknown>; boat?: unknown };
     delete g.world.interior;
     delete g.world.weather;
     delete g.world.salvaged;
     delete g.boat;
     const f = migrate({ format: 'tidebreak-save', version: 3, meta: { slot: 'x' }, game: g });
-    expect(f.version).toBe(4);
+    expect(f.version).toBe(SAVE_VERSION);
     expect(f.game.world.interior).toBeNull();
     expect(f.game.world.salvaged).toEqual([]);
     expect(f.game.world.weather.storm).toBe(0);
     expect(f.game.boat.upgrades.hull).toBe(0);
     expect(f.game.boat.cargo).toEqual([]);
+  });
+
+  it('migrates v4 saves to v5 (picked-up items, tagged components, magazines)', () => {
+    const g = createNewGame({ name: 'V4' }) as unknown as { world: Record<string, unknown>; player: Record<string, unknown> };
+    delete g.world.taken;
+    delete g.player.tagged;
+    delete g.player.read;
+    const f = migrate({ format: 'tidebreak-save', version: 4, meta: { slot: 'x' }, game: g });
+    expect(f.version).toBe(5);
+    expect(f.game.world.taken).toEqual({});
+    expect(f.game.player.tagged).toEqual([]);
+    expect(f.game.player.read).toEqual([]);
   });
 
   it('rejects garbage and future versions', () => {

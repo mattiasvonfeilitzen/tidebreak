@@ -9,7 +9,7 @@
  */
 import { createNewGame, newBoat, newWeather, type GameStateData } from '../state/GameState';
 
-export const SAVE_VERSION = 4;
+export const SAVE_VERSION = 5;
 
 export interface SaveMeta {
   slot: string;
@@ -100,6 +100,15 @@ export const migrations: Migration[] = [
     g.boat ??= newBoat();
     return { ...o, version: 4, game: g };
   },
+  // v4 → v5 (phase 9 loot): picked-up world items, tagged components, magazines read.
+  (old) => {
+    const o = old as AnySave & { game: GameStateData };
+    const g = o.game;
+    g.world.taken ??= {};
+    g.player.tagged ??= [];
+    g.player.read ??= [];
+    return { ...o, version: 5, game: g };
+  },
 ];
 
 function legacyGame(name: string, pos: [number, number, number], hp: number, time: number): GameStateData {
@@ -117,6 +126,9 @@ function legacyGame(name: string, pos: [number, number, number], hp: number, tim
   delete (g.world as Partial<GameStateData['world']>).weather;
   delete (g.world as Partial<GameStateData['world']>).salvaged;
   delete (g as Partial<GameStateData>).boat;
+  delete (g.world as Partial<GameStateData['world']>).taken;
+  delete (g.player as Partial<GameStateData['player']>).tagged;
+  delete (g.player as Partial<GameStateData['player']>).read;
   return g;
 }
 

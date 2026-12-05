@@ -27,6 +27,8 @@ import { INTERIORS } from './interiors';
 import { LEGENDARIES } from './legendary';
 import { FACTIONS } from './factions';
 import { COMPANIONS } from './companions';
+import { MAGAZINES } from './magazines';
+import { WORLD_LOOT } from './worldLoot';
 import type { PerkDef, BuffDef, ModDef, RecipeDef, VendorDef, TerminalDef } from './types';
 import { COMPONENTS } from './types';
 
@@ -73,6 +75,8 @@ export const ITEMS_LIST = ITEMS;
 export { FACTIONS, COMPANIONS };
 export const COMPANION = index(COMPANIONS, 'companion');
 export const FACTION = index(FACTIONS, 'faction');
+export const MAGAZINE = index(MAGAZINES, 'magazine');
+export { MAGAZINES, WORLD_LOOT };
 export const LEGENDARY = index(LEGENDARIES, 'legendary');
 /** Interior entered from a location (one per location). */
 export const INTERIOR_AT = new Map(INTERIORS.map((i) => [i.location, i]));
@@ -199,6 +203,8 @@ export function validateContent(): string[] {
     if (p.ranks.length < 2 || p.ranks.length > 4) errs.push(`perk ${p.id}: needs 2–4 ranks`);
   }
   for (const i of ITEMS) if (i.use?.buff && !BUFF.has(i.use.buff)) errs.push(`item ${i.id}: missing buff ${i.use.buff}`);
+  for (const i of ITEMS) if (i.components) checkCost(`item ${i.id}`, i.components);
+  for (const [theme, pool] of Object.entries(WORLD_LOOT)) for (const e of pool) if (!ITEM.has(e.item)) errs.push(`world loot ${theme}: missing item ${e.item}`);
   for (const m of MODS) {
     checkCost(`mod ${m.id}`, m.cost);
     if (m.perk && !PERK.has(m.perk.id)) errs.push(`mod ${m.id}: missing perk ${m.perk.id}`);

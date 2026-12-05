@@ -16,13 +16,35 @@ import { buyPrice, sellPrice, canSell, type PriceContext } from '../game/trade';
 import type { HackGame } from '../game/hacking';
 import type { LockPick } from '../game/lockpick';
 import { itemName, stackName } from './Pip';
+import { tagAll, toggleTag } from '../game/loot';
 
 function costLine(state: GameStateData, cost: Partial<Record<Component, number>>, items: { id: string; count: number }[] = []): HTMLElement {
   const have = sharedComponents(state);
   const el = h('div', { class: 'costs' });
+  const missing: Component[] = [];
   for (const [c, n] of Object.entries(cost) as [Component, number][]) {
     const hv = have[c] ?? 0;
-    el.appendChild(h('span', { class: `cost ${hv >= n ? 'ok' : 'no'}` }, `${tr(`components.${c}`)} ${t('bench.have', { have: hv, need: n })}`));
+    if (hv < n) missing.push(c);
+    const label = () => `${state.player.tagged.includes(c) ? '⌕ ' : ''}${tr(`components.${c}`)} ${t('bench.have', { have: hv, need: n })}`;
+    const chip = h('span', { class: `cost ${hv >= n ? 'ok' : 'no'} taggable`, title: t('pip.tagFor') }, label());
+    // Click a component to tag it for search (Fallout style).
+    chip.addEventListener('click', (e) => {
+      e.stopPropagation();
+      toggleTag(state, c);
+      chip.textContent = label();
+    });
+    el.appendChild(chip);
+  }
+  if (missing.some((c) => !state.player.tagged.includes(c))) {
+    const b = button(t('bench.tagMissing'), () => {
+      tagAll(state, missing);
+      b.remove();
+      el.querySelectorAll('.taggable').forEach((x, i) => {
+        const c = (Object.keys(cost) as Component[])[i];
+        if (c && missing.includes(c) && !x.textContent?.startsWith('⌕')) x.textContent = `⌕ ${x.textContent ?? ''}`;
+      });
+    }, { cls: 'small tag-missing' });
+    el.appendChild(b);
   }
   for (const x of items) {
     const hv = count(state.inventory, x.id);

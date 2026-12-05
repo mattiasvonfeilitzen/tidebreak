@@ -17,6 +17,13 @@ const junkCommon = [
   { item: 'rope_coil', w: 2 },
   { item: 'toy_boat', w: 1 },
   { item: 'aluminium_tray', w: 2 },
+  { item: 'cutlery', w: 2 },
+  { item: 'light_bulb', w: 2 },
+  { item: 'screw_box', w: 1 },
+  { item: 'coil_spring', w: 1 },
+  { item: 'dinner_plate', w: 2 },
+  { item: 'oil_can', w: 1 },
+  { item: 'paperback', w: 2 },
 ];
 
 export const LOOT: LootTable[] = [
@@ -194,5 +201,87 @@ export const LOOT: LootTable[] = [
     entries: [{ item: 'fiber_cable', w: 3, min: 1, max: 3 }, { item: 'alloy_fragment', w: 3, min: 1, max: 3 }, { item: 'ammo_cell', w: 3, min: 10, max: 30 }, { item: 'ammo_rocket', w: 2, min: 1, max: 3 }, { item: 'circuit_board', w: 2, min: 2, max: 4 }],
     guaranteed: [{ item: 'w_u_fyrljuset', min: 1, max: 1 }, { item: 'dead_corecell', min: 1, max: 1 }],
     caps: [150, 300],
+  },
+
+  // ---------------------------------------------------------------- phase 9: searchable furniture (ChunkCtx.container)
+  {
+    id: 'c_desk',
+    rolls: [1, 3],
+    entries: [{ item: 'paperback', w: 3 }, { item: 'cigarettes', w: 2 }, { item: 'bobby_pin', w: 3, min: 1, max: 3 }, { item: 'screw_box', w: 1 }, { item: 'glue_tube', w: 1.5 }, { item: 'duct_tape', w: 1.5 }, { item: 'pocket_watch', w: 0.3 }, { item: 'old_phone', w: 1 }, { item: 'light_bulb', w: 1.5 }, { item: 'ammo_pipe', w: 1, min: 2, max: 6 }, { item: 'focus_tab', w: 0.2 }],
+    caps: [0, 14],
+  },
+  {
+    id: 'c_cabinet',
+    rolls: [1, 3],
+    entries: [{ item: 'paperback', w: 4 }, { item: 'circuit_board', w: 1 }, { item: 'glue_tube', w: 1 }, { item: 'screw_box', w: 1 }, { item: 'ceramic_mug', w: 2 }, { item: 'cigarettes', w: 1 }, { item: 'keyboard', w: 1 }, { item: 'code_breaker', w: 0.1 }],
+    caps: [0, 8],
+  },
+  {
+    id: 'c_fridge',
+    rolls: [1, 3],
+    entries: [{ item: 'canned_beans', w: 2 }, { item: 'salt_cola', w: 2 }, { item: 'canned_fish', w: 2 }, { item: 'dirty_water', w: 3 }, { item: 'clean_water', w: 1 }, { item: 'glass_jar', w: 3 }, { item: 'soda_bottle', w: 2 }, { item: 'cooking_oil', w: 1.5 }],
+  },
+  {
+    id: 'c_toolbox',
+    rolls: [2, 4],
+    entries: [{ item: 'screwdriver', w: 3 }, { item: 'pliers', w: 2 }, { item: 'claw_hammer', w: 2 }, { item: 'rusty_wrench', w: 2 }, { item: 'screw_box', w: 2.5 }, { item: 'coil_spring', w: 1.5 }, { item: 'duct_tape', w: 2 }, { item: 'copper_wire', w: 2 }, { item: 'gear_set', w: 1.5 }, { item: 'oil_can', w: 1.5 }, { item: 'spark_plug', w: 1 }, { item: 'bobby_pin', w: 1, min: 2, max: 4 }],
+    caps: [0, 6],
+  },
+  {
+    id: 'c_trash',
+    rolls: [1, 3],
+    entries: [{ item: 'tin_can', w: 5 }, { item: 'aluminium_can', w: 4 }, { item: 'plastic_bottle', w: 4 }, { item: 'soda_bottle', w: 2 }, { item: 'paperback', w: 1 }, { item: 'light_bulb', w: 1 }, { item: 'rubber_boot', w: 1 }, { item: 'pill_bottle', w: 1 }, { item: 'baby_bottle', w: 0.5 }],
+    caps: [0, 3],
+  },
+  {
+    id: 'c_bag',
+    rolls: [1, 3],
+    entries: [{ item: 'clean_water', w: 2 }, { item: 'canned_fish', w: 2 }, { item: 'kelp_bar', w: 2 }, { item: 'salve', w: 1 }, { item: 'flashlight', w: 1 }, { item: 'cigarettes', w: 1.5 }, { item: 'paperback', w: 1 }, { item: 'rope_coil', w: 1 }, { item: 'ammo_pipe', w: 2, min: 3, max: 9 }, { item: 'ammo_rifle', w: 0.6, min: 3, max: 8 }, { item: 'bobby_pin', w: 1, min: 1, max: 2 }],
+    caps: [2, 18],
+  },
+  {
+    id: 'c_register',
+    rolls: [0, 1],
+    entries: [{ item: 'cigarettes', w: 2 }, { item: 'pocket_watch', w: 0.4 }, { item: 'dice_pair', w: 1 }],
+    caps: [8, 30],
+  },
+  {
+    id: 'c_medkit',
+    rolls: [1, 3],
+    entries: [{ item: 'salve', w: 4 }, { item: 'filter_pill', w: 3 }, { item: 'antitox', w: 0.6 }, { item: 'pill_bottle', w: 2 }, { item: 'sewing_kit', w: 1.5 }, { item: 'clean_water', w: 1 }],
+  },
+  {
+    id: 'c_ammo',
+    rolls: [1, 3],
+    entries: [{ item: 'ammo_pipe', w: 4, min: 8, max: 18 }, { item: 'ammo_rivet', w: 2, min: 6, max: 14 }, { item: 'ammo_rifle', w: 2, min: 4, max: 10 }, { item: 'ammo_shell', w: 2, min: 3, max: 8 }, { item: 'ammo_harpoon', w: 1.5, min: 2, max: 5 }, { item: 'ammo_nail', w: 1, min: 15, max: 40 }, { item: 'ammo_cell', w: 0.6, min: 3, max: 8 }, { item: 'grenade_pipe', w: 0.8 }],
+  },
+  {
+    id: 'c_suitcase',
+    rolls: [1, 4],
+    entries: [{ item: 'torn_sail', w: 2 }, { item: 'paperback', w: 2 }, { item: 'perfume_bottle', w: 1.5 }, { item: 'pocket_watch', w: 0.6 }, { item: 'camera', w: 0.8 }, { item: 'teddy_bear', w: 1 }, { item: 'sewing_kit', w: 1 }, { item: 'harmonica', w: 0.6 }, { item: 'padded_underlayer', w: 0.3 }, { item: 'flottan_coat', w: 0.15 }],
+    caps: [0, 20],
+  },
+  {
+    id: 'c_wardrobe',
+    rolls: [1, 3],
+    entries: [{ item: 'torn_sail', w: 3 }, { item: 'rubber_boot', w: 2 }, { item: 'life_vest', w: 1 }, { item: 'tool_belt', w: 0.8 }, { item: 'salvager_overalls', w: 0.4 }, { item: 'padded_underlayer', w: 0.4 }, { item: 'diver_hood', w: 0.3 }, { item: 'gas_mask', w: 0.5 }],
+    caps: [0, 6],
+  },
+  {
+    id: 'c_barrel',
+    rolls: [1, 2],
+    entries: [{ item: 'dirty_water', w: 4 }, { item: 'motor_oil', w: 1 }, { item: 'antifreeze', w: 1 }, { item: 'driftwood', w: 2 }, { item: 'pipe_section', w: 1.5 }, { item: 'rope_coil', w: 1 }],
+  },
+  {
+    id: 'c_mailbox',
+    rolls: [0, 2],
+    entries: [{ item: 'paperback', w: 3 }, { item: 'picture_frame', w: 1 }, { item: 'game_cartridge', w: 1 }, { item: 'circuit_board', w: 0.4 }],
+    caps: [0, 10],
+  },
+  {
+    id: 'c_vending',
+    rolls: [1, 3],
+    entries: [{ item: 'salt_cola', w: 4 }, { item: 'instant_noodles', w: 2 }, { item: 'soda_bottle', w: 2 }, { item: 'canned_beans', w: 1 }],
+    caps: [2, 15],
   },
 ];

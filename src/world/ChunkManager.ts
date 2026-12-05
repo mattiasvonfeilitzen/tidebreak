@@ -12,7 +12,8 @@
  */
 import * as THREE from 'three';
 import { salvageInChunk, type SalvageSite } from './salvage';
-import { ChunkCtx, type ContainerSpec, type FloaterSpec, type LightSpec, type NpcSpawn, type MatKey, type MarkerSpec } from './ChunkCtx';
+import { ChunkCtx, type ContainerSpec, type FloaterSpec, type LightSpec, type NpcSpawn, type MatKey, type MarkerSpec, type PickupSpec } from './ChunkCtx';
+import { PickupLayer } from './pickups';
 import { blockBuildings, blockBridges, blockExists, groundY, locY, zoneAt, SEED } from './City';
 import { buildBuilding, buildBridge, streetProps, kelp } from './buildings';
 import { PREFABS as BASE_PREFABS } from './prefabs';
@@ -37,6 +38,11 @@ export interface WorldHooks {
   addNpc(n: NpcSpawn, anchor: THREE.Object3D | null): void;
   removeNpc(id: string): void;
   marker(m: MarkerSpec, anchor: THREE.Object3D | null): void;
+  /** A loose item that can be picked up (decor is never passed here). */
+  addPickup(p: PickupSpec, anchor: THREE.Object3D | null): void;
+  removePickup(id: string): void;
+  /** Already taken – leave it out of the meshes and interactables. */
+  pickupHidden(id: string): boolean;
 }
 
 function materialFor(key: MatKey): THREE.Material {
@@ -86,6 +92,8 @@ interface Chunk {
   npcs: string[];
   lights: THREE.PointLight[];
   lightSpecs: LightSpec[];
+  pickups?: PickupLayer;
+  pickupIds?: string[];
 }
 
 /** A floating object (raft, dock, debris pallet) that rides the tide and waves. */
@@ -129,6 +137,8 @@ export class ChunkManager {
   readonly floaters = new Map<string, Floater>();
   private queue: { cx: number; cz: number; level: 'full' | 'lod' }[] = [];
   private activeLights: THREE.PointLight[] = [];
+  /** Which layer draws each live pickup (to rebuild it when the item is taken). */
+  private pickupLayers = new Map<string, PickupLayer>();
   fullRadius = 3;
   lodRadius = 7;
   /** Milliseconds a frame may spend building chunks (beyond the first one). */
@@ -222,6 +232,31 @@ export class ChunkManager {
       if (performance.now() - t0 > this.frameMs) break;
     }
     this.updateLights(x, z);
+  }
+
+  /** Redraw the layer holding a pickup (after it was taken). */
+  refreshPickup(id: string): void {
+    this.pickupLayers.get(id)?.rebuild();
+  }
+
+  /** Item meshes for a context: one merged layer under `parent`, plus interactables for takeable items. */
+  private realizePickups(specs: PickupSpec[], parent: THREE.Object3D, anchored: boolean): { layer?: PickupLayer; ids: string[] } {
+    if (!specs.length) return { ids: [] };
+    const layer = new PickupLayer(parent, specs, (id) => this.hooks.pickupHidden(id));
+    const ids: string[] = [];
+    for (const sp of specs) {
+      if (sp.decor || this.hooks.pickupHidden(sp.id)) continue;
+      let anchor: THREE.Object3D | null = null;
+      if (anchored) {
+        anchor = new THREE.Object3D();
+        anchor.position.set(sp.x, sp.y, sp.z);
+        parent.add(anchor);
+      }
+      this.hooks.addPickup(sp, anchor);
+      this.pickupLayers.set(sp.id, layer);
+      ids.push(sp.id);
+    }
+    return { layer, ids };
   }
 
   get pending(): number {
@@ -386,6 +421,9 @@ export class ChunkManager {
       chunk.npcs.push(n.id);
     }
     for (const m of ctx.markers) this.hooks.marker(m, null);
+    const pk = this.realizePickups(ctx.pickups, group, false);
+    chunk.pickups = pk.layer;
+    chunk.pickupIds = pk.ids;
     chunk.lightSpecs = ctx.lights;
     for (const f of ctx.floaters) this.ensureFloater(f);
   }
@@ -427,6 +465,9 @@ export class ChunkManager {
       f.group.add(anchor);
       this.hooks.marker(m, anchor);
     }
+    // Pickup ids come from local positions: prefix them with the floater so two rafts never share one.
+    for (const p of ctx.pickups) p.id = `${spec.id}/${p.id}`;
+    this.realizePickups(ctx.pickups, f.group, true);
     // Colliders: local boxes rotated by the floater's yaw (enclosing AABB), hashed at
     // their world XZ position once – floaters only move vertically afterwards.
     const cs = Math.cos(spec.yaw),
@@ -464,6 +505,11 @@ export class ChunkManager {
     for (const id of ch.containers) this.hooks.removeContainer(id);
     for (const id of ch.interactables) this.hooks.removeInteractable(id);
     for (const id of ch.npcs) this.hooks.removeNpc(id);
+    for (const id of ch.pickupIds ?? []) {
+      this.hooks.removePickup(id);
+      this.pickupLayers.delete(id);
+    }
+    ch.pickups?.dispose();
   }
 
   updateFloaters(level: number, t: number): void {

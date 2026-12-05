@@ -87,6 +87,10 @@ export interface PlayerState {
   fatigue: number;
   /** Active timed buffs (remaining real seconds). */
   buffs: { id: string; t: number }[];
+  /** Components marked "tag for search": junk containing them is flagged in the world and in lists. */
+  tagged: string[];
+  /** Magazine issues read (item ids); each gives its series' bonus for good. */
+  read: string[];
 }
 
 /** A player-built object in a settlement (positions are world space). */
@@ -207,8 +211,10 @@ export interface GameStateData {
     discovered: string[];
     looted: string[];
     killed: string[];
-    /** Remaining contents of opened containers (rolled on first open). */
-    containers: Record<string, { items: ItemStack[]; caps: number }>;
+    /** Remaining contents of opened containers (rolled on first open; `at` = world time, for restocking). */
+    containers: Record<string, { items: ItemStack[]; caps: number; at?: number }>;
+    /** Loose world items picked up: id → world time (generic items come back after a week, game/pickups.ts). */
+    taken: Record<string, number>;
     /** Unlocked locks/terminals (container or terminal ids). */
     unlocked: string[];
     vendors: Record<string, VendorState>;
@@ -262,11 +268,13 @@ export function createNewGame(opts: {
       thirst: 0,
       fatigue: 0,
       buffs: [],
+      tagged: [],
+      read: [],
     },
     inventory: [],
     equipped: { weapon: null, slots: [null, null, null, null], armor: {}, mags: {} },
     caps: 25,
-    world: { time: START_TIME, seed: opts.seed ?? 2189, flags: {}, discovered: [], looted: [], killed: [], containers: {}, unlocked: [], vendors: {}, interior: null, weather: newWeather(START_TIME), salvaged: [] },
+    world: { time: START_TIME, seed: opts.seed ?? 2189, flags: {}, discovered: [], looted: [], killed: [], containers: {}, taken: {}, unlocked: [], vendors: {}, interior: null, weather: newWeather(START_TIME), salvaged: [] },
     boat: newBoat(),
     quests: {},
     trackedQuest: null,

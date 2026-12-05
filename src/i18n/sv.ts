@@ -14,13 +14,15 @@ import { tipsText } from './sv/tips';
 import { dlg } from './sv/dialogue';
 import { perks, buffs, mods, terminals, hackWords } from './sv/rpg';
 import { interiors } from './sv/world';
+import { lootItems, lootComponents, containerNames, magazines } from './sv/loot';
 import { arsenalItems, arsenalMods, legendary } from './sv/arsenal';
 import { companionNpcs, companion, companionUi, companionDlg, factionInfo } from './sv/companions';
 
 export const sv = {
-  items: { ...items, ...arsenalItems, ...storyText.items, ...suitItems },
+  items: { ...items, ...arsenalItems, ...storyText.items, ...suitItems, ...lootItems },
+  magazines,
   legendary,
-  components,
+  components: { ...components, ...lootComponents },
   enemies,
   npcs: { ...npcs, ...companionNpcs, ...storyText.npcs },
   companion,
@@ -168,6 +170,7 @@ export const sv = {
     command: 'Order',
   },
   bench: {
+    tagMissing: '⌕ Märk saknade',
     weapon: 'Vapenbänk',
     armor: 'Rustningsbänk',
     chem: 'Kemibänk',
@@ -303,6 +306,8 @@ export const sv = {
   },
   interact: {
     pickup: 'Plocka upp {item}',
+    take: 'Ta {item}',
+    takeInfo: '{w} kg · {v} ¢',
     open: 'Öppna {name}',
     search: 'Sök igenom {name}',
     talk: 'Prata med {name}',
@@ -404,9 +409,15 @@ export const sv = {
       workshop: { name: 'Verkstad ombord', l0: 'Ingen.', l1: 'Vapenbänk på babords sida.', l2: 'Vapen- och rustningsbänk.', l3: 'Full verkstad: även kemi och elektronik.' },
     },
   },
-  containers: { crate: 'Låda', locker: 'Skåp', chest: 'Kista', safe: 'Kassaskåp' },
+  containers: containerNames,
   loot: { takeAll: 'Ta allt', take: 'Ta', store: 'Lägg in', empty: 'Tom.', close: 'Stäng', caps: '{n} kapsyler' },
   notify: {
+    magRead: 'Läst: {name}. {bonus}.',
+    magAlready: 'Den har du redan läst.',
+    tagged: '⌕ Söker efter {c}.',
+    untagged: 'Slutar söka efter {c}.',
+    taggedMissing: '⌕ Söker efter det som saknas: {c}.',
+    scrapBonus: 'Skrotbladet lönar sig: {n} extra komponent(er).',
     legendaryKill: 'Legendarisk {name} fälld. Den bar på något.',
     encounterSea: 'En motor på avstånd. Någon har sett dig.',
     encounterLand: 'Något rör sig i vattnet runt husen.',
@@ -495,6 +506,13 @@ export const sv = {
     use: 'Använd',
     drop: 'Släpp',
     scrap: 'Plocka isär',
+    read: 'Läs',
+    alreadyRead: 'Redan läst – kan säljas',
+    tagFor: 'Märk för sökning',
+    tagHint: 'Märkta komponenter (⌕) visas när du tittar på skräp som innehåller dem.',
+    magazines: 'Tidskrifter',
+    magProgress: '{n} av {of} lästa',
+    magNone: 'Inga tidskrifter lästa än. De ligger i lådor och skåp runtom i Meridian – ett nummer per ställe.',
     sort: 'Sortera',
     sortBy: { name: 'Namn', weight: 'Vikt', value: 'Värde' },
     stats: { damage: 'Skada', rate: 'Takt', range: 'Räckvidd', mag: 'Magasin', weight: 'Vikt', value: 'Värde', ammo: 'Ammo', dr: 'Skydd', type: 'Skadetyp', mods: 'Mods', radius: 'Radie' },

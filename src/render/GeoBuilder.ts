@@ -370,6 +370,29 @@ export class GeoBuilder {
     return this;
   }
 
+  /** Append a geometry transformed by `m`, keeping its own vertex colours (white if it has none). */
+  append(src: THREE.BufferGeometry, m: THREE.Matrix4): this {
+    _n3.getNormalMatrix(m);
+    const pos = src.getAttribute('position'),
+      nor = src.getAttribute('normal'),
+      uv = src.getAttribute('uv'),
+      col = src.getAttribute('color');
+    const base = this.vertexCount;
+    for (let i = 0; i < pos.count; i++) {
+      _v.fromBufferAttribute(pos, i).applyMatrix4(m);
+      this.pos.push(_v.x, _v.y, _v.z);
+      _v.fromBufferAttribute(nor, i).applyMatrix3(_n3).normalize();
+      this.nor.push(_v.x, _v.y, _v.z);
+      this.uv.push(uv ? uv.getX(i) : 0, uv ? uv.getY(i) : 0);
+      if (col) this.col.push(col.getX(i), col.getY(i), col.getZ(i));
+      else this.col.push(1, 1, 1);
+    }
+    const idx = src.getIndex();
+    const n = idx ? idx.count : pos.count;
+    for (let i = 0; i < n; i++) this.idx.push(base + (idx ? idx.getX(i) : i));
+    return this;
+  }
+
   /** Sphere (or ellipsoid via `t.scale`) centred on (x, y, z). */
   sphere(x: number, y: number, z: number, r: number, color: THREE.ColorRepresentation, t: Xform = {}, seg = 16): this {
     seg = GeoBuilder.seg(seg, 6);
