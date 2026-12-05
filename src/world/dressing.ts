@@ -586,7 +586,7 @@ const AREA_SIZE: Record<AreaPiece, [number, number]> = {
   workbench: [2.1, 0.9],
 };
 
-function drawArea(ctx: ChunkCtx, p: AreaPiece, x: number, y: number, z: number, yaw: number, r: number): Surface[] {
+export function drawArea(ctx: ChunkCtx, p: AreaPiece, x: number, y: number, z: number, yaw: number, r: number): Surface[] {
   switch (p) {
     case 'crates':
       return K.crateStack(ctx, x, y, z, yaw, r < 0.6 ? 1 : 2);

@@ -234,6 +234,35 @@ function blade(m: ItemMat, a: V3, b: V3, widths: number[], c: C, roll = 0): void
   const len = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
   put(m, bladeGeo(widths), a, c, aim(a, b, roll), [1, len, 1]);
 }
+/** Flat disc facing up (or along `rot`). */
+function disc(m: ItemMat, at: V3, r: number, c: C, seg = 8, rot: V3 = [-PI / 2, 0, 0]): void {
+  const g = new THREE.CircleGeometry(r, sg(seg, 5));
+  put(m, g, at, c, rot);
+  g.dispose();
+}
+/** Reverse a geometry's winding and normals (inside faces). */
+function flipGeo(g: THREE.BufferGeometry): void {
+  const idx = g.getIndex();
+  if (idx) {
+    const a = idx.array;
+    for (let i = 0; i < a.length; i += 3) {
+      const t = a[i + 1]!;
+      a[i + 1] = a[i + 2]!;
+      a[i + 2] = t;
+    }
+  }
+  const n = g.getAttribute('normal');
+  for (let i = 0; i < n.count; i++) n.setXYZ(i, -n.getX(i), -n.getY(i), -n.getZ(i));
+}
+/** Two-sided curved plate: a cylinder segment of `arc` radians centred on +Z, axis along Y before rotation. */
+function shell(m: ItemMat, at: V3, r: number, h: number, arc: number, c: C, rot?: V3, scale?: V3): void {
+  const g = new THREE.CylinderGeometry(r, r, h, sg(12, 6), 1, true, -arc / 2, arc);
+  put(m, g, at, c, rot, scale);
+  flipGeo(g);
+  g.scale(0.97, 1, 0.97);
+  put(m, g, at, `#${new THREE.Color(c).multiplyScalar(0.7).getHexString()}`, rot, scale);
+  g.dispose();
+}
 /** Two-sided flat triangle (sails, flags, torn sheets). */
 function tri2(m: ItemMat, a: V3, b: V3, c: V3, col: C): void {
   const k = new THREE.Color(col);
@@ -356,16 +385,8 @@ function cardBox(w: number, h: number, d: number, c: C, bandC: C, open = false):
 }
 /** Cartridge standing at (x, y, z): case and bullet, height h. */
 function cartridge(x: number, y: number, z: number, r: number, h: number, caseC: C = K.brass, tip: C = K.copper, rot?: V3): void {
-  const pts: LP[] = [
-    [0, 0, caseC],
-    [r, 0],
-    [r, h * 0.62],
-    [r * 0.9, h * 0.66, tip],
-    [r * 0.88, h * 0.7],
-    [r * 0.6, h * 0.9],
-    [0, h],
-  ];
-  lathe('metal', pts, [x, y, z], caseC, 8, rot);
+  const pts: LP[] = [[r, 0, caseC], [r, h * 0.62], [r * 0.88, h * 0.64, tip], [r * 0.62, h * 0.88], [0, h]];
+  lathe('metal', pts, [x, y, z], caseC, 7, rot);
 }
 /** Generic glass bottle profile (body radius r, height h, neck radius rn). */
 function bottleProfile(r: number, h: number, rn: number, shoulder = 0.62, neck = 0.85): LP[] {
@@ -566,8 +587,8 @@ const MODELS: Record<string, Model> = {
   },
   pill_bottle() {
     lathe('plastic', [[0, 0.002], [0.019, 0], [0.02, 0.004], [0.02, 0.06], [0.018, 0.062], [0, 0.062]], [0, 0, 0], '#c87a2a', 14);
-    label(0, 0.012, 0, 0.0203, 0.035, '#e8e4d8', undefined, 14);
-    if (hi()) bx('paper', [0, 0.03, 0.0205], [0.022, 0.004, 0.0008], '#3a3a3a');
+    band('paper', 0, 0.018, 0, 0.0203, 0.026, '#e0dccc', 14, PI * 1.2, -PI * 0.6);
+    if (hi()) bx('paper', [0, 0.03, 0.0206], [0.02, 0.003, 0.0008], '#3a3a3a');
     lathe('plastic', [[0.021, 0.058], [0.0215, 0.06], [0.0215, 0.074], [0.02, 0.076], [0, 0.076]], [0, 0, 0], '#e6e4de', 14);
   },
   baby_bottle() {
@@ -924,11 +945,11 @@ const MODELS: Record<string, Model> = {
     // Cage: rim and spokes front and back.
     torus('metal', [0, 0.19, 0.03], 0.11, 0.003, K.steel, [0, 0, 0], 24, PI * 2, 4);
     torus('metal', [0, 0.19, 0.05], 0.05, 0.002, K.steel, [0, 0, 0], 16, PI * 2, 4);
-    for (let i = 0; i < 8; i++) {
-      const a = (i / 8) * PI * 2;
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * PI * 2;
       const cx = Math.cos(a),
         cy = Math.sin(a);
-      sweep('metal', [[cx * 0.11, 0.19 + cy * 0.11, 0.03], [cx * 0.08, 0.19 + cy * 0.08, 0.055], [cx * 0.03, 0.19 + cy * 0.03, 0.062]], 0.0016, K.steel, 3, 2);
+      sweep('metal', [[cx * 0.11, 0.19 + cy * 0.11, 0.03], [cx * 0.08, 0.19 + cy * 0.08, 0.055], [cx * 0.03, 0.19 + cy * 0.03, 0.062]], 0.0016, K.steel, 3, 1);
       rod('metal', [cx * 0.11, 0.19 + cy * 0.11, 0.03], [cx * 0.05, 0.19 + cy * 0.05, -0.02], 0.0016, 0.0016, K.steel, 3);
     }
     cyl('metal', 0, 0.19 - 0.0, 0.062, 0.012, 0.0, K.steel, 8);
@@ -1086,9 +1107,9 @@ const MODELS: Record<string, Model> = {
     const fur = '#8a6a4a',
       lite = '#b89a78';
     // Sitting bear.
-    ball('cloth', [0, 0.075, 0], 0.06, fur, [1, 1.15, 0.85], 12);
+    ball('cloth', [0, 0.075, 0], 0.06, fur, [1, 1.15, 0.85], 10);
     ball('cloth', [0, 0.08, 0.035], 0.04, lite, [1, 1.2, 0.5], 10);
-    ball('cloth', [0, 0.18, 0.005], 0.048, fur, [1, 0.95, 0.95], 12);
+    ball('cloth', [0, 0.18, 0.005], 0.048, fur, [1, 0.95, 0.95], 10);
     ball('cloth', [0, 0.17, 0.045], 0.02, lite, [1.1, 0.8, 0.9], 8);
     ball('plastic', [0, 0.178, 0.064], 0.006, '#1a1410', undefined, 6);
     ball('plastic', [-0.018, 0.192, 0.042], 0.0055, '#141414', undefined, 6);
@@ -1438,9 +1459,8 @@ const MODELS: Record<string, Model> = {
       xf(
         () => {
           rb('plastic', [0, 0.008, 0], [0.016, 0.016, 0.016], 0.003, '#e0dcd0');
-          if (!hi()) return;
           // Pips on the visible faces: top 5, front 2, right 3.
-          const pip = (p: V3, n: V3) => ball('plastic', p, 0.0016, '#1a1a1a', [n[0] ? 0.4 : 1, n[1] ? 0.4 : 1, n[2] ? 0.4 : 1], 6);
+          const pip = (p: V3, n: V3) => disc('plastic', [p[0] + n[0] * 0.0002, p[1] + n[1] * 0.0002, p[2] + n[2] * 0.0002], 0.0016, '#1a1a1a', 6, n[1] ? [-PI / 2, 0, 0] : n[0] ? [0, PI / 2, 0] : [0, 0, 0]);
           for (const [x, z] of [[0, 0], [-0.004, -0.004], [0.004, 0.004], [-0.004, 0.004], [0.004, -0.004]]) pip([x!, 0.016, z!], [0, 1, 0]);
           for (const [x, y] of [[-0.004, 0.012], [0.004, 0.004]]) pip([x!, y!, 0.008], [0, 0, 1]);
           for (const [z, y] of [[-0.004, 0.012], [0, 0.008], [0.004, 0.004]]) pip([0.008, y!, z!], [1, 0, 0]);
@@ -1480,9 +1500,9 @@ const MODELS: Record<string, Model> = {
       [pawn, 2.5, -1.5, false],
       [rook, 3.5, -3.5, false],
     ];
-    for (const [pr, i, j, w] of pieces.slice(0, hi() ? 9 : 5)) lathe('wood', pr, [i * cs, 0.0162, j * cs], w ? '#d8c8a0' : '#2a1e16', 8);
+    for (const [pr, i, j, w] of pieces.slice(0, hi() ? 9 : 5)) lathe('wood', pr, [i * cs, 0.0162, j * cs], w ? '#d8c8a0' : '#2a1e16', 6);
     // A toppled pawn.
-    lathe('wood', pawn, [-0.08, 0.0162 + 0.009, -0.05], '#d8c8a0', 8, [0, 0, PI / 2]);
+    lathe('wood', pawn, [-0.08, 0.0162 + 0.009, -0.05], '#d8c8a0', 6, [0, 0, PI / 2]);
   },
   globe() {
     lathe('wood', [[0, 0], [0.06, 0], [0.062, 0.01], [0.04, 0.02], [0.012, 0.03], [0.01, 0.06], [0, 0.06]], [0, 0, 0], '#5a3a24', 16);
@@ -1551,35 +1571,22 @@ const MODELS: Record<string, Model> = {
   conch_shell() {
     xf(
       () => {
-        lathe(
-          'ceramic',
-          [
-            [0, 0, '#d8b8a0'],
-            [0.02, 0.01],
-            [0.045, 0.05],
-            [0.05, 0.08],
-            [0.042, 0.11],
-            [0.028, 0.13],
-            [0.02, 0.15],
-            [0.012, 0.17],
-            [0, 0.185],
-          ],
-          [0, 0, 0],
-          '#e0ccb0',
-          14,
-          undefined,
-          [1, 1, 0.85],
-        );
-        // Spiral ridges on the spire.
-        sweep('ceramic', helix([0, 0.1, 0], [0, 1, 0], 0.03, 0.08, 3, 8).map((p, i, a) => {
+        // Tapered spiral body, apex towards +Y, with knobs on the shoulder.
+        lathe('ceramic', [[0, 0, '#b89070'], [0.012, 0.012], [0.028, 0.05, '#e0c8a0'], [0.046, 0.1], [0.056, 0.13, '#c89c74'], [0.05, 0.148, '#e0c8a0'], [0.034, 0.162], [0.024, 0.178, '#c89c74'], [0.012, 0.198, '#e0c8a0'], [0, 0.215]], [0, 0, 0], '#e0c8a0', 14);
+        for (let i = 0; i < 7; i++) {
+          const a = (i / 7) * PI * 2;
+          rod('ceramic', [Math.cos(a) * 0.05, 0.135, Math.sin(a) * 0.05], [Math.cos(a) * 0.068, 0.142, Math.sin(a) * 0.068], 0.008, 0.002, '#d8bc94', 5);
+        }
+        sweep('ceramic', helix([0, 0.15, 0], [0, 1, 0], 0.03, 0.06, 2.5, 8).map((p, i, a) => {
           const t = i / (a.length - 1);
-          return [p[0] * (1 - t * 0.65), p[1], p[2] * (1 - t * 0.65)] as V3;
-        }), 0.006, '#c8a888', 4, 1);
-        // Flared pink lip.
-        ball('ceramic', [0.03, 0.06, 0.02], 0.04, '#d88a7a', [0.5, 1.3, 0.6], 10, [0, 0.4, 0.2]);
+          return [p[0] * (1 - t * 0.7), p[1], p[2] * (1 - t * 0.7)] as V3;
+        }), 0.005, '#c09870', 4, 1);
+        // Flared pink lip around the aperture.
+        ball('ceramic', [0, 0.08, 0.035], 0.05, '#e09a84', [0.6, 1.15, 0.4], 10);
+        ball('ceramic', [0, 0.08, 0.052], 0.036, '#a85a4a', [0.42, 0.95, 0.12], 8);
       },
-      [0, 0.04, 0],
-      [0, 0, -PI / 2 + 0.15],
+      [0, 0.06, 0],
+      [-0.7, 0, -PI / 2 + 0.1],
     );
   },
   ship_bell() {
@@ -1689,7 +1696,7 @@ const MODELS: Record<string, Model> = {
       [-0.1, 0.06, 0.3],
       [0.11, 0.04, -0.4],
     ] as [number, number, number][]) {
-      rb('cloth', [x, 0.03, z], [0.09, 0.05, 0.1], 0.015, '#5a3e26', [0, a, 0], 2);
+      rb('cloth', [x, 0.03, z], [0.09, 0.05, 0.1], 0.015, '#5a3e26', [0, a, 0]);
       rb('cloth', [x, 0.057, z], [0.092, 0.008, 0.06], 0.004, '#4a321e', [0, a, 0]);
     }
     rod('plastic', [-0.1, 0.05, 0.06], [-0.13, 0.12, 0.08], 0.012, 0.012, '#c8a028', 10);
@@ -1728,7 +1735,7 @@ const MODELS: Record<string, Model> = {
   life_vest() {
     const o = '#c8602a';
     for (const s of [-1, 1]) {
-      rb('cloth', [s * 0.09, 0.03, 0.04], [0.16, 0.06, 0.3], 0.025, o, [0, s * 0.05, 0], 2);
+      rb('cloth', [s * 0.09, 0.03, 0.04], [0.16, 0.06, 0.3], 0.025, o, [0, s * 0.05, 0]);
       if (hi()) bx('cloth', [s * 0.09, 0.0605, 0.08], [0.15, 0.002, 0.025], '#c8ccc8', [0, s * 0.05, 0]);
     }
     rb('cloth', [0, 0.02, -0.14], [0.3, 0.04, 0.12], 0.015, o, undefined, 2);
@@ -1783,7 +1790,7 @@ const MODELS: Record<string, Model> = {
   typewriter() {
     const body = '#2e3a34';
     // Stepped body: low front keyboard deck rising to the carriage.
-    rb('metal', [0, 0.045, 0.0], [0.32, 0.09, 0.3], 0.02, body, undefined, 2);
+    rb('metal', [0, 0.045, 0.0], [0.32, 0.09, 0.3], 0.02, body);
     rb('metal', [0, 0.1, -0.06], [0.3, 0.04, 0.17], 0.015, body);
     // Keys: rows stepping back and up.
     const rows = hi() ? 4 : 3;
@@ -1794,14 +1801,18 @@ const MODELS: Record<string, Model> = {
       if (hi()) {
         for (let i = 0; i < n; i++) {
           const x = -0.12 + i * 0.026 + (r % 2) * 0.008;
-          cyl('plastic', x, y, z, 0.0085, 0.006, '#1a1a1a', 8);
-          cyl('paper', x, y + 0.006, z, 0.0072, 0.0006, '#d8d0b8', 8);
+          paint(
+            () => bx('plastic', [x, y + 0.003, z], [0.016, 0.006, 0.016], '#1a1a1a'),
+            (_p, nn, col) => {
+              if (nn.y > 0.5) col.set('#d8d0b8');
+            },
+          );
         }
       } else bx('plastic', [0, y + 0.003, z], [0.26, 0.006, 0.016], '#1a1a1a');
     }
     rb('plastic', [0, 0.083, 0.16], [0.16, 0.008, 0.012], 0.003, '#1a1a1a');
     // Carriage: rubber platen roller, knobs, return lever, a sheet of paper.
-    rod('rubber', [-0.15, 0.135, -0.1], [0.15, 0.135, -0.1], 0.025, 0.025, '#1a1a1a', 16);
+    rod('rubber', [-0.15, 0.135, -0.1], [0.15, 0.135, -0.1], 0.025, 0.025, '#1a1a1a', 14);
     rb('metal', [0, 0.125, -0.07], [0.3, 0.012, 0.02], 0.004, K.chrome);
     for (const s of [-1, 1]) rod('plastic', [s * 0.15, 0.135, -0.1], [s * 0.18, 0.135, -0.1], 0.016, 0.016, '#1a1a1a', 12);
     sweep('metal', [[-0.17, 0.14, -0.08], [-0.2, 0.15, -0.04], [-0.21, 0.155, 0.0]], 0.0035, K.chrome, 4, 3);
@@ -1813,7 +1824,7 @@ const MODELS: Record<string, Model> = {
   desk_phone() {
     const c = '#8a2a24';
     // Rotary desk phone body.
-    rb('plastic', [0, 0.04, 0], [0.18, 0.08, 0.2], 0.03, c, undefined, 2);
+    rb('plastic', [0, 0.04, 0], [0.18, 0.08, 0.2], 0.03, c);
     xf(() => rb('plastic', [0, 0, 0], [0.14, 0.06, 0.1], 0.02, c), [0, 0.085, 0.03], [0.5, 0, 0]);
     // Dial.
     xf(
@@ -1822,7 +1833,7 @@ const MODELS: Record<string, Model> = {
         cyl('metal', 0, 0.006, 0, 0.05, 0.002, K.chrome, 18, 0.048, true);
         for (let i = 0; i < 10; i++) {
           const a = (i / 12) * PI * 2 + 0.7;
-          if (hi()) cyl('plastic', Math.cos(a) * 0.036, 0.0062, Math.sin(a) * 0.036, 0.007, 0.0005, '#1a1a1a', 8);
+          if (hi()) disc('plastic', [Math.cos(a) * 0.036, 0.0064, Math.sin(a) * 0.036], 0.007, '#1a1a1a', 8);
         }
         cyl('paper', 0, 0.006, 0, 0.018, 0.0012, '#e8e0cc', 12);
       },
@@ -1839,7 +1850,7 @@ const MODELS: Record<string, Model> = {
     xf(hs, [0, 0.12, -0.04], [0, 0, PI]);
     for (const s of [-1, 1]) rb('plastic', [s * 0.07, 0.1, -0.04], [0.025, 0.03, 0.03], 0.008, c);
     // Coiled cord.
-    if (hi()) sweep('rubber', helix([-0.11, 0.1, -0.04], [-0.3, -0.6, 0.5], 0.008, 0.12, 9, 6), 0.0025, '#3a1a18', 3, 1);
+    if (hi()) sweep('rubber', helix([-0.11, 0.1, -0.04], [-0.3, -0.6, 0.5], 0.008, 0.12, 8, 5), 0.0025, '#3a1a18', 3, 1);
   },
   // ------------------------------------------------------------ odds
   copper_wire() {
@@ -2136,6 +2147,7 @@ const MODELS: Record<string, Model> = {
   ammo_pipe() {
     cardBox(0.07, 0.045, 0.05, '#8a7a5a', '#a8302a', true);
     for (let i = 0; i < 4; i++) for (let j = 0; j < 3; j++) cartridge(-0.024 + i * 0.016, 0.02, -0.014 + j * 0.014, 0.0055, 0.032);
+    weather('#5a4a30', 50, 0.5, 0.5);
   },
   ammo_rifle() {
     cardBox(0.1, 0.035, 0.06, '#5a6248', '#c8b040');
@@ -2163,7 +2175,7 @@ const MODELS: Record<string, Model> = {
     for (let i = 0; i < n; i++) {
       const a = i * 2.3,
         r = (i % 3) * 0.012;
-      ball('metal', [Math.cos(a) * r, 0.022 - r * 0.2, Math.sin(a) * r], 0.008, K.chrome, [1, 0.55, 1], 8);
+      lathe('metal', [[0.008, 0], [0.007, 0.003], [0.004, 0.0045], [0, 0.005]], [Math.cos(a) * r, 0.0235 - r * 0.15, Math.sin(a) * r], K.chrome, 7);
     }
     label(0, 0.008, 0, 0.0423, 0.014, '#c8b040', undefined, 18);
   },
@@ -2189,12 +2201,12 @@ const MODELS: Record<string, Model> = {
     for (let i = 0; i < 3; i++) {
       xf(
         () => {
-          rod('metal', [0, 0, -0.22], [0, 0, 0.2], 0.005, 0.005, '#6a6c68', 6);
-          rod('metal', [0, 0, 0.2], [0, 0, 0.25], 0.008, 0.0005, K.chrome, 8);
+          rod('metal', [0, 0, -0.22], [0, 0, 0.2], 0.007, 0.007, '#6a6c68', 6);
+          rod('metal', [0, 0, 0.2], [0, 0, 0.26], 0.012, 0.0005, K.chrome, 8);
           if (hi()) for (const s of [-1, 1]) rod('metal', [0, 0, 0.21], [s * 0.012, 0, 0.19], 0.0015, 0.001, K.chrome, 4);
-          for (const r of [0, PI / 2]) blade('plastic', [0, 0, -0.22], [0, 0, -0.17], [0.03, 0.02, 0.005], '#c8502a', r);
+          for (const r of [0, PI / 2]) blade('plastic', [0, 0, -0.22], [0, 0, -0.16], [0.045, 0.03, 0.006], '#c8502a', r);
         },
-        [-0.012 + i * 0.012, 0.008 + (i === 1 ? 0.01 : 0), 0],
+        [-0.016 + i * 0.016, 0.008 + (i === 1 ? 0.012 : 0), 0],
         [0, 0.03 * (i - 1), 0],
       );
     }
@@ -2265,7 +2277,7 @@ const MODELS: Record<string, Model> = {
     if (hi()) band('paper', 0, 0.02, 0, 0.1055, 0.008, '#c8b030', 20);
   },
   sea_bomb() {
-    blotch(() => ball('metal', [0, 0.14, 0], 0.13, '#3a3c38', undefined, 16), K.rust, 25, 0.1);
+    blotch(() => ball('metal', [0, 0.14, 0], 0.13, '#3a3c38', undefined, 16), K.rustD, 25, 0.25, 0.6);
     for (const [x, y, z] of [
       [0, 1, 0],
       [0.7, 0.5, 0.0],
@@ -2526,7 +2538,7 @@ function hash(s: string): number {
   return h >>> 0;
 }
 function hsl(h: number, s: number, l: number): string {
-  return `#${new THREE.Color().setHSL(h, s, l).getHexString()}`;
+  return `#${new THREE.Color().setHSL(h, s, l, THREE.SRGBColorSpace).getHexString(THREE.SRGBColorSpace)}`;
 }
 
 function magazine(series: string, issue: number): void {
@@ -2562,14 +2574,16 @@ function apparel(id: string, slot: string): void {
   const mat: ItemMat = set === 'rubber' ? 'rubber' : 'metal';
   if (base) {
     if (slot === 'head') {
-      lathe(mat, [[0.11, 0], [0.11, 0.04], [0.1, 0.09], [0.07, 0.13], [0.03, 0.15], [0, 0.152]], [0, 0, 0], base, 18, undefined, [0.9, 1, 1]);
-      bx('glass', [0, 0.065, 0.1], [0.12, 0.03, 0.01], '#2a3a3a');
+      lathe(mat, [[0.115, 0], [0.112, 0.03], [0.1, 0.075], [0.07, 0.11], [0.03, 0.125], [0, 0.127]], [0, 0, 0], base, 18);
+      lathe(mat, [[0.11, 0.002], [0.13, 0.0], [0.13, 0.006], [0.112, 0.008]], [0, 0, 0], base, 18);
+      bx('glass', [0, 0.05, 0.105], [0.13, 0.03, 0.012], '#2a3a3a', [-0.25, 0, 0]);
     } else if (slot === 'chest') {
-      xf(() => lathe(mat, [[0.13, 0], [0.15, 0.1], [0.14, 0.22], [0.1, 0.3]], [0, 0, 0], base, 14, undefined, [1, 1, 0.5]), [0, 0.04, 0], [-PI / 2, 0, 0]);
-      for (const s of [-1, 1]) bx('cloth', [s * 0.08, 0.05, 0.0], [0.03, 0.006, 0.3], '#4a3424');
+      shell(mat, [0, 0, 0], 0.17, 0.34, PI * 0.85, base, [-PI / 2, 0, 0], [1, 1, 0.55]);
+      for (const s of [-1, 1]) xf(() => shell('cloth', [0, 0, 0], 0.172, 0.03, PI * 0.85, '#4a3424', [-PI / 2, 0, 0], [1, 1, 0.56]), [0, 0, s * 0.1]);
+      for (const s of [-1, 1]) bx('cloth', [s * 0.07, 0.085, -0.19], [0.03, 0.006, 0.08], '#4a3424', [0.5, 0, 0]);
     } else {
-      xf(() => lathe(mat, [[0.05, 0], [0.055, 0.1], [0.045, 0.2]], [0, 0, 0], base, 12, undefined, [1, 1, 0.8]), [0, 0.05, -0.1], [PI / 2, 0, 0]);
-      for (const y of [0.04, 0.12]) torus('cloth', [0, 0.05, y - 0.1], 0.052, 0.005, '#4a3424', [0, 0, 0], 12, PI * 2, 4);
+      shell(mat, [0, 0, 0], 0.055, slot === 'leg' ? 0.26 : 0.2, PI * 1.25, base, [-PI / 2, 0, 0]);
+      for (const z of [-0.05, 0.05]) torus('cloth', [0, 0.0, z], 0.057, 0.005, '#4a3424', [0, 0, PI / 2 - PI * 0.625], 12, PI * 1.25, 4);
     }
     weather(set === 'scrap' ? K.rustD : '#4a4a44', 30, 0.3);
     if (hi() && set !== 'rubber') for (let i = 0; i < 4; i++) screwHead([Math.cos(i * 1.57) * 0.05, 0.08, 0.06 + Math.sin(i * 1.57) * 0.01], [0, 1, 0], 0.004);

@@ -194,7 +194,7 @@ function rimLoop(fit: HeadFit, y: (a: number) => number, out: number, n: number)
   const ps: V3[] = [];
   for (let i = 0; i <= n; i++) {
     const a = (i / n) * Math.PI * 2;
-    const p = fit.surf(Math.sin(a), y(a), Math.cos(a) - 0.012);
+    const p = fit.surf(Math.sin(a) * 0.1, y(a), Math.cos(a) * 0.1 - 0.012);
     const h = fit.hairAt(p) + out;
     const l = Math.hypot(p[0], p[2] + 0.012) || 1;
     ps.push([p[0] + (p[0] / l) * h, p[1], p[2] + ((p[2] + 0.012) / l) * h]);
@@ -278,7 +278,7 @@ function headParts(k: Kit, c: Ctx): void {
     const ps: V3[] = [];
     for (let i = 0; i <= 20; i++) {
       const a = (i / 20) * Math.PI * 2;
-      const p = fit.surf(Math.sin(a), y + 0.008 * Math.cos(a), Math.cos(a) - 0.012);
+      const p = fit.surf(Math.sin(a) * 0.1, y + 0.008 * Math.cos(a), Math.cos(a) * 0.1 - 0.012);
       const h = fit.hairAt(p);
       const l = Math.hypot(p[0], p[2] + 0.012) || 1;
       ps.push([p[0] + (p[0] / l) * (h + 0.004), p[1], p[2] + ((p[2] + 0.012) / l) * (h + 0.004)]);

@@ -259,7 +259,7 @@ export function torsoParts(k: Kit, c: BodyCtx, outfit: string): void {
   // Jacket or shirt: a shirt is tucked in at the belt, jackets cover the hips.
   const tucked = !st.coat && !st.plate && top === 'cloth' && !st.apron;
   const hem = tucked ? 0.055 : -0.06;
-  const thick = (y: number) => 0.008 + (y < 0.06 ? (0.06 - y) * 0.05 : 0);
+  const thick = (y: number) => 0.008 + Math.max(0, 0.04 - y) * 0.35;
   const shirt = torsoLoft(
     c,
     heights(hem, 0.615, 0.04, [0.5, 0.53, 0.56, 0.585, 0.6]),
@@ -479,7 +479,7 @@ function coatTails(k: Kit, c: BodyCtx, L: number): void {
       const yb = Math.max(-0.06, y);
       const below = Math.max(0, -0.06 - y);
       const folds = Math.sin(a * 7 + 0.6) * 0.008 * t * t + Math.sin(a * 12) * 0.003 * t;
-      const { p } = onBody(c, yb, a, 0.014 + below * 0.22 + t * t * 0.012 + folds);
+      const { p } = onBody(c, yb, a, 0.016 + Math.max(0, 0.03 - y) * 0.16 + below * 0.04 + t * t * 0.008 + folds);
       ring.push([p[0], y, p[2]]);
       cr.push(col(fit.top, 0.94 + folds * 8));
     }
@@ -617,7 +617,7 @@ function straps(k: Kit, c: BodyCtx, thick: (y: number) => number, D: Acc): void 
     const back: [number, number][] = [];
     for (let i = 0; i <= N; i++) {
       const t = i / N;
-      back.push([0.04 + t * 0.5, s * (-0.85 - t * 1.3 - 0.9)]);
+      back.push([0.04 + t * 0.5, -s * (0.85 + t * (Math.PI * 2 - 2.1))]);
     }
     const colr = st.strap === 'sash' ? shade(fit.acc, 0.75) : '#3a2a1e';
     const ps: V3[] = [],
@@ -810,18 +810,18 @@ function satchel(k: Kit, c: BodyCtx, cross: boolean): void {
 /** Arm surface radius profile (arm-local y, radius, forward offset). */
 const ARM: [number, number, number][] = [
   [0.036, 0.0, 0],
-  [0.03, 0.032, 0],
-  [0.012, 0.052, 0],
-  [-0.025, 0.058, 0],
-  [-0.08, 0.055, 0],
-  [-0.14, 0.052, 0],
-  [-0.2, 0.053, 0.002],
-  [-0.26, 0.048, 0.0],
-  [-0.3, 0.045, 0.0],
-  [-0.35, 0.047, 0.004],
-  [-0.41, 0.043, 0.008],
-  [-0.47, 0.037, 0.011],
-  [-0.515, 0.031, 0.013],
+  [0.03, 0.03, 0],
+  [0.012, 0.047, 0],
+  [-0.025, 0.051, 0],
+  [-0.08, 0.048, 0],
+  [-0.14, 0.046, 0],
+  [-0.2, 0.046, 0.002],
+  [-0.26, 0.042, 0.0],
+  [-0.3, 0.04, 0.0],
+  [-0.35, 0.042, 0.004],
+  [-0.41, 0.039, 0.008],
+  [-0.47, 0.033, 0.011],
+  [-0.515, 0.029, 0.013],
 ];
 
 function armLoft(side: number, y0: number, y1: number, out: number, color: (y: number, a: number) => THREE.Color, muscle = 0, R = 1): Acc {
@@ -866,7 +866,7 @@ export function armParts(k: Kit, side: number, c: BodyCtx): void {
   const topC = new THREE.Color(fit.top);
   const detail = GeoBuilder.detail;
   const cuffY = st.rolled ? -0.3 : -0.495;
-  const sleeve = armLoft(side, 0.036, cuffY, 0.007, (y, a) => {
+  const sleeve = armLoft(side, 0.036, cuffY, 0.006, (y, a) => {
     const crease = gauss(y + 0.29, 0.025) * Math.max(0, Math.cos(a));
     return col(topC, (1 - 0.18 * crease) * (1 + 0.04 * Math.sin(a * 5 + y * 60) * gauss(y + 0.29, 0.03)) * (1 - 0.06 * sstep(-0.2, -0.5, y)));
   }, 0.4, R);
@@ -879,15 +879,15 @@ export function armParts(k: Kit, side: number, c: BodyCtx): void {
       return [Math.sin(a) * r * 0.94, y, fz + Math.cos(a) * r * 1.04] as V3;
     });
   if (st.rolled) {
-    S.sweep(ring(-0.29, 0.05 * R + 0.009, 0), 0.011, shade(fit.top, 1.06), { sides: 6 });
-    if (detail) S.sweep(ring(-0.272, 0.05 * R + 0.007, 0), 0.008, shade(fit.top, 0.92), { sides: 5 });
+    S.sweep(ring(-0.29, 0.044 * R + 0.009, 0), 0.011, shade(fit.top, 1.06), { sides: 6 });
+    if (detail) S.sweep(ring(-0.272, 0.044 * R + 0.007, 0), 0.008, shade(fit.top, 0.92), { sides: 5 });
     // Bare forearm.
     const skin = new THREE.Color(c.skin);
     k.mesh('skin', armLoft(side, -0.29, -0.52, 0, (y, a) => col(skin, 1 - 0.06 * Math.max(0, -Math.cos(a)) + 0.03 * gauss(y + 0.36, 0.05)), 1, R));
-  } else S.sweep(ring(-0.49, 0.037 * R + 0.009, 0.011), 0.007, shade(fit.top, 0.82), { sides: 5 });
+  } else S.sweep(ring(-0.49, 0.034 * R + 0.008, 0.011), 0.007, shade(fit.top, 0.82), { sides: 5 });
   // Elbow patches.
   if (st.patches && !st.rolled) {
-    const p: V3 = [0, -0.29, -0.05 * R - 0.004];
+    const p: V3 = [0, -0.29, -0.045 * R - 0.004];
     k.on(top).sphere(p[0], p[1], p[2], 0.032, shade(fit.top, 0.75), { scale: [1, 1.3, 0.22] }, 10);
   }
   // Epaulettes with fringe.
@@ -901,16 +901,16 @@ export function armParts(k: Kit, side: number, c: BodyCtx): void {
   }
   // Armband (left arm) with a cross for medics.
   if (st.armband && side < 0) {
-    S.sweep(ring(-0.12, 0.056 * R + 0.009, 0), 0.016, st.armband, { sides: 4, flat: 0.25, up: [0, 1, 0] });
+    S.sweep(ring(-0.12, 0.05 * R + 0.008, 0), 0.016, st.armband, { sides: 4, flat: 0.25, up: [0, 1, 0] });
     if (st.armband === '#e8e4dc') {
-      k.on('paint').rbox(side * 0.064 * R, -0.12, 0, 0.004, 0.022, 0.008, 0.001, '#c83a2a', {}, 1);
-      k.on('paint').rbox(side * 0.064 * R, -0.12, 0, 0.004, 0.008, 0.022, 0.001, '#c83a2a', {}, 1);
+      k.on('paint').rbox(side * 0.057 * R, -0.12, 0, 0.004, 0.022, 0.008, 0.001, '#c83a2a', {}, 1);
+      k.on('paint').rbox(side * 0.057 * R, -0.12, 0, 0.004, 0.008, 0.022, 0.001, '#c83a2a', {}, 1);
     }
   }
   // Shoulder patch / insignia.
   if (st.patch) {
-    k.on('cloth').sphere(side * 0.064 * R, -0.08, 0.004, 0.024, st.patch, { scale: [0.2, 1.1, 0.9] }, 10);
-    if (detail) k.on('metal').sphere(side * 0.068 * R, -0.08, 0.004, 0.009, '#d8c070', { scale: [0.3, 1, 1] }, 6);
+    k.on('cloth').sphere(side * 0.056 * R, -0.08, 0.004, 0.024, st.patch, { scale: [0.2, 1.1, 0.9] }, 10);
+    if (detail) k.on('metal').sphere(side * 0.06 * R, -0.08, 0.004, 0.009, '#d8c070', { scale: [0.3, 1, 1] }, 6);
   }
   if (S.count) k.mesh(top, S);
   hand(k, side, c, R);
@@ -1092,25 +1092,29 @@ function boot(k: Kit, side: number, c: BodyCtx, top: number, over: boolean): voi
   }
   // Foot: lofted from heel to toe.
   const secs: [number, number, number][] = [
-    [-0.06, 0.036, 0.05],
-    [-0.04, 0.043, 0.07],
-    [0.0, 0.046, 0.085],
-    [0.05, 0.048, 0.07],
-    [0.1, 0.05, 0.048],
-    [0.14, 0.047, 0.038],
-    [0.165, 0.036, 0.031],
-    [0.18, 0.016, 0.022],
+    [-0.072, 0.012, 0.035],
+    [-0.066, 0.03, 0.062],
+    [-0.04, 0.041, 0.078],
+    [0.0, 0.044, 0.088],
+    [0.05, 0.046, 0.07],
+    [0.1, 0.048, 0.054],
+    [0.14, 0.046, 0.047],
+    [0.168, 0.04, 0.042],
+    [0.186, 0.028, 0.035],
+    [0.196, 0.004, 0.02],
   ];
   const sole = -0.935;
   const fn = GeoBuilder.seg(16, 8);
   const toe = new THREE.Color(shade(bc, 0.8));
+  // Rounded-box cross-sections: flat underneath, a domed instep and toe box.
   const footR = secs.map(([z, hw, h]) =>
     Array.from({ length: fn }, (_, j) => {
       const a = (j / fn) * Math.PI * 2;
       const s = Math.sin(a),
         co = Math.cos(a);
-      const y = s >= 0 ? sole + h * Math.pow(s, 0.8) : sole + h * 0.05 * s;
-      return [co * hw, y, z] as V3;
+      const x = Math.sign(co) * Math.pow(Math.abs(co), 0.55) * hw;
+      const y = s >= 0 ? sole + h * Math.pow(s, 0.45) : sole + 0.004 * s;
+      return [x, y, z] as V3;
     }),
   );
   shaft.grid(footR, (i) => (secs[i]![0] > 0.11 && bs === 'leather' ? toe : col(bc, 1)), false, true);
@@ -1120,7 +1124,7 @@ function boot(k: Kit, side: number, c: BodyCtx, top: number, over: boolean): voi
   const soleR = secs.map(([z, hw]) =>
     Array.from({ length: 8 }, (_, j) => {
       const a = (j / 8) * Math.PI * 2;
-      return [Math.cos(a) * (hw + 0.006), sole - 0.008 + Math.sin(a) * 0.011, z + (z > 0.17 ? 0.006 : z < -0.05 ? -0.006 : 0)] as V3;
+      return [Math.cos(a) * (hw + 0.005), sole - 0.008 + Math.sin(a) * 0.011, z + (z > 0.17 ? 0.005 : z < -0.06 ? -0.005 : 0)] as V3;
     }),
   );
   S.grid(soleR, () => col('#161412'), false, true);
