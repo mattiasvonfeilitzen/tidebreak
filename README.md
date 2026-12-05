@@ -2,7 +2,7 @@
 
 **Spela i webbläsaren eller på mobilen:** https://mattiasvonfeilitzen.github.io/tidebreak/
 
-Ett stiliserat low-poly FPS-RPG i den sjunkna megastaden Meridian. Du är en bärgare
+Ett FPS-RPG i den sjunkna megastaden Meridian. Du är en bärgare
 vars syster har förts bort, i en stad där tidvattnet två gånger om dygnet bestämmer
 vart man kan gå. Allt – modeller, texturer, ljud och musik – genereras av kod.
 Byggt med TypeScript, Vite och Three.js, och installerbart som app (PWA).
@@ -97,6 +97,20 @@ till den (med snedstreck före och efter).
 Appen startar i helskärm och liggande läge och fungerar offline när den har laddats en gång.
 En ny version hämtas i bakgrunden och används nästa gång du startar spelet. Grafiken sätts
 automatiskt till Låg på mobil och kan ändras under *Inställningar → Grafik*.
+
+## Grafikinställningar
+
+| | Låg | Medel | Hög |
+|---|---|---|---|
+| Material med djup (normal- och grovhetskartor) | ja, enklare | ja | ja |
+| Fönster med rum bakom glaset | nej | ja | ja |
+| Avfasade kanter, runda former, fasaddetaljer | nej | ja | ja |
+| Skuggor | nej | ja | ja, större skuggkarta |
+| Bloom, färggradering, kantutjämning | nej | ja | ja |
+| Ambient occlusion (mörka hörn) | nej | nej | ja |
+| Siktavstånd | kort | medel | långt |
+
+Låg är gjord för telefoner. Hög kräver ett dedikerat grafikkort för jämn bildtakt.
 
 ## Kontroller
 
