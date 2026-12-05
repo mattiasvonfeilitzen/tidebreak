@@ -169,7 +169,8 @@ export class Environment {
     // Hemisphere light carries the shaded sides; the sky's environment map
     // adds direction and reflections on top. Tuned for physical light units.
     const env = !!this.scene.environment;
-    this.hemi.intensity = ambI * (env ? 1.25 : 2.2);
+    // Indoors and underwater the sky map is dimmed, so ambient keeps its old weight.
+    this.hemi.intensity = ambI * (env && !this.indoor && !this.underwater ? 1.25 : 2.2);
     this.scene.environmentIntensity = this.indoor ? 0.25 : this.underwater ? 0.35 : 1.4 * (1 - st * 0.3);
     this.hemi.groundColor.set('#4f5c55');
 
