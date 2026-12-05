@@ -98,6 +98,15 @@ Appen startar i helskärm och liggande läge och fungerar offline när den har l
 En ny version hämtas i bakgrunden och används nästa gång du startar spelet. Grafiken sätts
 automatiskt till Låg på mobil och kan ändras under *Inställningar → Grafik*.
 
+## Skrot och loot
+
+Allt som ligger i världen – burkar, verktyg, skrivmaskiner, mat, ammunition – kan plockas upp
+med E. Skräp skrotas vid arbetsbänken till komponenter (stål, skruvar, fjädrar, kugghjul, olja …)
+som vapenmoddar, recept och byggen kräver. Klicka på en komponent som fattas vid bänken så
+märks allt skräp som innehåller den med ⌕. Skrivbord, skåp, kylskåp, soptunnor och andra
+möbler går att söka igenom, och vanlig loot fylls på efter en vecka. 21 samlartidskrifter i sju
+serier ger bestående bonusar.
+
 ## Grafikinställningar
 
 | | Låg | Medel | Hög |
@@ -105,6 +114,7 @@ automatiskt till Låg på mobil och kan ändras under *Inställningar → Grafik
 | Material med djup (normal- och grovhetskartor) | ja, enklare | ja | ja |
 | Fönster med rum bakom glaset | nej | ja | ja |
 | Avfasade kanter, runda former, fasaddetaljer | nej | ja | ja |
+| Möbler och lösa föremål ritas inom | 56 m / 32 m | 80 m / 44 m | 104 m / 56 m |
 | Skuggor | nej | ja | ja, större skuggkarta |
 | Bloom, färggradering, kantutjämning | nej | ja | ja |
 | Ambient occlusion (mörka hörn) | nej | nej | ja |

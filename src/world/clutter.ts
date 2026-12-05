@@ -83,13 +83,13 @@ export class Frame {
   /** Box standing on (lx, ly, lz), extra yaw `rot`. */
   box(key: MatKey, lx: number, ly: number, lz: number, w: number, h: number, d: number, color: string, rot = 0, o: { bevel?: number; jitter?: number; uv?: [number, number] } = {}): this {
     if (!this.on) return this;
-    this.ctx.geo(key).box(this.wx(lx, lz), this.y + ly, this.wz(lx, lz), w, h, d, { color, rotY: this.yaw + rot, bevel: o.bevel ?? BEV[key], jitter: o.jitter, uvScale: o.uv });
+    this.ctx.prop(key).box(this.wx(lx, lz), this.y + ly, this.wz(lx, lz), w, h, d, { color, rotY: this.yaw + rot, bevel: o.bevel ?? BEV[key], jitter: o.jitter, uvScale: o.uv });
     return this;
   }
   /** Vertical cylinder / cone standing on (lx, ly, lz). */
   cyl(key: MatKey, lx: number, ly: number, lz: number, r1: number, r2: number, h: number, seg: number, color: string, caps = true): this {
     if (!this.on) return this;
-    this.ctx.geo(key).cylinder(this.wx(lx, lz), this.y + ly, this.wz(lx, lz), r1, r2, h, seg, color, caps);
+    this.ctx.prop(key).cylinder(this.wx(lx, lz), this.y + ly, this.wz(lx, lz), r1, r2, h, seg, color, caps);
     return this;
   }
   private rot(axis: Axis, tilt: number, turn: number): [number, number, number] {
@@ -100,46 +100,46 @@ export class Frame {
   /** Smooth cylinder centred on (lx, ly, lz) along a local axis; `tilt` rolls it about local Z, `turn` yaws it. */
   tube(key: MatKey, lx: number, ly: number, lz: number, r: number, h: number, color: string, axis: Axis = 'y', seg = 12, o: { r2?: number; open?: boolean; tilt?: number; turn?: number; scale?: [number, number, number] } = {}): this {
     if (!this.on) return this;
-    this.ctx.geo(key).tube(this.wx(lx, lz), this.y + ly, this.wz(lx, lz), r, o.r2 ?? r, h, color, { rot: this.rot(axis, o.tilt ?? 0, o.turn ?? 0), scale: o.scale }, seg, o.open);
+    this.ctx.prop(key).tube(this.wx(lx, lz), this.y + ly, this.wz(lx, lz), r, o.r2 ?? r, h, color, { rot: this.rot(axis, o.tilt ?? 0, o.turn ?? 0), scale: o.scale }, seg, o.open);
     return this;
   }
   /** Capsule centred on (lx, ly, lz) along a local axis. */
   cap(key: MatKey, lx: number, ly: number, lz: number, r: number, len: number, color: string, axis: Axis = 'x', seg = 10, o: { tilt?: number; turn?: number; scale?: [number, number, number]; jitter?: number } = {}): this {
     if (!this.on) return this;
-    this.ctx.geo(key).capsule(this.wx(lx, lz), this.y + ly, this.wz(lx, lz), r, len, color, { rot: this.rot(axis, o.tilt ?? 0, o.turn ?? 0), scale: o.scale, jitter: o.jitter }, seg);
+    this.ctx.prop(key).capsule(this.wx(lx, lz), this.y + ly, this.wz(lx, lz), r, len, color, { rot: this.rot(axis, o.tilt ?? 0, o.turn ?? 0), scale: o.scale, jitter: o.jitter }, seg);
     return this;
   }
   sph(key: MatKey, lx: number, ly: number, lz: number, r: number, color: string, scale?: [number, number, number], seg = 10, jitter = 0): this {
     if (!this.on) return this;
-    this.ctx.geo(key).sphere(this.wx(lx, lz), this.y + ly, this.wz(lx, lz), r, color, { scale, rot: [0, this.yaw, 0], jitter }, seg);
+    this.ctx.prop(key).sphere(this.wx(lx, lz), this.y + ly, this.wz(lx, lz), r, color, { scale, rot: [0, this.yaw, 0], jitter }, seg);
     return this;
   }
   /** Rounded box standing on (lx, ly, lz); `tilt` rolls it about local Z. */
   rb(key: MatKey, lx: number, ly: number, lz: number, w: number, h: number, d: number, r: number, color: string, o: { tilt?: number; turn?: number; seg?: number; jitter?: number } = {}): this {
     if (!this.on) return this;
-    this.ctx.geo(key).rbox(this.wx(lx, lz), this.y + ly + h / 2, this.wz(lx, lz), w, h, d, r, color, { rot: [0, this.yaw + (o.turn ?? 0), o.tilt ?? 0], jitter: o.jitter }, o.seg ?? 1);
+    this.ctx.prop(key).rbox(this.wx(lx, lz), this.y + ly + h / 2, this.wz(lx, lz), w, h, d, r, color, { rot: [0, this.yaw + (o.turn ?? 0), o.tilt ?? 0], jitter: o.jitter }, o.seg ?? 1);
     return this;
   }
   lathe(key: MatKey, pts: [number, number][], lx: number, ly: number, lz: number, color: string, seg = 12, tilt = 0): this {
     if (!this.on) return this;
-    this.ctx.geo(key).lathe(pts, this.wx(lx, lz), this.y + ly, this.wz(lx, lz), color, { rot: [0, this.yaw, tilt] }, seg);
+    this.ctx.prop(key).lathe(pts, this.wx(lx, lz), this.y + ly, this.wz(lx, lz), color, { rot: [0, this.yaw, tilt] }, seg);
     return this;
   }
   /** Torus centred on (lx, ly, lz): flat (horizontal ring) or upright in the local XY plane (turned by `turn`). */
   ring(key: MatKey, lx: number, ly: number, lz: number, r: number, t: number, color: string, flat: boolean, seg = 12, turn = 0): this {
     if (!this.on) return this;
-    this.ctx.geo(key).torus(this.wx(lx, lz), this.y + ly, this.wz(lx, lz), r, t, color, { rot: flat ? [Math.PI / 2, 0, 0] : [0, this.yaw + turn, 0] }, seg);
+    this.ctx.prop(key).torus(this.wx(lx, lz), this.y + ly, this.wz(lx, lz), r, t, color, { rot: flat ? [Math.PI / 2, 0, 0] : [0, this.yaw + turn, 0] }, seg);
     return this;
   }
   prism(key: MatKey, lx: number, ly: number, lz: number, w: number, h: number, d: number, color: string, rot = 0, sag = 0): this {
     if (!this.on) return this;
-    this.ctx.geo(key).prism(this.wx(lx, lz), this.y + ly, this.wz(lx, lz), w, h, d, color, this.yaw + rot, sag);
+    this.ctx.prop(key).prism(this.wx(lx, lz), this.y + ly, this.wz(lx, lz), w, h, d, color, this.yaw + rot, sag);
     return this;
   }
   /** A rubble chunk (dodecahedron) centred on (lx, ly, lz) with random rotation. */
   rock(key: MatKey, lx: number, ly: number, lz: number, r: number, color: string, j: Rng, flat = 0.6): this {
     if (!this.on) return this;
-    this.ctx.geo(key).geo(rockGeo(), this.wx(lx, lz), this.y + ly, this.wz(lx, lz), color, { rot: [j.range(0, TAU), j.range(0, TAU), j.range(0, TAU)], scale: [r * j.range(0.8, 1.3), r * flat, r * j.range(0.8, 1.3)], jitter: 0.2 });
+    this.ctx.prop(key).geo(rockGeo(), this.wx(lx, lz), this.y + ly, this.wz(lx, lz), color, { rot: [j.range(0, TAU), j.range(0, TAU), j.range(0, TAU)], scale: [r * j.range(0.8, 1.3), r * flat, r * j.range(0.8, 1.3)], jitter: 0.2 });
     return this;
   }
   /** A flat quad lying at height ly (papers, stains, posters on the floor). */
@@ -152,14 +152,14 @@ export class Frame {
         az = lz - u * s + v * c;
       return [this.wx(ax, az), this.y + ly, this.wz(ax, az)];
     };
-    this.ctx.geo(key).quadAuto(p(-w / 2, d / 2), p(w / 2, d / 2), p(w / 2, -d / 2), p(-w / 2, -d / 2), new THREE.Color(color));
+    this.ctx.prop(key).quadAuto(p(-w / 2, d / 2), p(w / 2, d / 2), p(w / 2, -d / 2), p(-w / 2, -d / 2), new THREE.Color(color));
     return this;
   }
   /** A vertical quad facing local +Z (posters, signs on a wall). */
   plate(key: MatKey, lx: number, ly: number, lz: number, w: number, h: number, color: string): this {
     if (!this.on) return this;
     const p = (u: number, v: number) => [this.wx(lx + u, lz), this.y + ly + v, this.wz(lx + u, lz)];
-    this.ctx.geo(key).quadAuto(p(-w / 2, 0), p(w / 2, 0), p(w / 2, h), p(-w / 2, h), new THREE.Color(color));
+    this.ctx.prop(key).quadAuto(p(-w / 2, 0), p(w / 2, 0), p(w / 2, h), p(-w / 2, h), new THREE.Color(color));
     return this;
   }
   /** Collider enclosing the local rectangle [lx0, lx1] × [lz0, lz1] from ly0 to ly1. */

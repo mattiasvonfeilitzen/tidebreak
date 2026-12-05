@@ -17,6 +17,7 @@ Läs också `DECISIONS.md` och `docs/GAME_DESIGN.md` (originaluppdraget).
 | 6 – Polish | ✅ Klar |
 | 7 – Leverans | ✅ Klar |
 | 8 – Grafik | ✅ Klar |
+| 9 – Detaljer och loot | ✅ Klar |
 
 ## Fas 0 – klart
 - Vite + TypeScript (strict) + Three.js, ESLint (typescript-eslint), Vitest, Playwright.
@@ -169,6 +170,17 @@ Läs också `DECISIONS.md` och `docs/GAME_DESIGN.md` (originaluppdraget).
 - **Vatten och himmel:** krusningsnormaler, solglitter, ljus genom vågorna, skum i strimmor, vattenkanten smälter in i dimman; två lager drivande moln som tätnar i storm.
 - **Tester:** 174 enhetstester, E2E-smoke 4/4. Prestanda per kvalitet i `docs/PERFORMANCE.md`.
 
+## Fas 9 – klart (Detaljer och loot)
+- **Lösa föremål i världen** (`world/pickups.ts`, `ChunkCtx.item/decor`): skräp, mat, ammunition och komponenter ligger på bord, hyllor, golv och tak och plockas upp ett och ett med E ("Ta Skruvask · 0,3 kg · 13 ¢"). Alla föremål i en chunk ritas som en sammanslagen mesh per yta. Upplockningar sparas (sparformat v5) och generisk loot fylls på efter sju speldygn (D106–D107).
+- **Möbler och miljö** (`world/clutter.ts`, `dressing.ts`, `interiorDress.ts`, `prefabDress.ts`): takscener (läger, odlingar, solpaneler, utkiksposter), gatuskräp och gårdar ute; alla interiörers rum möbleras efter tema (kontor, fikarum, toalett, butik, lager, perrong, pumphall, lastrum, kojer, kabyss, labb, klinik, krypta, kasern, hytt). Vänliga bosättningar har varor som dekor. Allt är deterministiskt och samma på alla kvaliteter.
+- **18 containertyper** med egna modeller och loottabeller: skrivbord, arkivskåp, kylskåp, verktygslåda, soptunna, väska, kassaapparat, sjukvårdslåda, ammunitionslåda, resväska, garderob, tunna, brevlåda, varuautomat med flera.
+- **Föremålsmodeller** (`render/models/items.ts`): alla 264 föremål har en igenkännbar modell (skrivmaskin, telefon, fläkt, schackbräde, tidskrifter, vapen, rustningsdelar …).
+- **Skräpet betyder något:** fem nya komponenter (skruvar, fjädrar, kugghjul, keramik, olja) som vapenmoddar, recept och byggobjekt kräver; 70 nya skräpföremål. **Märk för sökning (⌕)** vid bänken och i Vågen. Skrotbonus från tidskrifter.
+- **21 samlartidskrifter** i sju serier med permanenta bonusar, på fasta platser (D110).
+- **NPC-avatarer** (`render/models/face.ts`, `body.ts`): skulpterade ansikten med ögon, ögonlock, näsa, läppar och öron; 12 frisyrer, 5 skäggtyper, ålder, hudton och fräknar; kläder i lager med kragar, sömmar, fickor, bälten och remmar; händer med fingrar; hattar, glasögon och andningsmask. Befintliga NPC:er och fiender använder dem utan ändringar.
+- **Prestanda:** möbler och lösa föremål ritas bara nära kameran (D112), så Låg och Medel ligger nära fas 8:s siffror. Se `docs/PERFORMANCE.md`.
+- **Tester:** 188 enhetstester (13 nya för loot), E2E-smoke 4/4.
+
 ## Återstår (efter leverans)
 - **Engelska texter:** saknas för fas 3–7 (spelet faller tillbaka på svenska).
 - **Grafik:** avståndsbaserad LOD för figurer och instansiering av fasaddetaljer skulle sänka kostnaden på Hög.
@@ -183,7 +195,9 @@ Läs också `DECISIONS.md` och `docs/GAME_DESIGN.md` (originaluppdraget).
 - Världen fryses (tid, fiender) när Vågen, loot, dialog, sömn, bänkar, handel, hackning eller dyrkning är öppna – medvetet val (se DECISIONS D25).
 - **Karavanpråmen** syns bara vid bryggorna; ute på vattnet syns den bara på kartan (D87).
 - **Flytande byggobjekt** följer inte tidvattnet utan står på högvattenmärket (D88).
-- **Hög** ritar upp till ≈1,2 M trianglar per bildruta (alla pass) i den täta staden och kräver ett riktigt grafikkort; Medel är en mellanväg.
+- **Hög** ritar upp till ≈1,7 M trianglar per bildruta (alla pass) i den täta staden och kräver ett riktigt grafikkort; Medel är en mellanväg.
+- **Flottar** (familjeflotten, flytande marknaden, pontonförrådet) har ingen möblering eller lös loot ännu.
+- **Consortium-soldaternas** visir täcker ansiktet helt, så de nya ansiktena syns inte på dem.
 - **Skärvans** vindruta och sidofönster har ingen kollision.
 - Platsnamn på världskartan kan överlappa zonnamn (t.ex. Riggen/Djupet).
 - iOS Safari saknar Fullscreen API för element och orienteringslås – spelet fungerar i fönsterläge där.

@@ -41,6 +41,31 @@ startat på respektive kvalitet.
 - Texturerna genereras när de används första gången: 11 ytor à 512² (256² på Låg) tar
   några hundra ms totalt vid start.
 
+## Efter fas 9 (möbler, lösa föremål, NPC-avatarer)
+
+Samma platser och mätmetod som fas 8 (alla pass, 30 bildrutor, spelet startat på respektive kvalitet).
+"Staden" är samma punkt som fas 8:s Gamla stan.
+
+| Plats | Låg | Medel | Hög |
+|---|---|---|---|
+| Takbyn | 179 / 65 k | 446 / 364 k | 920 / 1 049 k |
+| Gamla stan | 196 / 79 k | 308 / 460 k | 894 / 1 730 k |
+| Glasrevet | 77 / 31 k | 189 / 162 k | 356 / 427 k |
+| Rostkrokarna | 86 / 39 k | 176 / 276 k | 350 / 779 k |
+
+(draw calls / trianglar)
+
+- **Utan avståndsgräns** gav möbleringen och de lösa föremålen nästan dubbla trianglar:
+  Gamla stan 139 k på Låg, 720 k på Medel och 2,7 M på Hög. De lösa föremålen stod för
+  hälften av Låg-siffran. Med gränsen (D112) ligger Låg och Medel inom 10–30 % av fas 8.
+- **Hög** är 35–45 % tyngre i de tätaste områdena. Det kommer från möbler inom 104 m i
+  skuggpasset och från de detaljerade figurerna (15–18 k trianglar var på Hög, 4–5 k på Låg).
+- **Lösa föremål:** ett lager per chunk med en mesh per yta (högst 8 draw calls). Att plocka
+  upp ett föremål bygger om lagret på under en millisekund.
+- **Interiörer:** ungefär 3,2 k trianglar per rum på Hög (var 0,8 k) och 435 på Låg.
+- **NPC-modeller** byggs på 22–50 ms första gången per utseende (300 ms för den allra första,
+  inklusive uppvärmning) och cachas sedan.
+
 ## Vad som ändrades (fas 6)
 
 - **Vattenytans rutnät byggs om när kvaliteten ändras.** Tidigare låg Hög-rutnätet
@@ -52,6 +77,8 @@ startat på respektive kvalitet.
   gav ryck när man åkte båt.
 
 ## Kvar att göra (inte nödvändigt för målen)
+
+- Möbler och skräp på Hög skulle kunna instansieras eller få en egen kortare skuggradie.
 
 - Figurer har en mesh per material och led (för animationen). Avståndsbaserad LOD för
   figurer och instansierade fasaddetaljer skulle sänka Hög ytterligare.

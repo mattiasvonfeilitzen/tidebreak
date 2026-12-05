@@ -95,6 +95,8 @@ interface Chunk {
   lightSpecs: LightSpec[];
   pickups?: PickupLayer;
   pickupIds?: string[];
+  /** Furniture and clutter meshes (ChunkCtx.pb), drawn only within `propRange`. */
+  props?: THREE.Group;
 }
 
 /** A floating object (raft, dock, debris pallet) that rides the tide and waves. */
@@ -142,6 +144,10 @@ export class ChunkManager {
   private pickupLayers = new Map<string, PickupLayer>();
   fullRadius = 3;
   lodRadius = 7;
+  /** Furniture and clutter are drawn (and cast shadows) only this close to the camera (m). */
+  propRange = 80;
+  /** Loose items are drawn only this close to the camera (m). */
+  pickupRange = 44;
   /** Milliseconds a frame may spend building chunks (beyond the first one). */
   frameMs = 6;
   /** Generated chunk count since start (debug overlay). */
@@ -160,6 +166,23 @@ export class ChunkManager {
   setRadii(full: number, drawDistance: number): void {
     this.fullRadius = full;
     this.lodRadius = Math.max(full + 1, Math.ceil(drawDistance / CHUNK));
+    // Low 56 / 32 m, Medium 80 / 44 m, High 104 / 56 m.
+    this.propRange = 8 + full * 24;
+    this.pickupRange = 8 + full * 12;
+  }
+
+  /** Show props and loose items only in chunks near the camera. */
+  private cullDetail(x: number, z: number): void {
+    for (const ch of this.chunks.values()) {
+      if (ch.level !== 'full') continue;
+      const x0 = ch.cx * CHUNK,
+        z0 = ch.cz * CHUNK;
+      const dx = Math.max(x0 - x, 0, x - (x0 + CHUNK)),
+        dz = Math.max(z0 - z, 0, z - (z0 + CHUNK));
+      const d = Math.hypot(dx, dz);
+      if (ch.props) ch.props.visible = d < this.propRange;
+      if (ch.pickups) ch.pickups.group.visible = d < this.pickupRange;
+    }
   }
 
   /** Synchronously load everything around a point (used behind the loading screen). */
@@ -232,6 +255,7 @@ export class ChunkManager {
       n += q.level === 'full' ? 1 : 0.34;
       if (performance.now() - t0 > this.frameMs) break;
     }
+    this.cullDetail(x, z);
     this.updateLights(x, z);
   }
 
@@ -408,6 +432,20 @@ export class ChunkManager {
       mesh.updateMatrix();
       group.add(mesh);
     }
+    for (const [k, gb] of ctx.pb) {
+      if (gb.empty) continue;
+      const mesh = new THREE.Mesh(gb.build(), materialFor(k));
+      mesh.castShadow = this.castShadows && !k.startsWith('glow');
+      mesh.receiveShadow = this.castShadows && !k.startsWith('glow');
+      mesh.matrixAutoUpdate = false;
+      mesh.updateMatrix();
+      if (!chunk.props) {
+        chunk.props = new THREE.Group();
+        chunk.props.name = 'props';
+        group.add(chunk.props);
+      }
+      chunk.props.add(mesh);
+    }
     for (const c of ctx.colliders) chunk.colliders.push(this.world.add(c.box, { material: c.material }));
     for (const c of ctx.containers) {
       this.hooks.addContainer(c, null);
@@ -435,7 +473,7 @@ export class ChunkManager {
     const ctx = new ChunkCtx();
     spec.build(ctx);
     for (const c of ctx.containers) containerModel(ctx, c);
-    for (const [k, gb] of ctx.b) {
+    for (const [k, gb] of ctx.builders()) {
       if (gb.empty) continue;
       const m = new THREE.Mesh(gb.build(), materialFor(k));
       m.castShadow = m.receiveShadow = this.castShadows;

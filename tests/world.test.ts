@@ -136,7 +136,10 @@ describe('interiors', () => {
       expect(lay.rooms.length, d.id).toBe(d.rooms);
       expect(lay.ctx.interactables.filter((i) => i.kind === 'door').length, d.id).toBe(1);
       expect(lay.ctx.interactables.filter((i) => i.kind === 'note').length, d.id).toBe(d.notes);
-      expect(lay.ctx.containers.length, d.id).toBe(d.containers.length);
+      // Story containers keep their fixed ids; furniture adds generic (w:) containers and loose items.
+      expect(lay.ctx.containers.filter((c) => c.id.startsWith('int:')).length, d.id).toBe(d.containers.length);
+      expect(lay.ctx.containers.every((c) => c.id.startsWith('int:') || c.id.startsWith('w:')), d.id).toBe(true);
+      expect(lay.ctx.pickups.length, d.id).toBeGreaterThan(0);
       expect(lay.spots.length, d.id).toBe(d.rooms - 1);
       // Raised rooms (air pockets) sit above the interior water at mean tide.
       const raised = lay.rooms.filter((r) => r.y > 0);

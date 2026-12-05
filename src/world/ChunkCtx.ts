@@ -93,6 +93,12 @@ export interface MarkerSpec {
 
 export class ChunkCtx {
   readonly b = new Map<MatKey, GeoBuilder>();
+  /**
+   * Small furniture and clutter (clutter.ts Frame). Kept apart from the
+   * structure so ChunkManager can draw it only near the camera and leave it
+   * out of far LOD meshes.
+   */
+  readonly pb = new Map<MatKey, GeoBuilder>();
   readonly colliders: { box: AABB; material: string }[] = [];
   readonly containers: ContainerSpec[] = [];
   readonly pickups: PickupSpec[] = [];
@@ -120,6 +126,19 @@ export class ChunkCtx {
     let g = this.b.get(key);
     if (!g) this.b.set(key, (g = new GeoBuilder()));
     return g;
+  }
+
+  /** Builder for small props (see `pb`). */
+  prop(key: MatKey): GeoBuilder {
+    let g = this.pb.get(key);
+    if (!g) this.pb.set(key, (g = new GeoBuilder()));
+    return g;
+  }
+
+  /** Structure and prop builders together (for consumers that draw everything as one). */
+  *builders(): Iterable<[MatKey, GeoBuilder]> {
+    yield* this.b;
+    yield* this.pb;
   }
 
   /** Box with geometry and (optionally) an AABB collider. Rotated boxes get an enclosing AABB. */
