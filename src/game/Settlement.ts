@@ -118,7 +118,7 @@ export class Settlements {
     const ctx = new ChunkCtx();
     drawBuildable(ctx, def, o.x, o.y, o.z, o.rot);
     const group = new THREE.Group();
-    for (const [k, gb] of ctx.b) {
+    for (const [k, gb] of ctx.builders()) {
       if (gb.empty) continue;
       const mesh = new THREE.Mesh(gb.build(), matFor(k));
       mesh.castShadow = this.castShadows && !k.startsWith('glow');
@@ -248,7 +248,7 @@ export class BuildMode {
     this.ghost.clear();
     const ctx = new ChunkCtx();
     drawBuildable(ctx, this.def, 0, 0, 0, 0, false);
-    for (const [, gb] of ctx.b) if (!gb.empty) this.ghost.add(new THREE.Mesh(gb.build(), this.ghostMat));
+    for (const [, gb] of ctx.builders()) if (!gb.empty) this.ghost.add(new THREE.Mesh(gb.build(), this.ghostMat));
   }
 
   private setHighlight(g: THREE.Group | null): void {

@@ -27,7 +27,12 @@ export type Component =
   | 'chemicals'
   | 'alloy'
   | 'corecell'
-  | 'wood';
+  | 'wood'
+  | 'screws'
+  | 'spring'
+  | 'gears'
+  | 'ceramic'
+  | 'oil';
 export const COMPONENTS: readonly Component[] = [
   'steel',
   'copper',
@@ -44,6 +49,11 @@ export const COMPONENTS: readonly Component[] = [
   'alloy',
   'corecell',
   'wood',
+  'screws',
+  'spring',
+  'gears',
+  'ceramic',
+  'oil',
 ];
 
 export type ItemCategory = 'weapon' | 'apparel' | 'aid' | 'junk' | 'ammo' | 'misc' | 'quest' | 'component' | 'thrown';
@@ -97,7 +107,31 @@ export interface ItemDef {
   icon?: string;
   /** Quest items can't be dropped/sold. */
   questItem?: boolean;
+  /** Collectible magazine: reading it gives the series' bonus for this issue for good (data/magazines.ts). */
+  magazine?: { series: string; issue: number };
 }
+
+/** Loot container kinds. The first four have their own mesh; the rest are furniture that is searched. */
+export type ContainerKind =
+  | 'crate'
+  | 'locker'
+  | 'chest'
+  | 'safe'
+  | 'desk'
+  | 'cabinet'
+  | 'fridge'
+  | 'toolbox'
+  | 'trash'
+  | 'bag'
+  | 'register'
+  | 'medkit'
+  | 'ammo'
+  | 'suitcase'
+  | 'wardrobe'
+  | 'barrel'
+  | 'mailbox'
+  | 'vending';
+export const CONTAINER_KINDS: readonly ContainerKind[] = ['crate', 'locker', 'chest', 'safe', 'desk', 'cabinet', 'fridge', 'toolbox', 'trash', 'bag', 'register', 'medkit', 'ammo', 'suitcase', 'wardrobe', 'barrel', 'mailbox', 'vending'];
 
 export interface ThrownInfo {
   damage: number;
@@ -533,7 +567,7 @@ export interface LocationDef {
   /** Spawn groups placed here. */
   /** `requires`: a world flag that must be set (story bosses wait for their quest). */
   spawns?: { enemy: string; count: number; radius?: number; tag?: string; level?: number; requires?: string }[];
-  containers?: { loot: string; offset: [number, number, number]; locked?: number; requiresTide?: 'low' | 'high'; kind?: 'crate' | 'locker' | 'chest' | 'safe'; terminal?: string }[];
+  containers?: { loot: string; offset: [number, number, number]; locked?: number; requiresTide?: 'low' | 'high'; kind?: ContainerKind; terminal?: string }[];
   /** Terminals placed here (offset from pos). */
   terminals?: { id: string; offset: [number, number, number]; yaw?: number }[];
   fastTravel?: boolean;
@@ -571,7 +605,7 @@ export interface InteriorDef {
   raised?: number;
   /** Straight corridors vs. branching (0–1). */
   straight?: number;
-  containers: { loot: string; locked?: number; kind?: 'crate' | 'locker' | 'chest' | 'safe' }[];
+  containers: { loot: string; locked?: number; kind?: ContainerKind }[];
   spawns?: { enemy: string; count: number }[];
   /** Number of lore notes placed (a, b, c …). */
   notes: number;

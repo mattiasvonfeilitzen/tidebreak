@@ -13,6 +13,7 @@ import { perkAvailability, effectiveWeapon, DAMAGE_TYPES, type Derived } from '.
 import { LOCATIONS, BLOCK } from '../data/locations';
 import type { ItemCategory } from '../data/types';
 import { weight, carryCapacity } from '../game/inventory';
+import { taggedIn, toggleTag, magazineProgress } from '../game/loot';
 import { xpForLevel } from '../game/combat';
 import { tideTable, tideLevel, tidePhase, clockString, dayOf } from '../game/time';
 import type { QuestEngine } from '../game/quests';
@@ -236,6 +237,12 @@ export class Pip {
 
   private data(): void {
     const s = this.host.state;
+    const prog = magazineProgress(s).filter((m) => m.read > 0);
+    const mags = h('div', { class: 'mags' }, h('div', { class: 'sect' }, t('pip.magazines')));
+    if (!prog.length) mags.appendChild(h('p', { class: 'dim' }, t('pip.magNone')));
+    for (const m of prog)
+      mags.appendChild(h('div', { class: 'kv' }, h('span', null, `${tr(`magazines.${m.series}.name`)} – ${t('pip.magProgress', { n: m.read, of: m.of })}`), h('b', null, tr(`magazines.${m.series}.bonus`))));
+    this.body.appendChild(mags);
     const logs = Object.keys(s.world.flags)
       .filter((k) => k.startsWith('log:') && s.world.flags[k])
       .map((k) => k.slice(4));
@@ -271,7 +278,7 @@ export class Pip {
         'div',
         { class: `inv-row ${this.selected === st ? 'sel' : ''} ${st.eq ? 'eq' : ''}`, 'data-item': st.id },
         h('span', { class: 'ic' }, d.icon ?? '·'),
-        h('span', { class: 'nm' }, `${stackName(st)}${st.count > 1 ? ` (${st.count})` : ''}${st.mods ? ' ✚' : ''}`),
+        h('span', { class: 'nm' }, `${stackName(st)}${st.count > 1 ? ` (${st.count})` : ''}${st.mods ? ' ✚' : ''}${taggedIn(s, st.id).length ? ' ⌕' : ''}`),
         h('span', { class: 'wt' }, (d.weight * st.count).toFixed(1)),
       );
       row.addEventListener('click', () => {
@@ -311,12 +318,22 @@ export class Pip {
       }
       if (d.thrown) stats.unshift([t('pip.stats.damage'), String(d.thrown.damage)], [t('pip.stats.radius'), `${d.thrown.radius} m`], [t('pip.stats.type'), tr(`dmgType.${d.thrown.type}`)]);
       if (st.mods) stats.push([t('pip.stats.mods'), Object.values(st.mods).map((m) => tr(`mods.${m}.name`)).join(', ')]);
-      if (d.components) stats.push([t('pip.scrap'), Object.entries(d.components).map(([c, n]) => `${tr(`components.${c}`)} ×${n}`).join(', ')]);
+      if (d.components) stats.push([t('pip.scrap'), Object.entries(d.components).map(([c, n]) => `${s.player.tagged.includes(c) ? '⌕ ' : ''}${tr(`components.${c}`)} ×${n}`).join(', ')]);
       detail.appendChild(h('div', { class: 'stats' }, ...stats.map(([k, v]) => h('div', { class: 'kv' }, h('span', null, k), h('b', null, v)))));
       const acts = h('div', { class: 'acts' });
       if (d.weapon) acts.appendChild(button(st.eq === 'weapon' ? t('pip.unequip') : t('pip.equip'), () => this.act(() => this.host.equip(st)), { cls: 'small primary', id: 'pip-equip' }));
       if (d.apparel) acts.appendChild(button(st.eq ? t('pip.takeOff') : t('pip.wear'), () => this.act(() => this.host.wear(st)), { cls: 'small primary', id: 'pip-wear' }));
       if (d.use) acts.appendChild(button(t('pip.use'), () => this.act(() => this.host.use(id)), { cls: 'small primary', id: 'pip-use' }));
+      if (d.magazine) {
+        const read = s.player.read.includes(id);
+        acts.appendChild(button(read ? t('pip.alreadyRead') : t('pip.read'), () => this.act(() => this.host.use(id)), { cls: 'small primary', disabled: read, id: 'pip-read' }));
+      }
+      const comps = d.componentOf ? [d.componentOf] : Object.keys(d.components ?? {});
+      if (comps.length) {
+        const tags = h('div', { class: 'tags', title: t('pip.tagHint') }, h('span', { class: 'dim' }, `${t('pip.tagFor')}: `));
+        for (const c of comps) tags.appendChild(button(`${s.player.tagged.includes(c) ? '⌕ ' : ''}${tr(`components.${c}`)}`, () => this.act(() => toggleTag(s, c)), { cls: `small ${s.player.tagged.includes(c) ? 'active' : ''}` }));
+        detail.appendChild(tags);
+      }
       if (d.category === 'junk') acts.appendChild(button(t('pip.scrap'), () => this.act(() => this.host.scrap(id)), { cls: 'small' }));
       if (!d.questItem && !st.eq) acts.appendChild(button(t('pip.drop'), () => this.act(() => this.host.drop(st)), { cls: 'small' }));
       detail.appendChild(acts);

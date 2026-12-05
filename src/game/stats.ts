@@ -26,12 +26,13 @@
  *   loot               extra loot luck               sneak          fraction less visible
  *   sneakDmg           +sneak attack multiplier      heal / limbHeal  healing item efficiency
  *   buffTime           fraction longer chem buffs    xp             +fraction XP
+ *   scrap              chance of a bonus component per type when scrapping (magazines)
  *   settlerHappiness / settlementSupply             settlement bonuses
  *   boatSpeed / boatArmor / coreDrain / companionDmg  used by later systems (boat, suit, companions)
  */
 import { suitStats } from './suit';
 import { ATTRIBUTES, type AttributeId, type GameStateData, type ItemStack } from '../state/GameState';
-import { ITEM, PERK, MOD, BUFF, LEGENDARY, COMPANION } from '../data';
+import { ITEM, PERK, MOD, BUFF, LEGENDARY, COMPANION, MAGAZINE } from '../data';
 import { modEffect } from '../data/companions';
 import type { DamageType, StatMods, WeaponDef, ModDef } from '../data/types';
 
@@ -44,6 +45,17 @@ export type ArmorSlot = (typeof ARMOR_SLOTS)[number];
 export function addMods(into: Record<string, number>, m: StatMods | undefined, mul = 1): void {
   if (!m) return;
   for (const [k, v] of Object.entries(m)) if (v) into[k] = (into[k] ?? 0) + v * mul;
+}
+
+/** Summed bonuses from every magazine issue read (data/magazines.ts). */
+export function magazineStats(s: GameStateData): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const id of s.player.read ?? []) {
+    const m = ITEM.get(id)?.magazine;
+    const series = m ? MAGAZINE.get(m.series) : undefined;
+    if (series) addMods(out, series.per);
+  }
+  return out;
 }
 
 /** Summed stat modifiers from perk ranks. */
@@ -130,6 +142,7 @@ export function derive(s: GameStateData): Derived {
   for (const t of DAMAGE_TYPES) app.dr[t] += suit.dr[t];
   addMods(mods, buffStats(s));
   addMods(mods, companionStats(s));
+  addMods(mods, magazineStats(s));
   const attrs = {} as Record<AttributeId, number>;
   for (const a of ATTRIBUTES) attrs[a] = Math.max(1, Math.min(15, s.player.attributes[a] + (mods[`attr.${a}`] ?? 0)));
   const dr = { ...app.dr };

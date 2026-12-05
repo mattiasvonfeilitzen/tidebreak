@@ -40,6 +40,12 @@ export const VENDORS: VendorDef[] = [
       { item: 'kelp_raw', min: 3, max: 8 },
       { item: 'potato', min: 1, max: 4 },
       { item: 'saltrush', min: 0, max: 2 },
+      { item: 'canned_beans', min: 0, max: 3 },
+      { item: 'salt_cola', min: 1, max: 4 },
+      { item: 'c_screws', min: 2, max: 6, chance: 0.8 },
+      { item: 'c_spring', min: 1, max: 4, chance: 0.7 },
+      { item: 'c_oil', min: 1, max: 3, chance: 0.6 },
+      { item: 'screw_box', min: 0, max: 2 },
     ],
   },
   {
@@ -71,6 +77,8 @@ export const VENDORS: VendorDef[] = [
       { item: 'c_fiberoptics', min: 1, max: 3, chance: 0.6 },
       { item: 'c_alloy', min: 1, max: 2, chance: 0.4 },
       { item: 'c_corecell', min: 1, max: 1, chance: 0.15 },
+      { item: 'c_gears', min: 1, max: 4, chance: 0.8 },
+      { item: 'c_ceramic', min: 2, max: 5, chance: 0.6 },
     ],
   },
   {

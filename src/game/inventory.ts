@@ -123,10 +123,21 @@ export function payComponents(inv: ItemStack[], cost: Partial<Record<Component, 
 }
 
 /** Break a junk item into loose components. */
-export function scrap(inv: ItemStack[], id: string): boolean {
+/**
+ * Break one junk item into components. `bonus` (Skrotbladet, 0–1) is the
+ * chance per component type of one extra unit; `roll` supplies the dice.
+ * The number of bonus units is added to `out.extra` when given.
+ */
+export function scrap(inv: ItemStack[], id: string, bonus = 0, roll: () => number = Math.random, out?: { extra: number }): boolean {
   const d = ITEM.get(id);
   if (!d?.components || remove(inv, id, 1) !== 1) return false;
-  for (const [c, n] of Object.entries(d.components)) add(inv, `c_${c}`, n);
+  let extra = 0;
+  for (const [c, n] of Object.entries(d.components)) {
+    const more = bonus > 0 && roll() < bonus ? 1 : 0;
+    extra += more;
+    add(inv, `c_${c}`, n + more);
+  }
+  if (out) out.extra += extra;
   return true;
 }
 

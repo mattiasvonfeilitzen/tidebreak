@@ -297,6 +297,17 @@ export class Kit {
     return this;
   }
 
+  /** Append a free-form mesh (or geometry) keeping its per-vertex colours. */
+  mesh(s: Key, g: Acc | THREE.BufferGeometry): this {
+    const geo = g instanceof Acc ? g.geometry() : g;
+    const b = this.on(s);
+    const base = b.vertexCount;
+    b.geo(geo, 0, 0, 0, '#ffffff');
+    const col = geo.getAttribute('color');
+    if (col) for (let i = 0; i < col.count; i++) for (let c = 0; c < 3; c++) b.col[(base + i) * 3 + c] = col.getComponent(i, c);
+    return this;
+  }
+
   /** Meshes (one per surface) with the tone pass applied. */
   meshes(tone: Tone = {}): THREE.Mesh[] {
     const out: THREE.Mesh[] = [];
@@ -316,6 +327,178 @@ export class Kit {
   into<T extends THREE.Object3D>(parent: T, tone?: Tone): T {
     for (const m of this.meshes(tone)) parent.add(m);
     return parent;
+  }
+}
+
+const _t = new THREE.Vector3(),
+  _n = new THREE.Vector3(),
+  _b = new THREE.Vector3(),
+  _u = new THREE.Vector3(),
+  _c = new THREE.Color();
+
+/**
+ * Free-form triangle mesh with a colour per vertex, for shapes no primitive
+ * covers: sculpted heads, lofted garments, hair strands. Hand it to
+ * `Kit.mesh` to merge it into a surface.
+ */
+export class Acc {
+  readonly pos: number[] = [];
+  readonly nor: number[] = [];
+  readonly col: number[] = [];
+  readonly idx: number[] = [];
+
+  get count(): number {
+    return this.pos.length / 3;
+  }
+
+  /** Add a vertex; returns its index. */
+  vert(x: number, y: number, z: number, nx: number, ny: number, nz: number, c: THREE.Color): number {
+    this.pos.push(x, y, z);
+    this.nor.push(nx, ny, nz);
+    this.col.push(c.r, c.g, c.b);
+    return this.count - 1;
+  }
+
+  tri(a: number, b: number, c: number): void {
+    this.idx.push(a, b, c);
+  }
+
+  /** Quad a b c d, counter-clockwise seen from outside. */
+  quad(a: number, b: number, c: number, d: number): void {
+    this.idx.push(a, b, c, a, c, d);
+  }
+
+  /**
+   * Rings of points joined into a surface: `rings[i][j]`, every ring the same
+   * length and wrapping around unless `open`. Rings run so that walking
+   * along a ring then to the next ring is counter-clockwise from outside
+   * (pass `flip` otherwise). Normals are smoothed from the faces.
+   */
+  grid(rings: V3[][], color: THREE.ColorRepresentation | ((i: number, j: number) => THREE.Color), open = false, flip = false): this {
+    const base = this.count;
+    const n = rings[0]!.length;
+    for (let i = 0; i < rings.length; i++)
+      for (let j = 0; j < n; j++) {
+        const p = rings[i]![j]!;
+        const c = typeof color === 'function' ? color(i, j) : _c.set(color);
+        this.vert(p[0], p[1], p[2], 0, 0, 0, c);
+      }
+    const cols = open ? n - 1 : n;
+    for (let i = 0; i < rings.length - 1; i++)
+      for (let j = 0; j < cols; j++) {
+        const a = base + i * n + j,
+          b = base + i * n + ((j + 1) % n),
+          c = base + (i + 1) * n + ((j + 1) % n),
+          d = base + (i + 1) * n + j;
+        if (flip) this.quad(a, d, c, b);
+        else this.quad(a, b, c, d);
+      }
+    this.smooth(base);
+    return this;
+  }
+
+  /** Recompute normals of the vertices from `from` on as the average of their faces. */
+  smooth(from = 0): void {
+    const P = this.pos,
+      N = this.nor;
+    for (let i = from * 3; i < N.length; i++) N[i] = 0;
+    for (let t = 0; t < this.idx.length; t += 3) {
+      const a = this.idx[t]!,
+        b = this.idx[t + 1]!,
+        c = this.idx[t + 2]!;
+      if (a < from && b < from && c < from) continue;
+      _t.set(P[b * 3]! - P[a * 3]!, P[b * 3 + 1]! - P[a * 3 + 1]!, P[b * 3 + 2]! - P[a * 3 + 2]!);
+      _u.set(P[c * 3]! - P[a * 3]!, P[c * 3 + 1]! - P[a * 3 + 1]!, P[c * 3 + 2]! - P[a * 3 + 2]!);
+      _n.crossVectors(_t, _u);
+      for (const v of [a, b, c])
+        if (v >= from) {
+          N[v * 3] += _n.x;
+          N[v * 3 + 1] += _n.y;
+          N[v * 3 + 2] += _n.z;
+        }
+    }
+    for (let v = from; v < this.count; v++) {
+      _n.set(N[v * 3]!, N[v * 3 + 1]!, N[v * 3 + 2]!).normalize();
+      N[v * 3] = _n.x;
+      N[v * 3 + 1] = _n.y;
+      N[v * 3 + 2] = _n.z;
+    }
+  }
+
+  /**
+   * A tube swept through `pts` with a radius per point (or one radius),
+   * closed at both ends. `flat` squashes the cross-section along `up` (the
+   * surface normal for hair lying on a scalp); `sides` sets the roundness.
+   */
+  sweep(pts: V3[], radii: number[] | number, color: THREE.ColorRepresentation | ((i: number) => THREE.Color), o: { sides?: number; flat?: number; up?: V3 | V3[] } = {}): this {
+    const sides = Math.max(3, o.sides ?? 5),
+      flat = o.flat ?? 1;
+    const n = pts.length;
+    if (n < 2) return this;
+    const ring: number[] = [];
+    for (let i = 0; i < n; i++) {
+      const p = pts[i]!,
+        q = pts[Math.min(n - 1, i + 1)]!,
+        r = pts[Math.max(0, i - 1)]!;
+      _t.set(q[0] - r[0], q[1] - r[1], q[2] - r[2]).normalize();
+      const up = o.up ? (Array.isArray(o.up[0]) ? (o.up as V3[])[i]! : (o.up as V3)) : null;
+      if (up) _u.set(up[0], up[1], up[2]);
+      else _u.set(0, 1, 0);
+      if (Math.abs(_u.dot(_t)) > 0.95) _u.set(1, 0, 0);
+      _n.copy(_u).addScaledVector(_t, -_u.dot(_t)).normalize();
+      _b.crossVectors(_t, _n);
+      const rad = typeof radii === 'number' ? radii : radii[i]!;
+      const c = typeof color === 'function' ? color(i) : _c.set(color);
+      for (let s = 0; s < sides; s++) {
+        const a = (s / sides) * Math.PI * 2;
+        const ca = Math.cos(a),
+          sa = Math.sin(a);
+        const ox = _n.x * ca * rad * flat + _b.x * sa * rad,
+          oy = _n.y * ca * rad * flat + _b.y * sa * rad,
+          oz = _n.z * ca * rad * flat + _b.z * sa * rad;
+        const nx = _n.x * ca * flat + _b.x * sa,
+          ny = _n.y * ca * flat + _b.y * sa,
+          nz = _n.z * ca * flat + _b.z * sa;
+        const l = Math.hypot(nx, ny, nz) || 1;
+        ring.push(this.vert(p[0] + ox, p[1] + oy, p[2] + oz, nx / l, ny / l, nz / l, c));
+      }
+    }
+    for (let i = 0; i < n - 1; i++)
+      for (let s = 0; s < sides; s++) {
+        const a = ring[i * sides + s]!,
+          b = ring[i * sides + ((s + 1) % sides)]!,
+          c = ring[(i + 1) * sides + ((s + 1) % sides)]!,
+          d = ring[(i + 1) * sides + s]!;
+        this.quad(a, b, c, d);
+      }
+    // End caps: fans to the end points.
+    for (const [end, k, dir] of [
+      [0, 0, -1],
+      [n - 1, n - 1, 1],
+    ] as const) {
+      const p = pts[end]!,
+        q = pts[end === 0 ? 1 : n - 2]!;
+      _t.set(p[0] - q[0], p[1] - q[1], p[2] - q[2]).normalize();
+      const rad = typeof radii === 'number' ? radii : radii[end]!;
+      const c = typeof color === 'function' ? color(end) : _c.set(color);
+      const tip = this.vert(p[0] + _t.x * rad * 0.5, p[1] + _t.y * rad * 0.5, p[2] + _t.z * rad * 0.5, _t.x, _t.y, _t.z, c);
+      for (let s = 0; s < sides; s++) {
+        const a = ring[k * sides + s]!,
+          b = ring[k * sides + ((s + 1) % sides)]!;
+        if (dir > 0) this.tri(a, b, tip);
+        else this.tri(b, a, tip);
+      }
+    }
+    return this;
+  }
+
+  geometry(): THREE.BufferGeometry {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3));
+    g.setAttribute('normal', new THREE.Float32BufferAttribute(this.nor, 3));
+    g.setAttribute('color', new THREE.Float32BufferAttribute(this.col, 3));
+    g.setIndex(this.idx);
+    return g;
   }
 }
 

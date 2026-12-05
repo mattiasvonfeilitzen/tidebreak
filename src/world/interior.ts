@@ -9,6 +9,8 @@
 import { ChunkCtx, type MatKey } from './ChunkCtx';
 import type { InteriorDef, InteriorTheme } from '../data/types';
 import { Rng } from '../core/Rng';
+import { dressRoom } from './interiorDress';
+import { type Rect, rectOf } from './dressing';
 
 export interface InteriorLayout {
   ctx: ChunkCtx;
@@ -31,74 +33,7 @@ interface Theme {
   strip: MatKey;
   light: string;
   flicker: number;
-  props: ((ctx: ChunkCtx, x: number, y: number, z: number, rng: Rng) => void)[];
-  center?: (ctx: ChunkCtx, x: number, y: number, z: number, rng: Rng, size: number) => void;
 }
-
-// ---------------------------------------------------------------- props
-const shelf = (col: string) => (ctx: ChunkCtx, x: number, y: number, z: number, rng: Rng) => {
-  ctx.box('metal', x, y, z, 2.2, 2.0, 0.7, { color: col, rotY: rng.chance(0.5) ? 0 : Math.PI / 2, jitter: 0.1 });
-  for (let k = 0; k < 3; k++) ctx.geo('prop').box(x + rng.range(-0.7, 0.7), y + 0.5 + k * 0.6, z, 0.3, 0.25, 0.3, { color: rng.pick(['#8a3a2a', '#3a6a4a', '#c8b060', '#5a5a7a']) });
-};
-const crateStack = (ctx: ChunkCtx, x: number, y: number, z: number, rng: Rng) => {
-  for (let k = 0; k < rng.int(1, 3); k++) ctx.box('wood', x + rng.range(-0.2, 0.2), y + k * 0.75, z + rng.range(-0.2, 0.2), 0.9, 0.75, 0.9, { color: '#8a6a44', rotY: rng.range(0, 1), jitter: 0.2 });
-};
-const barrels = (ctx: ChunkCtx, x: number, y: number, z: number, rng: Rng) => {
-  for (let k = 0; k < 3; k++) ctx.cyl('metal', x + rng.range(-0.6, 0.6), y, z + rng.range(-0.6, 0.6), 0.32, 0.32, 0.9, 8, rng.pick(['#2a4a5a', '#7a3a2a', '#4a4a3a']));
-};
-const desk = (ctx: ChunkCtx, x: number, y: number, z: number, rng: Rng) => {
-  ctx.box('wood', x, y, z, 1.6, 0.75, 0.8, { color: '#6a5a4a' });
-  ctx.box('metal', x + rng.range(-0.3, 0.3), y + 0.75, z, 0.5, 0.35, 0.05, { color: '#2a2e30' }, false);
-  ctx.box('cloth', x, y, z + 0.8, 0.5, 0.45, 0.5, { color: '#3a3a44' }, false);
-};
-const labBench = (ctx: ChunkCtx, x: number, y: number, z: number, rng: Rng) => {
-  ctx.box('metal', x, y, z, 2.0, 0.9, 0.8, { color: '#c8d0d4' });
-  for (let k = 0; k < 3; k++) ctx.geo('glowCyan').cylinder(x - 0.6 + k * 0.5, y + 0.9, z, 0.07, 0.07, 0.25, 6, '#fff');
-  if (rng.chance(0.5)) ctx.box('glowCyan', x + 0.6, y + 0.9, z - 0.3, 0.5, 0.35, 0.04, { color: '#bff' }, false);
-};
-const tank = (ctx: ChunkCtx, x: number, y: number, z: number, rng: Rng) => {
-  ctx.cyl('metal', x, y, z, 0.7, 0.7, 0.3, 10, '#6a7276');
-  ctx.cyl('glowCyan', x, y + 0.3, z, 0.6, 0.6, 1.9, 10, rng.pick(['#4af', '#6fa', '#8ff']), true, 'metal');
-  ctx.cyl('metal', x, y + 2.2, z, 0.7, 0.7, 0.3, 10, '#6a7276');
-};
-const pipes = (ctx: ChunkCtx, x: number, y: number, z: number, rng: Rng) => {
-  for (let k = 0; k < 3; k++) ctx.cyl('metal', x + (k - 1) * 0.5, y, z, 0.18, 0.18, rng.range(2.4, 3.2), 6, '#5a5e5a', k === 1);
-  ctx.box('glowRed', x, y + 1.2, z + 0.25, 0.2, 0.2, 0.05, {}, false);
-};
-const bunk = (ctx: ChunkCtx, x: number, y: number, z: number, rng: Rng) => {
-  ctx.box('metal', x, y, z, 2.0, 0.5, 0.9, { color: '#5a5a54' });
-  ctx.box('cloth', x, y + 0.5, z, 1.9, 0.15, 0.85, { color: rng.pick(['#5a5a6a', '#6a4a3a', '#3a4a5a']) }, false);
-  ctx.box('metal', x, y + 1.4, z, 2.0, 0.1, 0.9, { color: '#5a5a54' }, false);
-};
-const coffin = (ctx: ChunkCtx, x: number, y: number, z: number, rng: Rng) => {
-  ctx.box('wood', x, y, z, 0.8, 0.6, 2.0, { color: '#2a1e18', rotY: rng.range(-0.2, 0.2) });
-  ctx.geo('glowWarm').cylinder(x + 0.6, y, z + 0.9, 0.05, 0.05, 0.3, 5, '#fff');
-};
-const candles = (ctx: ChunkCtx, x: number, y: number, z: number, rng: Rng) => {
-  for (let k = 0; k < 6; k++) ctx.geo('glowWarm').cylinder(x + rng.range(-0.8, 0.8), y, z + rng.range(-0.8, 0.8), 0.05, 0.05, rng.range(0.15, 0.4), 5, '#fff');
-  ctx.box('cloth', x, y + 0.01, z, 1.8, 0.02, 1.8, { color: '#141414' }, false);
-};
-const kelpClump = (ctx: ChunkCtx, x: number, y: number, z: number, rng: Rng) => {
-  for (let k = 0; k < 5; k++) ctx.geo('cloth').box(x + rng.range(-0.8, 0.8), y, z + rng.range(-0.8, 0.8), 0.15, rng.range(0.8, 2.2), 0.4, { color: '#3c5a2a', rotY: rng.range(0, 3) });
-};
-const whiteCrate = (ctx: ChunkCtx, x: number, y: number, z: number) => {
-  ctx.box('metal', x, y, z, 1.6, 1.1, 1.1, { color: '#e6eaec' });
-  ctx.box('glowCyan', x, y + 0.5, z + 0.56, 1.5, 0.06, 0.01, {}, false);
-};
-const seats = (ctx: ChunkCtx, x: number, y: number, z: number) => {
-  for (let k = 0; k < 3; k++) {
-    ctx.box('cloth', x - 1 + k, y, z, 0.8, 0.5, 0.7, { color: '#4a5a6a' });
-    ctx.box('cloth', x - 1 + k, y + 0.5, z - 0.3, 0.8, 0.7, 0.12, { color: '#4a5a6a' }, false);
-  }
-};
-const bench = (ctx: ChunkCtx, x: number, y: number, z: number) => {
-  ctx.box('wood', x, y, z, 2.4, 0.45, 0.6, { color: '#6a5a44' });
-  ctx.box('wood', x, y + 0.45, z - 0.25, 2.4, 0.5, 0.1, { color: '#6a5a44' }, false);
-};
-const fireBarrel = (ctx: ChunkCtx, x: number, y: number, z: number) => {
-  ctx.cyl('metal', x, y, z, 0.35, 0.35, 0.9, 8, '#3a2a22');
-  ctx.geo('glowWarm').cylinder(x, y + 0.9, z, 0.3, 0.05, 0.4, 6, '#fff');
-};
 
 const THEMES: Record<InteriorTheme, Theme> = {
   metro: {
@@ -110,11 +45,6 @@ const THEMES: Record<InteriorTheme, Theme> = {
     strip: 'glowWarm',
     light: '#ffd8a0',
     flicker: 0.6,
-    props: [(c, x, y, z) => bench(c, x, y, z), shelf('#6a6a60'), crateStack, kelpClump],
-    center: (c, x, y, z, rng) => {
-      for (const s of [-1, 1]) c.box('concrete', x + s * 2.5, y, z, 0.7, 3.6, 0.7, { color: '#9a968a' });
-      if (rng.chance(0.4)) c.box('glowCyan', x, y + 2.6, z, 2.4, 0.4, 0.06, { color: '#6af' }, false);
-    },
   },
   pump: {
     cell: 11,
@@ -125,12 +55,6 @@ const THEMES: Record<InteriorTheme, Theme> = {
     strip: 'glowWarm',
     light: '#ffc080',
     flicker: 0.4,
-    props: [pipes, barrels, shelf('#5a5a50'), crateStack],
-    center: (c, x, y, z, rng) => {
-      c.cyl('metal', x, y, z, 1.4, 1.4, 2.4, 12, '#4a5a5a');
-      c.geo('metal').cylinder(x, y + 2.4, z, 0.4, 0.4, 1.2, 8, '#5a6a6a');
-      if (rng.chance(0.5)) c.box('glowRed', x + 1.42, y + 1.4, z, 0.04, 0.3, 0.3, {}, false);
-    },
   },
   hull: {
     cell: 10,
@@ -141,7 +65,6 @@ const THEMES: Record<InteriorTheme, Theme> = {
     strip: 'glowRed',
     light: '#ff9060',
     flicker: 0.7,
-    props: [pipes, barrels, crateStack, bunk],
   },
   fortress: {
     cell: 10,
@@ -152,13 +75,6 @@ const THEMES: Record<InteriorTheme, Theme> = {
     strip: 'glowWarm',
     light: '#ff9a4a',
     flicker: 0.8,
-    props: [bunk, barrels, crateStack, (c, x, y, z) => fireBarrel(c, x, y, z)],
-    center: (c, x, y, z, rng) => {
-      if (rng.chance(0.5)) {
-        c.box('wood', x, y, z, 2.6, 0.8, 1.2, { color: '#5a4030' });
-        c.geo('prop').box(x, y + 0.8, z, 0.4, 0.2, 0.3, { color: '#c8a03a' });
-      }
-    },
   },
   lab: {
     cell: 11,
@@ -169,10 +85,6 @@ const THEMES: Record<InteriorTheme, Theme> = {
     strip: 'glowCyan',
     light: '#a0f0ff',
     flicker: 0.3,
-    props: [labBench, tank, shelf('#c0c8cc'), desk],
-    center: (c, x, y, z, rng) => {
-      if (rng.chance(0.4)) tank(c, x, y, z, rng);
-    },
   },
   sub: {
     cell: 7,
@@ -183,7 +95,6 @@ const THEMES: Record<InteriorTheme, Theme> = {
     strip: 'glowRed',
     light: '#ff6040',
     flicker: 0.5,
-    props: [bunk, pipes, shelf('#4a5254')],
   },
   office: {
     cell: 12,
@@ -194,11 +105,6 @@ const THEMES: Record<InteriorTheme, Theme> = {
     strip: 'glowWarm',
     light: '#fff0d8',
     flicker: 0.2,
-    props: [desk, desk, shelf('#8a8a84'), (c, x, y, z, rng) => c.cyl('prop', x, y, z, 0.35, 0.3, 0.6, 8, rng.pick(['#3a5a3a', '#6a5a3a']))],
-    center: (c, x, y, z) => {
-      c.box('wood', x, y, z, 3.4, 0.75, 1.4, { color: '#5a4434' });
-      for (const s of [-1, 1]) for (let k = -1; k <= 1; k++) c.box('cloth', x + k * 1.1, y, z + s * 1.2, 0.5, 0.45, 0.5, { color: '#2a2a30' }, false);
-    },
   },
   crypt: {
     cell: 9,
@@ -209,13 +115,6 @@ const THEMES: Record<InteriorTheme, Theme> = {
     strip: 'glowWarm',
     light: '#ff8a4a',
     flicker: 0.9,
-    props: [coffin, candles, kelpClump, coffin],
-    center: (c, x, y, z, rng) => {
-      if (rng.chance(0.6)) {
-        c.box('concrete', x, y, z, 1.6, 0.9, 1.0, { color: '#2a2a28' });
-        candles(c, x, y + 0.9, z, rng);
-      }
-    },
   },
   cellar: {
     cell: 8,
@@ -226,7 +125,6 @@ const THEMES: Record<InteriorTheme, Theme> = {
     strip: 'glowWarm',
     light: '#ffd0a0',
     flicker: 0.6,
-    props: [shelf('#6a5a44'), crateStack, kelpClump, (c, x, y, z) => c.box('metal', x, y, z, 0.7, 0.9, 0.7, { color: '#d8d8d0' })],
   },
   store: {
     cell: 10,
@@ -237,8 +135,6 @@ const THEMES: Record<InteriorTheme, Theme> = {
     strip: 'glowWarm',
     light: '#fff0c8',
     flicker: 0.5,
-    props: [shelf('#7a8a8a'), crateStack, shelf('#7a8a8a'), barrels],
-    center: (c, x, y, z) => c.box('wood', x, y, z, 1.4, 0.15, 1.4, { color: '#8a6a44' }),
   },
   konsortiet: {
     cell: 11,
@@ -249,13 +145,6 @@ const THEMES: Record<InteriorTheme, Theme> = {
     strip: 'glowCyan',
     light: '#c0f4ff',
     flicker: 0.1,
-    props: [(c, x, y, z) => whiteCrate(c, x, y, z), desk, (c, x, y, z) => whiteCrate(c, x, y, z), shelf('#c8ccd0')],
-    center: (c, x, y, z, rng) => {
-      if (rng.chance(0.5)) {
-        for (const s of [-1, 1]) c.box('metal', x + s * 1.2, y, z, 0.3, 2.6, 0.3, { color: '#e6eaec' });
-        c.box('glowCyan', x, y + 2.6, z, 2.7, 0.2, 0.3, {}, false);
-      }
-    },
   },
   gondola: {
     cell: 9,
@@ -266,7 +155,6 @@ const THEMES: Record<InteriorTheme, Theme> = {
     strip: 'glowWarm',
     light: '#ffd8a0',
     flicker: 0.8,
-    props: [(c, x, y, z) => seats(c, x, y, z), crateStack, (c, x, y, z) => whiteCrate(c, x, y, z), barrels],
   },
 };
 
@@ -417,23 +305,26 @@ export function buildInterior(def: InteriorDef, index: number): InteriorLayout {
     yaw: Math.atan2(DIRS[exitDir]![0], DIRS[exitDir]![1]),
   };
 
-  // Corners: props, containers, notes. Corner (sx, sz) of room k.
-  const corners: { k: number; x: number; z: number }[] = [];
+  // Corners: story containers and notes. Corner (sx, sz) of room k.
+  const corners: { k: number; x: number; z: number; sx: number; sz: number }[] = [];
   cells.forEach((c, k) => {
-    for (const sx of [-1, 1]) for (const sz of [-1, 1]) corners.push({ k, x: cx(c) + sx * (S / 2 - 1.5), z: cz(c) + sz * (S / 2 - 1.5) });
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) corners.push({ k, x: cx(c) + sx * (S / 2 - 1.5), z: cz(c) + sz * (S / 2 - 1.5), sx, sz });
   });
   const free = corners.filter((q) => q.k !== 0 || Math.hypot(q.x - spawn.x, q.z - spawn.z) > 2.5);
+  const used: typeof corners = [];
   const take = (pred: (q: (typeof free)[number]) => boolean) => {
     const opts = free.filter(pred);
     if (!opts.length) return null;
     const q = rng.pick(opts);
     free.splice(free.indexOf(q), 1);
+    used.push(q);
     return q;
   };
   def.containers.forEach((cd, n) => {
     const q = take((p) => p.k > 0) ?? take(() => true);
     if (!q) return;
-    ctx.containers.push({ id: `int:${def.id}:c${n}`, loot: cd.loot, x: q.x, y: oy + floorOf(q.k), z: q.z, yaw: 0, kind: cd.kind ?? 'crate', locked: cd.locked });
+    // Turned to face the room centre so the front is reachable.
+    ctx.containers.push({ id: `int:${def.id}:c${n}`, loot: cd.loot, x: q.x, y: oy + floorOf(q.k), z: q.z, yaw: Math.atan2(-q.sx, -q.sz), kind: cd.kind ?? 'crate', locked: cd.locked });
   });
   for (let n = 0; n < def.notes; n++) {
     const q = take((p) => p.k > 0 && p.k % 2 === n % 2) ?? take(() => true);
@@ -444,13 +335,67 @@ export function buildInterior(def: InteriorDef, index: number): InteriorLayout {
     const letter = String.fromCharCode(97 + n);
     ctx.interactables.push({ id: `note:${def.id}:${letter}`, kind: 'note', x: q.x, y: y + 0.9, z: q.z, data: { interior: def.id, note: letter } });
   }
-  for (const q of free) if (rng.chance(0.9)) rng.pick(th.props)(ctx, q.x, oy + floorOf(q.k), q.z, rng);
+
+  // Furniture, junk and loose loot per room, keeping doors, stairs, story corners and the spawn clear.
+  const side = (c: Cell, d: number, width: number, depth: number): Rect => {
+    const [dx, dz] = DIRS[d]!;
+    const off = S / 2 - 0.15 - depth / 2;
+    return rectOf(cx(c) + dx * off, cz(c) + dz * off, dx ? depth : width, dx ? width : depth);
+  };
   cells.forEach((c, k) => {
-    if (k > 0 && th.center && rng.chance(0.6)) th.center(ctx, cx(c), oy + floorOf(k), cz(c), rng, S);
+    const fy = floorOf(k);
+    const keep: Rect[] = [];
+    const doors: number[] = [];
+    for (let d = 0; d < 4; d++) {
+      const nk = at.get(`${c.i + DIRS[d]![0]},${c.j + DIRS[d]![1]}`);
+      const exit = k === 0 && d === exitDir;
+      if (!exit && (nk === undefined || !linked(k, nk))) continue;
+      doors.push(d);
+      keep.push(side(c, d, DOOR + 1.4, exit ? 2.6 : 1.5));
+      if (nk !== undefined && floorOf(nk) > fy + 0.01) {
+        const n = Math.ceil((floorOf(nk) - fy) / 0.4);
+        const depth = Math.min(0.55, (S / 2 - 0.8) / n);
+        keep.push(side(c, d, DOOR + 0.8, n * depth + 1.4));
+      }
+    }
+    for (const q of used) if (q.k === k) keep.push(rectOf(q.x - q.sx * 0.2, q.z - q.sz * 0.2, 2.0, 2.0));
+    if (k === 0) keep.push(rectOf(spawn.x, spawn.z, 1.6, 1.6));
+    dressRoom(ctx, {
+      x: cx(c),
+      z: cz(c),
+      y: oy + fy,
+      S,
+      ceil: H - fy,
+      theme: def.theme,
+      keep,
+      doors,
+      wet: !!def.water && def.water.level > fy + 0.2,
+      seed: def.seed * 31 + k * 977 + 5,
+    });
   });
 
+  // Enemy spots near room centres, nudged off any furniture.
+  const clear = (x: number, y: number, z: number) =>
+    !ctx.colliders.some((c) => x + 0.45 > c.box.minX && x - 0.45 < c.box.maxX && z + 0.45 > c.box.minZ && z - 0.45 < c.box.maxZ && y + 1.6 > c.box.minY && y + 0.3 < c.box.maxY);
   const spots = cells
-    .map((c, k) => ({ x: cx(c) + rng.range(-1.5, 1.5), y: oy + floorOf(k), z: cz(c) + rng.range(-1.5, 1.5), k }))
+    .map((c, k) => {
+      const y = oy + floorOf(k);
+      let x = cx(c) + rng.range(-1.5, 1.5),
+        z = cz(c) + rng.range(-1.5, 1.5);
+      if (!clear(x, y, z)) {
+        search: for (let r = 0.8; r < S / 2 - 1; r += 0.8)
+          for (let a = 0; a < 8; a++) {
+            const tx = cx(c) + Math.cos((a * Math.PI) / 4) * r,
+              tz = cz(c) + Math.sin((a * Math.PI) / 4) * r;
+            if (clear(tx, y, tz)) {
+              x = tx;
+              z = tz;
+              break search;
+            }
+          }
+      }
+      return { x, y, z, k };
+    })
     .filter((s) => s.k > 0)
     .sort((a, b) => b.k - a.k)
     .map(({ x, y, z }) => ({ x, y, z }));

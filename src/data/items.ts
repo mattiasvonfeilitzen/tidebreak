@@ -3,6 +3,7 @@
  * Junk weights/values are tuned so a full pack of junk ≈ 150–250 caps.
  */
 import { COMPONENTS, type Component, type ItemDef } from './types';
+import { MAGAZINES } from './magazines';
 
 export const ITEMS: ItemDef[] = [
   // ---------------------------------------------------------------- weapons (inventory representation)
@@ -110,20 +111,97 @@ export const ITEMS: ItemDef[] = [
   { id: 'drone_scrap', category: 'junk', weight: 1, value: 20, components: { aluminium: 2, circuitry: 1, battery: 1 }, icon: '⌬' },
   { id: 'crab_shell', category: 'junk', weight: 1.5, value: 6, components: { chemicals: 1, glue: 1 }, icon: '◓' },
   { id: 'pipe_section', category: 'junk', weight: 1.4, value: 4, components: { steel: 2 }, icon: '═' },
-  { id: 'gear_set', category: 'junk', weight: 0.5, value: 9, components: { steel: 2, aluminium: 1 }, icon: '⚙' },
-  { id: 'old_phone', category: 'junk', weight: 0.2, value: 14, components: { circuitry: 1, glass: 1, battery: 1 }, icon: '▯' },
+  { id: 'gear_set', category: 'junk', weight: 0.5, value: 10, components: { gears: 2, steel: 1 }, icon: '⚙' },
+  { id: 'old_phone', category: 'junk', weight: 0.2, value: 16, components: { circuitry: 1, glass: 1, battery: 1, screws: 1 }, icon: '▯' },
   { id: 'rope_coil', category: 'junk', weight: 1, value: 5, components: { cloth: 2, rubber: 1 }, icon: '◎' },
   { id: 'alloy_fragment', category: 'junk', weight: 0.8, value: 45, components: { alloy: 1 }, icon: '◆' },
   { id: 'dead_corecell', category: 'junk', weight: 1, value: 40, components: { corecell: 1, battery: 1 }, icon: '⬢' },
   { id: 'toy_boat', category: 'junk', weight: 0.3, value: 3, components: { plastic: 1, wood: 1 }, icon: '⛵' },
-  { id: 'ceramic_mug', category: 'junk', weight: 0.4, value: 2, components: { glass: 1 }, icon: '☕' },
+  { id: 'ceramic_mug', category: 'junk', weight: 0.4, value: 2, components: { ceramic: 1 }, icon: '☕' },
+  // ---------------------------------------------------------------- junk: the drowned city's households, shops and workshops (phase 9)
+  { id: 'kettle', category: 'junk', weight: 1, value: 6, components: { steel: 2, aluminium: 1 }, icon: '◒' },
+  { id: 'cooking_pot', category: 'junk', weight: 1.2, value: 6, components: { aluminium: 3 }, icon: '◡' },
+  { id: 'frying_pan', category: 'junk', weight: 1.4, value: 5, components: { steel: 3 }, icon: '◍' },
+  { id: 'cutlery', category: 'junk', weight: 0.3, value: 3, components: { steel: 1, aluminium: 1 }, icon: '⑂' },
+  { id: 'toaster', category: 'junk', weight: 1.5, value: 11, components: { steel: 2, copper: 1, spring: 1, screws: 1 }, icon: '▤' },
+  { id: 'hot_plate', category: 'junk', weight: 2, value: 12, components: { steel: 2, copper: 2, ceramic: 1 }, icon: '▭' },
+  { id: 'desk_fan', category: 'junk', weight: 1.5, value: 14, components: { gears: 1, copper: 1, screws: 1, plastic: 1, steel: 1 }, icon: '✣' },
+  { id: 'alarm_clock', category: 'junk', weight: 0.5, value: 11, components: { gears: 1, spring: 1, glass: 1, steel: 1 }, icon: '◷' },
+  { id: 'desk_lamp', category: 'junk', weight: 1, value: 9, components: { copper: 1, glass: 1, steel: 1, screws: 1 }, icon: '⌒' },
+  { id: 'light_bulb', category: 'junk', weight: 0.1, value: 4, components: { glass: 1, copper: 1 }, icon: '◌' },
+  { id: 'dinner_plate', category: 'junk', weight: 0.4, value: 2, components: { ceramic: 2 }, icon: '○' },
+  { id: 'teapot', category: 'junk', weight: 0.8, value: 5, components: { ceramic: 3 }, icon: '◓' },
+  { id: 'flower_vase', category: 'junk', weight: 1, value: 4, components: { ceramic: 3 }, icon: '⚱' },
+  { id: 'ashtray', category: 'junk', weight: 0.4, value: 2, components: { glass: 2 }, icon: '◎' },
+  { id: 'wine_bottle', category: 'junk', weight: 0.5, value: 2, components: { glass: 2 }, icon: '▯' },
+  { id: 'soda_bottle', category: 'junk', weight: 0.3, value: 1, components: { glass: 1 }, icon: '▯' },
+  { id: 'picture_frame', category: 'junk', weight: 0.5, value: 4, components: { wood: 1, glass: 1 }, icon: '▣' },
+  { id: 'teddy_bear', category: 'junk', weight: 0.4, value: 3, components: { cloth: 2 }, icon: '☻' },
+  { id: 'paperback', category: 'junk', weight: 0.4, value: 2, components: { cloth: 1 }, icon: '▤' },
+  { id: 'hairdryer', category: 'junk', weight: 0.8, value: 9, components: { plastic: 2, copper: 1, screws: 1 }, icon: '⌐' },
+  { id: 'perfume_bottle', category: 'junk', weight: 0.2, value: 7, components: { glass: 1, chemicals: 1 }, icon: '⚱' },
+  { id: 'pill_bottle', category: 'junk', weight: 0.1, value: 2, components: { plastic: 1 }, icon: '▮' },
+  { id: 'antifreeze', category: 'junk', weight: 1, value: 11, components: { chemicals: 3, plastic: 1 }, icon: '⚗' },
+  { id: 'paint_can', category: 'junk', weight: 1.2, value: 7, components: { steel: 1, chemicals: 2 }, icon: '◙' },
+  { id: 'oil_can', category: 'junk', weight: 0.8, value: 10, components: { oil: 2, steel: 1 }, icon: '◘' },
+  { id: 'motor_oil', category: 'junk', weight: 1.2, value: 14, components: { oil: 3, plastic: 1 }, icon: '▥' },
+  { id: 'cooking_oil', category: 'junk', weight: 0.6, value: 8, components: { oil: 2, glass: 1 }, icon: '▯' },
+  { id: 'screwdriver', category: 'junk', weight: 0.3, value: 5, components: { steel: 1, plastic: 1 }, icon: '/' },
+  { id: 'claw_hammer', category: 'junk', weight: 1, value: 6, components: { steel: 2, wood: 1 }, icon: '⚒' },
+  { id: 'pliers', category: 'junk', weight: 0.4, value: 7, components: { steel: 2, spring: 1 }, icon: '✂' },
+  { id: 'hand_drill', category: 'junk', weight: 2, value: 15, components: { steel: 2, gears: 2, screws: 1 }, icon: '⚙' },
+  { id: 'screw_box', category: 'junk', weight: 0.3, value: 13, components: { screws: 4 }, icon: '▪' },
+  { id: 'coil_spring', category: 'junk', weight: 0.5, value: 10, components: { spring: 3 }, icon: '§' },
+  { id: 'padlock', category: 'junk', weight: 0.4, value: 6, components: { steel: 2, spring: 1 }, icon: '⌂' },
+  { id: 'flashlight', category: 'junk', weight: 0.5, value: 11, components: { aluminium: 1, glass: 1, battery: 1 }, icon: '⊸' },
+  { id: 'spark_plug', category: 'junk', weight: 0.1, value: 5, components: { ceramic: 1, copper: 1 }, icon: '⊥' },
+  { id: 'fishing_reel', category: 'junk', weight: 0.6, value: 11, components: { gears: 2, spring: 1, aluminium: 1 }, icon: '◉' },
+  { id: 'buoy_float', category: 'junk', weight: 0.8, value: 3, components: { plastic: 3 }, icon: '●' },
+  { id: 'life_vest', category: 'junk', weight: 1.2, value: 6, components: { cloth: 2, plastic: 2 }, icon: '⛉' },
+  { id: 'inner_tube', category: 'junk', weight: 1.5, value: 7, components: { rubber: 4 }, icon: '◯' },
+  { id: 'oil_lantern', category: 'junk', weight: 1.2, value: 10, components: { steel: 1, glass: 2, oil: 1 }, icon: '♁' },
+  { id: 'radio_set', category: 'junk', weight: 2, value: 22, components: { circuitry: 1, copper: 2, plastic: 2, screws: 1 }, icon: '▦' },
+  { id: 'typewriter', category: 'junk', weight: 6, value: 26, components: { steel: 4, gears: 3, spring: 3, screws: 2 }, icon: '⌨' },
+  { id: 'desk_phone', category: 'junk', weight: 1.5, value: 11, components: { plastic: 2, copper: 2, spring: 1 }, icon: '☎' },
+  { id: 'keyboard', category: 'junk', weight: 0.8, value: 13, components: { plastic: 2, circuitry: 1 }, icon: '⌨' },
+  { id: 'headphones', category: 'junk', weight: 0.4, value: 9, components: { plastic: 1, copper: 1, rubber: 1 }, icon: '∩' },
+  { id: 'camera', category: 'junk', weight: 0.8, value: 18, components: { glass: 2, gears: 1, screws: 1, plastic: 1 }, icon: '◘' },
+  { id: 'binoculars', category: 'junk', weight: 1, value: 20, components: { glass: 3, aluminium: 1, screws: 1 }, icon: '∞' },
+  { id: 'vacuum_tube', category: 'junk', weight: 0.1, value: 9, components: { glass: 1, copper: 2 }, icon: '⌂' },
+  { id: 'solar_cell', category: 'junk', weight: 0.6, value: 22, components: { glass: 1, circuitry: 1, copper: 1 }, icon: '▦' },
+  { id: 'fan_motor', category: 'junk', weight: 2, value: 18, components: { copper: 3, gears: 1, steel: 2 }, icon: '⚙' },
+  { id: 'game_cartridge', category: 'junk', weight: 0.1, value: 7, components: { plastic: 1, copper: 1 }, icon: '▬' },
+  { id: 'dice_pair', category: 'junk', weight: 0.05, value: 1, components: { plastic: 1 }, icon: '⚄' },
+  { id: 'chess_set', category: 'junk', weight: 1, value: 6, components: { wood: 3 }, icon: '♜' },
+  { id: 'globe', category: 'junk', weight: 1.5, value: 8, components: { plastic: 2, steel: 1, screws: 1 }, icon: '◍' },
+  { id: 'wall_clock', category: 'junk', weight: 1, value: 11, components: { gears: 2, glass: 1, spring: 1 }, icon: '◷' },
+  { id: 'pocket_watch', category: 'junk', weight: 0.1, value: 24, components: { gears: 1, spring: 1, glass: 1 }, icon: '◴' },
+  { id: 'harmonica', category: 'junk', weight: 0.2, value: 6, components: { steel: 1, aluminium: 1 }, icon: '▭' },
+  { id: 'cigarettes', category: 'junk', weight: 0.1, value: 9, components: { cloth: 1 }, icon: '▬' },
+  { id: 'conch_shell', category: 'junk', weight: 0.4, value: 4, components: { ceramic: 1 }, icon: '◕' },
+  { id: 'ship_bell', category: 'junk', weight: 3, value: 28, components: { copper: 4, steel: 1 }, icon: '⍝' },
+  { id: 'pulley_block', category: 'junk', weight: 1.2, value: 8, components: { wood: 1, steel: 1, gears: 1 }, icon: '◎' },
+  { id: 'nail_jar', category: 'junk', weight: 0.6, value: 5, components: { steel: 2, glass: 1 }, icon: '◙' },
+  { id: 'sewing_kit', category: 'junk', weight: 0.2, value: 7, components: { cloth: 2, steel: 1 }, icon: '✂' },
+  { id: 'gas_mask', category: 'junk', weight: 1, value: 12, components: { rubber: 2, glass: 1, chemicals: 1 }, icon: '☉' },
+  { id: 'tool_belt', category: 'junk', weight: 1, value: 8, components: { cloth: 2, steel: 1, screws: 1 }, icon: '═' },
+  { id: 'extinguisher', category: 'junk', weight: 3, value: 14, components: { steel: 3, chemicals: 2 }, icon: '▮' },
+  { id: 'tin_cup', category: 'junk', weight: 0.2, value: 1, components: { aluminium: 1 }, icon: '◡' },
+  { id: 'baby_bottle', category: 'junk', weight: 0.1, value: 1, components: { plastic: 1, rubber: 1 }, icon: '▯' },
+  // food that was sealed well enough to outlast the flood
+  { id: 'canned_beans', category: 'aid', weight: 0.5, value: 10, use: { heal: 15, hunger: -25, sound: 'eat' }, icon: '▤' },
+  { id: 'instant_noodles', category: 'aid', weight: 0.2, value: 6, use: { heal: 8, hunger: -20, thirst: 5, sound: 'eat' }, icon: '≋' },
+  { id: 'salt_cola', category: 'aid', weight: 0.4, value: 12, use: { heal: 10, thirst: -25, focus: 15, sound: 'drink' }, icon: '▯' },
 ];
 
 /** Loose components (left over after scrapping, or bought). Id: c_<component>. */
 const COMPONENT_VALUE: Record<Component, number> = {
   steel: 1, copper: 3, aluminium: 2, plastic: 1, rubber: 2, glass: 1, cloth: 1, glue: 5, circuitry: 10,
-  fiberoptics: 20, battery: 5, chemicals: 3, alloy: 35, corecell: 40, wood: 1,
+  fiberoptics: 20, battery: 5, chemicals: 3, alloy: 35, corecell: 40, wood: 1, screws: 3, spring: 3, gears: 4, ceramic: 1, oil: 3,
 };
+
+// Collectible magazines: one item per issue (data/magazines.ts).
+for (const m of MAGAZINES) for (let n = 1; n <= m.issues; n++) ITEMS.push({ id: `mag_${m.id}_${n}`, category: 'misc', weight: 0.1, value: 30, magazine: { series: m.id, issue: n }, icon: '▤' });
 for (const c of COMPONENTS) ITEMS.push({ id: `c_${c}`, category: 'component', weight: c === 'corecell' || c === 'alloy' ? 0.5 : 0.1, value: COMPONENT_VALUE[c], componentOf: c, icon: '◇' });
 
 /**

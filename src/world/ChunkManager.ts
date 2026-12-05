@@ -12,7 +12,9 @@
  */
 import * as THREE from 'three';
 import { salvageInChunk, type SalvageSite } from './salvage';
-import { ChunkCtx, type ContainerSpec, type FloaterSpec, type LightSpec, type NpcSpawn, type MatKey, type MarkerSpec } from './ChunkCtx';
+import { ChunkCtx, type ContainerSpec, type FloaterSpec, type LightSpec, type NpcSpawn, type MatKey, type MarkerSpec, type PickupSpec } from './ChunkCtx';
+import { PickupLayer } from './pickups';
+import { containerModel } from './clutter';
 import { blockBuildings, blockBridges, blockExists, groundY, locY, zoneAt, SEED } from './City';
 import { buildBuilding, buildBridge, streetProps, kelp } from './buildings';
 import { PREFABS as BASE_PREFABS } from './prefabs';
@@ -37,6 +39,11 @@ export interface WorldHooks {
   addNpc(n: NpcSpawn, anchor: THREE.Object3D | null): void;
   removeNpc(id: string): void;
   marker(m: MarkerSpec, anchor: THREE.Object3D | null): void;
+  /** A loose item that can be picked up (decor is never passed here). */
+  addPickup(p: PickupSpec, anchor: THREE.Object3D | null): void;
+  removePickup(id: string): void;
+  /** Already taken – leave it out of the meshes and interactables. */
+  pickupHidden(id: string): boolean;
 }
 
 function materialFor(key: MatKey): THREE.Material {
@@ -86,6 +93,10 @@ interface Chunk {
   npcs: string[];
   lights: THREE.PointLight[];
   lightSpecs: LightSpec[];
+  pickups?: PickupLayer;
+  pickupIds?: string[];
+  /** Furniture and clutter meshes (ChunkCtx.pb), drawn only within `propRange`. */
+  props?: THREE.Group;
 }
 
 /** A floating object (raft, dock, debris pallet) that rides the tide and waves. */
@@ -129,8 +140,14 @@ export class ChunkManager {
   readonly floaters = new Map<string, Floater>();
   private queue: { cx: number; cz: number; level: 'full' | 'lod' }[] = [];
   private activeLights: THREE.PointLight[] = [];
+  /** Which layer draws each live pickup (to rebuild it when the item is taken). */
+  private pickupLayers = new Map<string, PickupLayer>();
   fullRadius = 3;
   lodRadius = 7;
+  /** Furniture and clutter are drawn (and cast shadows) only this close to the camera (m). */
+  propRange = 80;
+  /** Loose items are drawn only this close to the camera (m). */
+  pickupRange = 44;
   /** Milliseconds a frame may spend building chunks (beyond the first one). */
   frameMs = 6;
   /** Generated chunk count since start (debug overlay). */
@@ -149,6 +166,23 @@ export class ChunkManager {
   setRadii(full: number, drawDistance: number): void {
     this.fullRadius = full;
     this.lodRadius = Math.max(full + 1, Math.ceil(drawDistance / CHUNK));
+    // Low 56 / 32 m, Medium 80 / 44 m, High 104 / 56 m.
+    this.propRange = 8 + full * 24;
+    this.pickupRange = 8 + full * 12;
+  }
+
+  /** Show props and loose items only in chunks near the camera. */
+  private cullDetail(x: number, z: number): void {
+    for (const ch of this.chunks.values()) {
+      if (ch.level !== 'full') continue;
+      const x0 = ch.cx * CHUNK,
+        z0 = ch.cz * CHUNK;
+      const dx = Math.max(x0 - x, 0, x - (x0 + CHUNK)),
+        dz = Math.max(z0 - z, 0, z - (z0 + CHUNK));
+      const d = Math.hypot(dx, dz);
+      if (ch.props) ch.props.visible = d < this.propRange;
+      if (ch.pickups) ch.pickups.group.visible = d < this.pickupRange;
+    }
   }
 
   /** Synchronously load everything around a point (used behind the loading screen). */
@@ -163,7 +197,7 @@ export class ChunkManager {
   /** Show an interior scene (built by world/interior.ts) and hide the outside. */
   enterInterior(ctx: ChunkCtx): void {
     this.exitInterior();
-    for (const c of ctx.containers) containerMesh(ctx, c);
+    for (const c of ctx.containers) containerModel(ctx, c);
     const chunk: Chunk = { cx: 0, cz: 0, level: 'full', group: new THREE.Group(), colliders: [], containers: [], interactables: [], npcs: [], lights: [], lightSpecs: [] };
     chunk.group.name = 'interior';
     this.realize(ctx, chunk);
@@ -221,7 +255,33 @@ export class ChunkManager {
       n += q.level === 'full' ? 1 : 0.34;
       if (performance.now() - t0 > this.frameMs) break;
     }
+    this.cullDetail(x, z);
     this.updateLights(x, z);
+  }
+
+  /** Redraw the layer holding a pickup (after it was taken). */
+  refreshPickup(id: string): void {
+    this.pickupLayers.get(id)?.rebuild();
+  }
+
+  /** Item meshes for a context: one merged layer under `parent`, plus interactables for takeable items. */
+  private realizePickups(specs: PickupSpec[], parent: THREE.Object3D, anchored: boolean): { layer?: PickupLayer; ids: string[] } {
+    if (!specs.length) return { ids: [] };
+    const layer = new PickupLayer(parent, specs, (id) => this.hooks.pickupHidden(id));
+    const ids: string[] = [];
+    for (const sp of specs) {
+      if (sp.decor || this.hooks.pickupHidden(sp.id)) continue;
+      let anchor: THREE.Object3D | null = null;
+      if (anchored) {
+        anchor = new THREE.Object3D();
+        anchor.position.set(sp.x, sp.y, sp.z);
+        parent.add(anchor);
+      }
+      this.hooks.addPickup(sp, anchor);
+      this.pickupLayers.set(sp.id, layer);
+      ids.push(sp.id);
+    }
+    return { layer, ids };
   }
 
   get pending(): number {
@@ -291,7 +351,7 @@ export class ChunkManager {
     const wreck = salvageInChunk(cx, cz);
     if (wreck) wreckMesh(ctx, wreck);
     // Containers get a simple mesh
-    for (const c of ctx.containers) containerMesh(ctx, c);
+    for (const c of ctx.containers) containerModel(ctx, c);
     this.ground(ctx, cx, cz);
     this.generated++;
     return ctx;
@@ -372,6 +432,20 @@ export class ChunkManager {
       mesh.updateMatrix();
       group.add(mesh);
     }
+    for (const [k, gb] of ctx.pb) {
+      if (gb.empty) continue;
+      const mesh = new THREE.Mesh(gb.build(), materialFor(k));
+      mesh.castShadow = this.castShadows && !k.startsWith('glow');
+      mesh.receiveShadow = this.castShadows && !k.startsWith('glow');
+      mesh.matrixAutoUpdate = false;
+      mesh.updateMatrix();
+      if (!chunk.props) {
+        chunk.props = new THREE.Group();
+        chunk.props.name = 'props';
+        group.add(chunk.props);
+      }
+      chunk.props.add(mesh);
+    }
     for (const c of ctx.colliders) chunk.colliders.push(this.world.add(c.box, { material: c.material }));
     for (const c of ctx.containers) {
       this.hooks.addContainer(c, null);
@@ -386,6 +460,9 @@ export class ChunkManager {
       chunk.npcs.push(n.id);
     }
     for (const m of ctx.markers) this.hooks.marker(m, null);
+    const pk = this.realizePickups(ctx.pickups, group, false);
+    chunk.pickups = pk.layer;
+    chunk.pickupIds = pk.ids;
     chunk.lightSpecs = ctx.lights;
     for (const f of ctx.floaters) this.ensureFloater(f);
   }
@@ -395,8 +472,8 @@ export class ChunkManager {
     const f = new Floater(spec);
     const ctx = new ChunkCtx();
     spec.build(ctx);
-    for (const c of ctx.containers) containerMesh(ctx, c);
-    for (const [k, gb] of ctx.b) {
+    for (const c of ctx.containers) containerModel(ctx, c);
+    for (const [k, gb] of ctx.builders()) {
       if (gb.empty) continue;
       const m = new THREE.Mesh(gb.build(), materialFor(k));
       m.castShadow = m.receiveShadow = this.castShadows;
@@ -427,6 +504,9 @@ export class ChunkManager {
       f.group.add(anchor);
       this.hooks.marker(m, anchor);
     }
+    // Pickup ids come from local positions: prefix them with the floater so two rafts never share one.
+    for (const p of ctx.pickups) p.id = `${spec.id}/${p.id}`;
+    this.realizePickups(ctx.pickups, f.group, true);
     // Colliders: local boxes rotated by the floater's yaw (enclosing AABB), hashed at
     // their world XZ position once – floaters only move vertically afterwards.
     const cs = Math.cos(spec.yaw),
@@ -464,6 +544,11 @@ export class ChunkManager {
     for (const id of ch.containers) this.hooks.removeContainer(id);
     for (const id of ch.interactables) this.hooks.removeInteractable(id);
     for (const id of ch.npcs) this.hooks.removeNpc(id);
+    for (const id of ch.pickupIds ?? []) {
+      this.hooks.removePickup(id);
+      this.pickupLayers.delete(id);
+    }
+    ch.pickups?.dispose();
   }
 
   updateFloaters(level: number, t: number): void {
@@ -615,21 +700,3 @@ function wreckMesh(ctx: ChunkCtx, w: SalvageSite): void {
   }
 }
 
-/** Visual for a loot container. */
-function containerMesh(ctx: ChunkCtx, c: ContainerSpec): void {
-  switch (c.kind) {
-    case 'locker':
-      ctx.box('metal', c.x, c.y, c.z, 0.9, 1.9, 0.6, { color: '#4a6a6a', rotY: c.yaw });
-      break;
-    case 'safe':
-      ctx.box('metal', c.x, c.y, c.z, 0.9, 0.9, 0.8, { color: '#3a3f44', rotY: c.yaw });
-      break;
-    case 'chest':
-      ctx.box('wood', c.x, c.y, c.z, 1.2, 0.7, 0.7, { color: '#7a5030', rotY: c.yaw });
-      ctx.geo('metal').box(c.x, c.y + 0.5, c.z, 1.22, 0.08, 0.72, { color: '#8a8a7a', rotY: c.yaw });
-      break;
-    default:
-      ctx.box('wood', c.x, c.y, c.z, 1.0, 0.8, 1.0, { color: '#8a6a40', rotY: c.yaw, jitter: 0.2 });
-      ctx.geo('wood').box(c.x, c.y + 0.8, c.z, 1.04, 0.06, 1.04, { color: '#6a4a2a', rotY: c.yaw });
-  }
-}

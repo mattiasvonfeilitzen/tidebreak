@@ -3,6 +3,7 @@
  * location's position. Locations (data/locations.ts) decide WHERE, prefabs
  * decide WHAT. Prefabs for city blocks get the block centre as origin.
  */
+import { withDressing } from './prefabDress';
 import type { ChunkCtx } from './ChunkCtx';
 import type { LocationDef } from '../data/types';
 import { buildBuilding } from './buildings';
@@ -313,7 +314,7 @@ const familyRaft: Prefab = (ctx, loc) => {
   });
 };
 
-export const PREFABS: Record<string, Prefab> = {
+export const PREFABS: Record<string, Prefab> = withDressing({
   takbyn,
   raider_roof: raiderRoof,
   crab_flats: crabFlats,
@@ -322,4 +323,4 @@ export const PREFABS: Record<string, Prefab> = {
   crane,
   bus_wreck: busWreck,
   family_raft: familyRaft,
-};
+});

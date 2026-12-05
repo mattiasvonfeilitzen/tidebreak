@@ -2,7 +2,9 @@
  * Geometry for procedural buildings and street furniture.
  */
 import type { ChunkCtx } from './ChunkCtx';
-import { bridgesTo, type Building, type SkyBridge } from './City';
+import { blockBridges, bridgesTo, type Building, type SkyBridge } from './City';
+import { BLOCK } from '../data/locations';
+import { roofScene, houseYard, streetDressing, rectOf, type Rect } from './dressing';
 import { Rng } from '../core/Rng';
 import { GeoBuilder } from '../render/GeoBuilder';
 
@@ -16,7 +18,11 @@ export function buildBuilding(ctx: ChunkCtx, b: Building, withContainers = true)
   // Body (facade) – top/bottom skipped; roof slab added separately.
   const facadeKey = (['facade0', 'facade1', 'facade2', 'facade3'] as const)[b.variant];
   ctx.box(facadeKey, b.x, b.y0, b.z, b.w, h - 0.3, b.d, { color: tint, uvScale: [16, 24], skip: { py: true, ny: true } });
-  if (b.shape === 'house') return house(ctx, b, rng);
+  if (b.shape === 'house') {
+    house(ctx, b, rng);
+    if (withContainers) houseYard(ctx, b);
+    return;
+  }
   if (GeoBuilder.detail) facadeDetail(ctx, b, new Rng(b.seed ^ 0x5bd1));
   if (b.elevator) elevator(ctx, b, rng);
   // Roof slab + parapet
@@ -52,7 +58,16 @@ export function buildBuilding(ctx: ChunkCtx, b: Building, withContainers = true)
     } else ctx.box('concrete', sx, b.y1, sz, sw, ph, sd, { color: '#8a8b82', uvScale: [4, 4] });
   });
 
-  // Roof props
+  // Roof props. `occ` collects their footprints so the rooftop scene (dressing.ts) keeps clear.
+  const occ: Rect[] = [];
+  const sideMid = (side: number, a: number, inset: number): [number, number] =>
+    side === 0 ? [b.x + a, b.z + b.d / 2 - inset] : side === 1 ? [b.x + a, b.z - b.d / 2 + inset] : side === 2 ? [b.x + b.w / 2 - inset, b.z + a] : [b.x - b.w / 2 + inset, b.z + a];
+  {
+    const [gx, gz] = sideMid(gapSide, gapAt, 1.2);
+    occ.push(rectOf(gx, gz, 3.2, 3.2));
+  }
+  if (b.elevator) occ.push(rectOf(b.x, b.z + 1.2, 3.6, 4.6));
+  for (const br of blockBridges(Math.floor(b.x / BLOCK), Math.floor(b.z / BLOCK))) if (Math.abs(br.y - b.y1) < 0.01) occ.push(rectOf(br.x0, br.z0, 3.6, 3.6));
   const roomX = b.w / 2 - 2,
     roomZ = b.d / 2 - 2;
   if (roomX < 1.5 || roomZ < 1.5) return;
@@ -60,11 +75,15 @@ export function buildBuilding(ctx: ChunkCtx, b: Building, withContainers = true)
   if (b.shape === 'warehouse') {
     // Saw-tooth roof lights and stacked shipping containers.
     const n = Math.max(1, Math.floor(b.d / 6));
-    for (let k = 0; k < n; k++) ctx.geo('metal').prism(b.x, b.y1, b.z - b.d / 2 + 3 + k * 6, b.w - 1.5, 1.4, 2.6, '#5a5e5a');
+    for (let k = 0; k < n; k++) {
+      ctx.geo('metal').prism(b.x, b.y1, b.z - b.d / 2 + 3 + k * 6, b.w - 1.5, 1.4, 2.6, '#5a5e5a');
+      occ.push(rectOf(b.x, b.z - b.d / 2 + 3 + k * 6, b.w - 1.5, 2.8));
+    }
     if (rng.chance(0.6)) {
       const [cx, cz] = spot();
       const cols = ['#8a3a2a', '#2a5a7a', '#3a6a3a', '#a07a2a'];
       for (let k = 0; k < rng.int(1, 3); k++) ctx.box('metal', cx, b.y1 + k * 2.6, cz, 6, 2.6, 2.5, { color: rng.pick(cols), jitter: 0.1 }, true, 'metal');
+      occ.push(rectOf(cx, cz, 6.4, 2.9));
     }
   }
   if (rng.chance(0.6)) {
@@ -72,6 +91,7 @@ export function buildBuilding(ctx: ChunkCtx, b: Building, withContainers = true)
     // stair hut with door
     ctx.box('concrete', sx, b.y1, sz, 3, 2.6, 3.2, { color: '#6e6f68', uvScale: [4, 4], jitter: 0.05 });
     ctx.box('metal', sx, b.y1, sz + 1.61, 1.0, 2.0, 0.04, { color: '#4a3a30' }, false);
+    occ.push([sx - 1.6, sz - 1.7, sx + 1.6, sz + 3.2]);
   }
   if (rng.chance(0.45)) {
     const [tx, tz] = spot();
@@ -87,11 +107,13 @@ export function buildBuilding(ctx: ChunkCtx, b: Building, withContainers = true)
       tg.tube(tx + 1.45, b.y1 + 1.1, tz, 0.06, 0.06, 2.2, '#3a3a36', {}, 8);
     }
     ctx.collider(tx - 1.2, b.y1, tz - 1.2, tx + 1.2, b.y1 + 5.2, tz + 1.2, 'metal');
+    occ.push(rectOf(tx, tz, 3.0, 3.0));
   }
   const ac = rng.int(0, 3);
   for (let i = 0; i < ac; i++) {
     const [ax, az] = spot();
     ctx.box('metal', ax, b.y1, az, 1.4, 1.0, 1.0, { color: '#8a8f8c', jitter: 0.1 });
+    occ.push(rectOf(ax - 0.1, az + 0.2, 1.8, 1.6));
     ctx.geo('prop').cylinder(ax, b.y1 + 1.0, az, 0.35, 0.35, 0.05, 8, '#222');
     if (GeoBuilder.detail && ctx.inClip(ax, az)) {
       const g = ctx.geo('metal');
@@ -103,25 +125,31 @@ export function buildBuilding(ctx: ChunkCtx, b: Building, withContainers = true)
   if (rng.chance(0.35)) {
     const [ax, az] = spot();
     const ah = rng.range(4, 9);
+    occ.push(rectOf(ax, az, 0.6, 0.6));
     ctx.geo('metal').cylinder(ax, b.y1, az, 0.06, 0.03, ah, 6, '#555');
     if (GeoBuilder.detail && ctx.inClip(ax, az))
       for (let k = 1; k < 4; k++) ctx.geo('metal').tube(ax, b.y1 + ah * (0.45 + k * 0.15), az, 0.012, 0.012, 1.4 - k * 0.3, '#555', { rot: [0, 0, Math.PI / 2] }, 6);
   }
-  if (GeoBuilder.detail && rng.chance(0.6)) {
-    // Vent stacks and a dish.
+  if (rng.chance(0.6)) {
+    // Vent stacks and a dish (drawn on High/Medium; the dice are rolled on Low
+    // too so everything placed after them stays the same on every quality).
     const [vx, vz] = spot();
+    occ.push([vx - 0.4, vz - 0.4, vx + 1.6, vz + 0.4]);
     const g = ctx.geo('metal');
-    if (ctx.inClip(vx, vz))
-      for (let k = 0; k < rng.int(1, 3); k++) {
-        const r = rng.range(0.1, 0.22),
-          vh = rng.range(0.8, 1.8);
-        g.cylinder(vx + k * 0.6, b.y1, vz, r, r, vh, 10, '#6a6660');
-        g.cylinder(vx + k * 0.6, b.y1 + vh, vz, r * 1.6, 0.02, r * 1.2, 10, '#5a5650');
-      }
+    const draw = GeoBuilder.detail && ctx.inClip(vx, vz);
+    const nv = rng.int(1, 3);
+    for (let k = 0; k < nv; k++) {
+      const r = rng.range(0.1, 0.22),
+        vh = rng.range(0.8, 1.8);
+      if (!draw) continue;
+      g.cylinder(vx + k * 0.6, b.y1, vz, r, r, vh, 10, '#6a6660');
+      g.cylinder(vx + k * 0.6, b.y1 + vh, vz, r * 1.6, 0.02, r * 1.2, 10, '#5a5650');
+    }
     if (rng.chance(0.4)) {
       const [dx, dz] = spot();
-      if (ctx.inClip(dx, dz)) {
-        const yaw = rng.range(0, 6.28);
+      occ.push(rectOf(dx, dz, 1.4, 1.4));
+      const yaw = rng.range(0, 6.28);
+      if (GeoBuilder.detail && ctx.inClip(dx, dz)) {
         g.tube(dx, b.y1 + 0.6, dz, 0.04, 0.04, 1.2, '#4a4a46', {}, 8);
         g.lathe([[0.02, 0], [0.3, 0.06], [0.55, 0.2], [0.56, 0.22]], dx, b.y1 + 1.3, dz, '#b8b8b0', { rot: [-1.0, yaw, 0] }, 20);
       }
@@ -130,19 +158,19 @@ export function buildBuilding(ctx: ChunkCtx, b: Building, withContainers = true)
   if (rng.chance(0.3)) {
     // collapsed solar panel rack
     const [ax, az] = spot();
+    occ.push(rectOf(ax, az, 2.8, 2.8));
     ctx.box('metal', ax, b.y1 + 0.4, az, 2.4, 0.08, 1.4, { color: '#1d2a3a', rotY: rng.range(0, 3) });
   }
   if (rng.chance(0.25)) {
     // abandoned tarp shelter
     const [ax, az] = spot();
     const col = rng.pick(TARP);
+    occ.push(rectOf(ax, az, 2.8, 2.4));
     for (const [lx, lz] of [[-1.2, -1], [1.2, -1], [-1.2, 1], [1.2, 1]] as const) ctx.box('wood', ax + lx, b.y1, az + lz, 0.1, 1.9, 0.1, { color: '#6b5236' }, false);
     ctx.geo('cloth').prism(ax, b.y1 + 1.9, az, 2.6, 0.5, 2.2, col, 0, 0.15);
   }
-  if (withContainers && rng.chance(0.3)) {
-    const [cx, cz] = spot();
-    ctx.containers.push({ id: `pc:${b.seed}`, loot: rng.chance(0.8) ? 'junk_small' : 'crate', x: cx, y: b.y1, z: cz, yaw: rng.range(0, Math.PI), kind: 'crate' });
-  }
+  // A lived-in (or died-in) rooftop: camp, garden, lookout, junk … with loose loot.
+  if (withContainers) roofScene(ctx, b, occ);
   if (b.fireEscape >= 0) fireEscape(ctx, b, b.fireEscape);
 }
 
@@ -328,6 +356,7 @@ export function fireEscape(ctx: ChunkCtx, b: Building, side: number): void {
 
 export function streetProps(ctx: ChunkCtx, i: number, j: number, x0: number, z0: number, streetY: number): void {
   const rng = new Rng(i * 92821 + j * 68917 + 5);
+  const occ: Rect[] = [];
   // Props on the +X and +Z streets of this block (avoids duplicates).
   const n = rng.int(1, 4);
   for (let k = 0; k < n; k++) {
@@ -339,8 +368,9 @@ export function streetProps(ctx: ChunkCtx, i: number, j: number, x0: number, z0:
     if (kind < 0.45) {
       // car wreck, half sunk in silt
       const yaw = rng.range(0, Math.PI);
+      occ.push(rectOf(x, z, 4.8, 2.2, yaw));
       const col = rng.pick(['#7a2e2a', '#2e4a6a', '#6a6a5a', '#3a5a3a', '#8a7a5a']);
-      if (GeoBuilder.detail) carWreck(ctx, x, streetY, z, yaw, col, rng);
+      if (GeoBuilder.detail) carWreck(ctx, x, streetY, z, yaw, col);
       else {
         ctx.box('metal', x, streetY - 0.15, z, 4.2, 0.9, 1.8, { color: col, rotY: yaw, jitter: 0.15 });
         ctx.box('metal', x, streetY + 0.75, z, 2.2, 0.7, 1.6, { color: col, rotY: yaw, jitter: 0.2 }, false);
@@ -349,6 +379,7 @@ export function streetProps(ctx: ChunkCtx, i: number, j: number, x0: number, z0:
     } else if (kind < 0.7) {
       // tilted street lamp
       const tilt = rng.range(-0.25, 0.25);
+      occ.push([x - 0.5, z - 0.5, x + 1.6, z + 0.5]);
       const g = ctx.geo('metal');
       g.box(x, streetY, z, 0.18, 6, 0.18, { color: '#3d4442', rotY: tilt });
       g.box(x + 0.6, streetY + 5.9, z, 1.3, 0.12, 0.25, { color: '#3d4442', rotY: tilt });
@@ -360,20 +391,25 @@ export function streetProps(ctx: ChunkCtx, i: number, j: number, x0: number, z0:
       ctx.collider(x - 0.15, streetY, z - 0.15, x + 0.15, streetY + 6, z + 0.15, 'metal');
     } else if (kind < 0.85) {
       // bus stop shelter roof poking out
+      occ.push([x - 1.8, z - 0.3, x + 1.8, z + 1.5]);
       ctx.box('metal', x, streetY, z, 3.2, 2.4, 0.1, { color: '#4a5a5a' });
       ctx.box('metal', x, streetY + 2.4, z + 0.6, 3.4, 0.1, 1.4, { color: '#5a6a68' });
     } else {
       // road barrier
-      ctx.box('concrete', x, streetY, z, 2.4, 0.9, 0.6, { color: '#a59a80', rotY: rng.range(0, 3) });
+      const r = rng.range(0, 3);
+      occ.push(rectOf(x, z, 2.6, 0.8, r));
+      ctx.box('concrete', x, streetY, z, 2.4, 0.9, 0.6, { color: '#a59a80', rotY: r });
     }
   }
+  // Junk, bins, mailboxes and loose things the tide hasn't taken yet.
+  streetDressing(ctx, i, j, x0, z0, streetY, occ);
 }
 
 /**
  * A drowned car: rounded body and cabin, glass, sunk wheels, a bent bumper.
  * The collider matches the old two-box wreck.
  */
-function carWreck(ctx: ChunkCtx, x: number, y: number, z: number, yaw: number, col: string, rng: Rng): void {
+function carWreck(ctx: ChunkCtx, x: number, y: number, z: number, yaw: number, col: string): void {
   const cs = Math.abs(Math.cos(yaw)),
     sn = Math.abs(Math.sin(yaw));
   const hw = (4.2 * cs + 1.8 * sn) / 2,
@@ -382,7 +418,7 @@ function carWreck(ctx: ChunkCtx, x: number, y: number, z: number, yaw: number, c
   if (!ctx.inClip(x, z)) return;
   const g = ctx.geo('metal');
   const at = (lx: number, lz: number): [number, number] => [x + lx * Math.cos(yaw) + lz * Math.sin(yaw), z - lx * Math.sin(yaw) + lz * Math.cos(yaw)];
-  const rot: [number, number, number] = [0, yaw, rng.range(-0.04, 0.04)];
+  const rot: [number, number, number] = [0, yaw, ((Math.abs(x * 7.3 + z * 3.1) % 1) - 0.5) * 0.08];
   g.rbox(x, y + 0.3, z, 4.2, 0.7, 1.8, 0.22, col, { rot, jitter: 0.15 }, 3);
   const [cx, cz] = at(-0.25, 0);
   g.rbox(cx, y + 0.92, cz, 2.2, 0.62, 1.6, 0.25, col, { rot, jitter: 0.2 }, 3);

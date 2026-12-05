@@ -64,6 +64,10 @@ import { COMPANION_QUEST_AT } from '../data/companions';
 import { EpilogueUi } from '../ui/epilogue';
 import type { ScheduleEnv } from './schedule';
 import { add, count, remove, rollLoot, weight, carryCapacity, scrap, legendaryDrop } from './inventory';
+import { isTaken, takePickup, pruneTaken, containerRestocked, magazinePlacements, readMagazine, taggedIn, type PickupRef } from './loot';
+import { MAGAZINE } from '../data';
+import { setItemModels } from '../world/pickups';
+import { itemParts } from '../render/models/items';
 import { playerDamage, enemyDamage, maxHp, xpForLevel, focusHitChance, applyArmor, type BodyPart } from './combat';
 import { derive, stat, toxinMul, critChance, damageBonus, speechCharisma, oxygenCapacity, focusMax, focusRegen, takePerk, raiseAttribute, skillRank, type Derived } from './stats';
 import { equipWeaponStack, wear, takeOff } from './equipment';
@@ -269,6 +273,7 @@ export class Game {
     renderer.aoHidden = [this.weapons.holder];
     this.scene.add(this.weapons.projectileGroup);
     this.quests = new QuestEngine(state, this.questEvents(), this.rulesEvents());
+    setItemModels(itemParts);
     this.chunks = new ChunkManager(this.collision, this.worldHooks(), renderer.preset.shadows);
     this.chunks.setRadii(renderer.preset.chunkRadius, renderer.preset.drawDistance);
     this.chunks.frameMs = renderer.preset.streamMs;
@@ -382,6 +387,14 @@ export class Game {
       },
       removeNpc: (id) => this.removeNpc(id),
       marker: (m, anchor) => this.markers.set(m.id, { pos: new THREE.Vector3(m.x, m.y, m.z), anchor }),
+      addPickup: (p, anchor) => {
+        const ref: PickupRef = { id: p.id, item: p.item, count: p.count, unique: p.unique };
+        // Aim point a little above the surface (anchors sit on the surface too).
+        if (anchor) anchor.position.y += 0.12;
+        this.interactions.add({ id: p.id, kind: 'pickup', pos: new THREE.Vector3(p.x, p.y + 0.12, p.z), anchor, data: ref, reach: -0.4 });
+      },
+      removePickup: (id) => this.interactions.remove(id),
+      pickupHidden: (id) => isTaken(this.state, id),
     };
   }
 
@@ -2192,6 +2205,13 @@ export class Game {
         if (st && !st.items.length && st.caps <= 0) return { text: t('interact.empty', { name }) };
         return { text: t('interact.search', { name }) };
       }
+      case 'pickup': {
+        const p = i.data as PickupRef;
+        const d = ITEM.get(p.item);
+        const tag = taggedIn(this.state, p.item).length ? ' ⌕' : '';
+        const name = `${itemName(p.item)}${p.count > 1 ? ` (${p.count})` : ''}${tag}`;
+        return { text: `${t('interact.take', { item: name })} <span class="dim">${t('interact.takeInfo', { w: ((d?.weight ?? 0) * p.count).toFixed(1), v: (d?.value ?? 0) * p.count })}</span>` };
+      }
       case 'terminal': {
         const def = TERMINAL.get(i.data as string);
         if (!def || this.state.world.flags[`hacked:${def.id}`] || def.level === 0) return { text: t('interact.terminal') };
@@ -2260,6 +2280,8 @@ export class Game {
     switch (i.kind) {
       case 'container':
         return this.openContainer(i.data as ContainerRef);
+      case 'pickup':
+        return this.takeWorldItem(i.data as PickupRef);
       case 'corpse': {
         const e = i.data as Enemy;
         if (!e.loot) return;
@@ -2519,13 +2541,42 @@ export class Game {
     this.quests.onInventoryChanged();
   }
 
+  /** Pick up a loose world item. */
+  private takeWorldItem(p: PickupRef): void {
+    takePickup(this.state, p);
+    this.interactions.remove(p.id);
+    this.chunks?.refreshPickup(p.id);
+    sfx.pickup();
+    this.notify(`${itemName(p.item)}${p.count > 1 ? ` ×${p.count}` : ''}${taggedIn(this.state, p.item).length ? ' ⌕' : ''}`);
+    this.onItemDelta(p.item, p.count);
+    this.quests.onInventoryChanged();
+    if (ITEM.get(p.item)?.weapon) this.weapons.onWeaponAcquired(p.item);
+  }
+
+  private readMagazine(id: string): void {
+    const r = readMagazine(this.state, id);
+    if (r === 'read') return this.notify(t('notify.magAlready'));
+    if (r !== 'ok' || remove(this.state.inventory, id, 1) !== 1) return;
+    const series = MAGAZINE.get(ITEM.get(id)!.magazine!.series)!;
+    this.d = derive(this.state);
+    sfx.use('pill');
+    this.notify(t('notify.magRead', { name: itemName(id), bonus: tr(`magazines.${series.id}.bonus`) }), 'quest');
+    this.quests.onInventoryChanged();
+  }
+
   private openContainer(c: ContainerRef): void {
     const s = this.state;
     if (this.isLocked(c)) return this.openLock(c);
+    containerRestocked(s, c.id);
     let st = s.world.containers[c.id];
     if (!st) {
-      const r = rollLoot(c.loot, new Rng(hashString(c.id) ^ s.world.seed), this.d.attrs.ins + stat(this.d, 'loot') * 3);
-      st = s.world.containers[c.id] = { items: r.items, caps: r.caps };
+      // Restocked containers roll anew (the week number joins the seed).
+      const week = c.id.startsWith('w:') ? Math.floor(s.world.time / (7 * 24 * 3600)) : 0;
+      const r = rollLoot(c.loot, new Rng(hashString(c.id) ^ s.world.seed ^ (week * 7919)), this.d.attrs.ins + stat(this.d, 'loot') * 3);
+      // A collectible magazine issue lies in a few fixed containers.
+      const mag = magazinePlacements().get(c.id);
+      if (mag && !s.player.read.includes(mag) && !count(s.inventory, mag)) add(r.items, mag, 1);
+      st = s.world.containers[c.id] = { items: r.items, caps: r.caps, at: s.world.time };
     }
     this.quests.onInteract(c.id);
     this.openLoot(c.id, t(`containers.${c.kind}` as 'containers.crate'), st.items, st.caps, (caps) => (st.caps = caps));
@@ -2536,7 +2587,7 @@ export class Game {
     this.lootTarget = { id, name, items, caps };
     this.modal = 'loot';
     this.input.exitPointerLock();
-    const refresh = () => this.lootUi?.show(name, items, this.lootTarget?.caps ?? 0);
+    const refresh = () => this.lootUi?.show(name, items, this.lootTarget?.caps ?? 0, (id) => (taggedIn(this.state, id).length ? ' ⌕' : ''));
     this.lootUi = new LootUi(
       this.uiRoot,
       (which) => {
@@ -3135,8 +3186,10 @@ export class Game {
       derived: () => this.d,
       hpMax: () => this.maxHp(),
       scrap: (id) => {
-        if (scrap(this.state.inventory, id)) {
+        const out = { extra: 0 };
+        if (scrap(this.state.inventory, id, stat(this.d, 'scrap'), Math.random, out)) {
           this.notify(t('notify.scrapped', { item: itemName(id) }));
+          if (out.extra) this.notify(t('notify.scrapBonus', { n: out.extra }), 'good');
           this.companions.react('scrap');
           this.quests.onInventoryChanged();
         }
@@ -3161,6 +3214,7 @@ export class Game {
 
   useItem(id: string): void {
     const d = itemDef(id);
+    if (d.magazine) return this.readMagazine(id);
     if (!d.use || remove(this.state.inventory, id, 1) !== 1) return;
     const u = d.use;
     const p = this.state.player;
@@ -3310,6 +3364,7 @@ export class Game {
   private requestAutosave(): void {
     if (this.autosaveCooldown > 0 || this.attract || this.state.player.hp <= 0) return;
     this.autosaveCooldown = 20;
+    pruneTaken(this.state);
     // Defer so the state reflects the completed transition.
     setTimeout(() => this.events.emit('saveRequested', { slot: 'auto', label: t('save.autosave') }), 50);
   }
