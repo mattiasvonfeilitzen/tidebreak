@@ -7,6 +7,7 @@
 import * as THREE from 'three';
 import { glow } from './util';
 import { Kit, sculpt, mix, mid, shade, latheGeo, type Tone, type V3 } from './sculpt';
+import { buildHead, type FaceLook } from './face';
 import type { ModelSurface } from '../materials';
 
 export interface CharModel {
@@ -101,6 +102,7 @@ interface Ctx {
   beard: number;
   mask: boolean;
   seed: number;
+  face: FaceLook;
 }
 
 /** The head is modelled a little below its pivot (the neck joint). */
@@ -314,61 +316,7 @@ function torsoParts(k: Kit, c: Ctx): void {
 }
 
 function headParts(k: Kit, c: Ctx): void {
-  const sk = c.skin;
-  const fem = c.fem;
-  const flush = mix(sk, '#a04838', 0.05);
-  const lip = mix(sk, '#7a3030', fem ? 0.32 : 0.2);
-  const dark = shade(sk, 0.75);
-  const S = k.on('skin');
-  // Neck and skull.
-  S.tube(0, 0.02, 0.004, fem ? 0.054 : 0.062, fem ? 0.049 : 0.056, 0.13, sk, {}, 12);
-  S.sphere(0, 0.205, -0.012, 0.1, sk, { scale: [0.9, 1.02, 1.08] }, 14);
-  S.sphere(0, 0.142, 0.028, 0.078, sk, { scale: [fem ? 0.88 : 0.96, 0.95, 0.92] }, 12);
-  S.sphere(0, 0.087, 0.066, 0.03, sk, { scale: [fem ? 1.05 : 1.3, 0.85, 0.9] }, 8);
-  // Cheekbones, brow, nose.
-  for (const side of [-1, 1]) {
-    S.sphere(side * 0.036, 0.206, 0.066, 0.042, sk, { scale: [1.05, fem ? 0.26 : 0.32, 0.55], rot: [0, side * 0.4, side * -0.12] }, 8);
-  }
-  k.limb('skin', [0, 0.198, 0.093], [0, 0.152, 0.112], 0.0115, sk, {}, 8);
-  S.sphere(0, 0.148, 0.109, 0.0165, flush, { scale: [1.1, 0.9, 1] }, 8);
-  // Eyes under heavy lids.
-  const iris = ['#3a2a1c', '#4a5a66', '#3a4630'][c.seed % 3]!;
-  for (const side of [-1, 1]) {
-    k.on('plastic').sphere(side * 0.035, 0.185, 0.08, 0.0148, '#a89e90', { scale: [1.1, 0.85, 1] }, 8);
-    k.on('plastic').sphere(side * 0.035, 0.1845, 0.0915, 0.0075, iris, { scale: [1, 1, 0.55] }, 6);
-    S.sphere(side * 0.035, 0.1915, 0.0805, 0.0165, sk, { scale: [1.12, 0.5, 1] }, 6);
-    S.sphere(side * 0.035, 0.177, 0.079, 0.0155, dark, { scale: [1.1, 0.36, 0.98] }, 6);
-    // Ears.
-    S.sphere(side * 0.087, 0.182, -0.008, 0.03, sk, { scale: [0.38, 1, 0.66] }, 6);
-  }
-  // Mouth (hidden under a mask).
-  if (!c.mask) k.limb('skin', [-0.016, 0.118, 0.095], [0.016, 0.118, 0.095], 0.006, lip, {}, 6);
-  if (!c.mask) k.limb('skin', [-0.014, 0.109, 0.093], [0.014, 0.109, 0.093], fem ? 0.0075 : 0.0068, lip, {}, 6);
-  if (!c.mask) k.limb('skin', [-0.019, 0.1135, 0.0985], [0.019, 0.1135, 0.0985], 0.0022, '#2a1612', {}, 5);
-  // Beard.
-  if (c.beard && !c.mask) {
-    const bc = c.beard === 1 ? mix(c.hair, sk, 0.45) : c.hair;
-    if (c.beard === 2) {
-      k.on('cloth').sphere(0, 0.112, 0.036, 0.078, bc, { scale: [0.98, 0.78, 0.95] }, 14);
-      k.on('cloth').sphere(0, 0.082, 0.07, 0.038, bc, { scale: [1.35, 1.1, 0.95] }, 10);
-    } else k.on('cloth').sphere(0, 0.118, 0.03, 0.077, bc, { scale: [0.96, 0.7, 0.93] }, 14);
-    k.limb('cloth', [-0.024, 0.126, 0.1], [0.024, 0.126, 0.1], 0.0075, c.hair, {}, 6);
-  }
-  // Hair: 0 shaved, 1 short crop, 2 long, 3 bun.
-  if (c.st.hood !== 'up') {
-    const hs = c.hairStyle;
-    const hc = hs === 0 ? mix(sk, c.hair, 0.4) : c.hair;
-    const H = k.on('cloth');
-    k.cap('cloth', 0, 0.209, -0.014, hs === 0 ? 0.1025 : 0.107, hs === 0 ? 1.5 : 1.62, hc, { rot: [-0.5, 0, 0], scale: [0.91, 1.0, 1.08] }, 14);
-    if (hs === 2) {
-      H.sphere(0, 0.13, -0.072, 0.1, c.hair, { scale: [0.98, 1.55, 0.55] }, 14);
-      for (const side of [-1, 1]) H.sphere(side * 0.076, 0.17, -0.01, 0.07, c.hair, { scale: [0.38, 1.25, 0.8], rot: [0.15, 0, side * -0.08] }, 10);
-    }
-    if (hs === 3) {
-      H.sphere(0, 0.3, -0.085, 0.048, c.hair, {}, 12);
-      H.torus(0, 0.285, -0.078, 0.033, 0.008, '#6a4a3a', { rot: [Math.PI / 2 - 0.6, 0, 0] }, 12);
-    }
-  }
+  buildHead(k, c.face);
   // Hood up.
   if (c.st.hood === 'up') {
     k.cap('cloth', 0, 0.2, -0.018, 0.133, 2.25, shade(c.fit.top, 0.9), { scale: [0.98, 1.08, 1.12] }, 18, 0.8, true);
@@ -458,6 +406,22 @@ export function humanoid(o: HumanOpts = {}): CharModel {
     beard: o.beard ?? (fem || (o.hair ?? 1) >= 2 ? 0 : [0, 1, 2, 0, 1][seed % 5]!),
     mask: !!o.mask,
     seed,
+    face: {
+      fem,
+      age: 0.2,
+      skin: SKIN[o.skin ?? 1] ?? SKIN[1]!,
+      hair: HAIR[o.hairColor ?? 0] ?? HAIR[0]!,
+      eye: '#4a5a66',
+      hairStyle: (['shaved', 'crop', 'long', 'bun'] as const)[o.hair ?? 1] ?? 'crop',
+      beard: 'none',
+      width: 0, jaw: 0, chin: 0, nose: 0, noseW: 0, brow: 0, lips: 0, cheek: 0, eyes: 0, heavy: 0,
+      freckles: 0,
+      scar: false,
+      mask: !!o.mask,
+      covered: (STYLE[outfit] ?? STYLE.player!).hood === 'up',
+      hat: false,
+      seed,
+    },
   };
   const s = o.height ?? 1;
   const root = new THREE.Group();
@@ -467,7 +431,7 @@ export function humanoid(o: HumanOpts = {}): CharModel {
   const look = `${outfit}|${fem}`;
   const torso = sculpt(0, 0.95, 0, (k) => torsoParts(k, c), TONE_CLOTH, `torso|${look}`);
   body.add(torso);
-  const head = sculpt(0, 0.6, 0, (k) => headParts(k, c), TONE_HEAD, `head|${look}|${c.skin}|${c.hair}|${c.hairStyle}|${c.beard}|${c.mask}|${seed % 3}`);
+  const head = sculpt(0, 0.6, 0, (k) => headParts(k, c), TONE_HEAD, `head|${look}|${JSON.stringify(c.face)}`);
   for (const m of head.children) m.position.y = HEAD_DROP;
   torso.add(head);
   const arm = (side: number) => {
