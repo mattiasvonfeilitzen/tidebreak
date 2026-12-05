@@ -153,7 +153,7 @@ export class Environment {
     }
     if (this.indoor) {
       sunI = 0;
-      ambI = 0.32;
+      ambI = 0.46;
       this.fogColor.set(this.underwater ? '#06201e' : '#0c0f10');
       this.fog.density = this.underwater ? 0.07 : 0.035;
     }
@@ -171,7 +171,7 @@ export class Environment {
     const env = !!this.scene.environment;
     // Indoors and underwater the sky map is dimmed, so ambient keeps its old weight.
     this.hemi.intensity = ambI * (env && !this.indoor && !this.underwater ? 1.25 : 2.2);
-    this.scene.environmentIntensity = this.indoor ? 0.25 : this.underwater ? 0.35 : 1.4 * (1 - st * 0.3);
+    this.scene.environmentIntensity = this.indoor ? 0.45 : this.underwater ? 0.35 : 1.4 * (1 - st * 0.3);
     this.hemi.groundColor.set('#4f5c55');
 
     // Shadow camera follows the player.

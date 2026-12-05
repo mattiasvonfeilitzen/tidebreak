@@ -298,11 +298,11 @@ const std = (kind: SurfaceKind, o: THREE.MeshStandardMaterialParameters, repeat 
 /** Concrete (roofs, streets, piers). */
 export const concreteMaterial = () => stained('concrete', () => std('concrete', { roughness: 1 }));
 /** Corrugated sheet metal (containers, sheds, roofs): ribs along U. */
-export const corrugatedMaterial = () => stained('corrugated', () => std('corrugated', { roughness: 1, metalness: 0.4 }));
+export const corrugatedMaterial = () => stained('corrugated', () => std('corrugated', { roughness: 1, metalness: 0.25 }));
 /** Streets and yards: worn paving with puddles. */
 export const groundMaterial = () => stained('ground', () => std('asphalt', { roughness: 1 }, 1, 1));
 export const woodMaterial = () => stained('wood', () => std('wood', { roughness: 1 }, 1, 1.2), false);
-export const metalMaterial = () => stained('metal', () => std('metal', { roughness: 1, metalness: 0.45 }));
+export const metalMaterial = () => stained('metal', () => std('metal', { roughness: 1, metalness: 0.25 }));
 /** Vertex-coloured material for props and models; smooth geometry shades round, boxes stay crisp. */
 export const propMaterial = () => stained('prop', () => std('grain', { roughness: 1 }, 1, 0.6), false);
 /** Cloth/tarp, double-sided. */
