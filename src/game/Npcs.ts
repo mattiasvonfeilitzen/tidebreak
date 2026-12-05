@@ -46,7 +46,7 @@ export class NpcManager {
     if (this.list.has(n.id)) return this.list.get(n.id)!;
     const m = NPC.get(n.id)?.model ?? n.look;
     if (!m) return null;
-    const model = humanoid({ skin: m.skin, hair: m.hair, hairColor: m.hairColor, outfit: m.outfit, height: m.height });
+    const model = humanoid({ skin: m.skin, hair: m.hair, hairColor: m.hairColor, outfit: m.outfit, height: m.height, body: 'body' in m && m.body === 'f' ? 'f' : undefined });
     model.root.rotation.order = 'YXZ';
     const inst: NpcInstance = {
       id: n.id,

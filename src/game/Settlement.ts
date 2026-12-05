@@ -21,7 +21,7 @@ import type { CollisionWorld, Collider } from './physics';
 import type { GameStateData, PlacedObject, SettlementState } from '../state/GameState';
 import { add } from './inventory';
 import { canAffordShared, payShared } from './boatLogic';
-import { facadeMaterials, concreteMaterial, woodMaterial, metalMaterial, propMaterial, clothMaterial, glowMaterial } from '../render/materials';
+import { facadeMaterials, corrugatedMaterial, groundMaterial, concreteMaterial, woodMaterial, metalMaterial, propMaterial, clothMaterial, glowMaterial } from '../render/materials';
 import { rayGround } from './Weapons';
 import { TIDE_MEAN, TIDE_AMP } from './time';
 
@@ -41,8 +41,12 @@ export function matFor(k: MatKey): THREE.Material {
     case 'cloth':
       return clothMaterial();
     case 'concrete':
-    case 'ground':
+    case 'trim':
       return concreteMaterial();
+    case 'ground':
+      return groundMaterial();
+    case 'corrugated':
+      return corrugatedMaterial();
     case 'facade0':
     case 'facade1':
       return facadeMaterials()[0]!;

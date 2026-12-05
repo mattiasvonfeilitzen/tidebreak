@@ -9,6 +9,7 @@
  */
 import * as THREE from 'three';
 import { noiseTexture } from './textures';
+import { waterNormals } from './pbr';
 
 /** Wave set: direction (x,z), wavelength, amplitude, speed. Shared by GPU and CPU. */
 export const WAVES: [number, number, number, number, number][] = [
@@ -59,6 +60,8 @@ export class Water {
       uFogColor: { value: new THREE.Color('#8a8a80') },
       uFogDensity: { value: 0.006 },
       uNoise: { value: noiseTexture(256, 11) },
+      uRipples: { value: waterNormals() },
+      uNight: { value: 0 },
       uToxic: { value: 0 },
       uUnder: { value: 0 },
       /** Light and foam multipliers (interiors are dark and still). */
@@ -101,7 +104,8 @@ export class Water {
       fragmentShader: /* glsl */ `
         uniform float uTime, uWaveScale, uFogDensity, uToxic, uUnder, uLight, uFoamAmt;
         uniform vec3 uDeep, uShallow, uSkyZenith, uSkyHorizon, uSunDir, uSunColor, uFogColor;
-        uniform sampler2D uNoise;
+        uniform sampler2D uNoise, uRipples;
+        uniform float uNight;
         uniform vec4 uFoamPoints[${MAX_FOAM_POINTS}];
         varying vec3 vWorld;
         varying vec3 vNormal;
@@ -110,33 +114,48 @@ export class Water {
           vec2 uv = vWorld.xz * 0.045;
           float n1 = texture2D(uNoise, uv + vec2(uTime * 0.012, uTime * 0.008)).r;
           float n2 = texture2D(uNoise, uv * 2.3 - vec2(uTime * 0.017, -uTime * 0.01)).r;
-          vec3 N = normalize(vNormal + vec3(n1 - 0.5, 0.0, n2 - 0.5) * 0.35);
+          float dist = length(cameraPosition - vWorld);
+          // Two layers of ripple normals scrolling against each other; they fade
+          // with distance so the far sea doesn't shimmer.
+          vec4 r1 = texture2D(uRipples, vWorld.xz * 0.11 + vec2(uTime * 0.021, uTime * 0.013));
+          vec4 r2 = texture2D(uRipples, vWorld.xz * 0.037 - vec2(uTime * 0.011, -uTime * 0.017));
+          vec2 rip = (r1.xy - 0.5) * 0.9 + (r2.xy - 0.5) * 1.1;
+          float near = 1.0 - smoothstep(30.0, 220.0, dist);
+          vec3 N = normalize(vNormal + vec3(rip.x, 0.0, rip.y) * (0.25 + 0.45 * near) * (0.6 + uWaveScale * 0.4));
           vec3 V = normalize(cameraPosition - vWorld);
           bool below = !gl_FrontFacing;
           if (below) N = -N;
-          float fres = pow(1.0 - max(dot(N, V), 0.0), 4.0);
+          float fres = 0.02 + 0.98 * pow(1.0 - max(dot(N, V), 0.0), 5.0);
           vec3 R = reflect(-V, N);
           vec3 sky = mix(uSkyHorizon, uSkyZenith, clamp(R.y * 1.6, 0.0, 1.0));
+          // The drowned city stands on the horizon: low reflections are darker.
+          sky *= mix(0.55, 1.0, smoothstep(0.0, 0.18, R.y));
           vec3 water = mix(uDeep, uShallow, clamp(vCrest * 0.6 + 0.35 + n1 * 0.25, 0.0, 1.0));
+          // Light through the back of a wave facing the sun.
+          float sss = pow(max(dot(-V, normalize(uSunDir)) * 0.5 + 0.5, 0.0), 3.0) * clamp(vCrest * 0.8 + 0.3, 0.0, 1.0) * (1.0 - uNight);
+          water += uShallow * 0.6 * sss + vec3(0.02, 0.06, 0.05) * sss;
           water = mix(water, vec3(0.10, 0.12, 0.05), uToxic * 0.7);
-          vec3 col = mix(water, sky, 0.12 + fres * 0.75);
-          // sun glitter
+          vec3 col = mix(water, sky, 0.06 + fres * 0.85);
+          // sun glitter: a tight core and a soft sheen
           vec3 H = normalize(normalize(uSunDir) + V);
-          float spec = pow(max(dot(N, H), 0.0), 220.0) * 4.0 + pow(max(dot(N, H), 0.0), 24.0) * 0.12;
-          col += uSunColor * spec;
-          // crest foam
-          float foam = smoothstep(0.8, 1.15, vCrest / max(uWaveScale, 0.01) + n2 * 0.35) * 0.45;
+          float nh = max(dot(N, H), 0.0);
+          float spec = pow(nh, 600.0) * 7.0 + pow(nh, 60.0) * 0.25 + pow(nh, 8.0) * 0.03;
+          col += uSunColor * spec * (0.4 + 0.6 * near);
+          // crest foam, broken into streaks
+          float streak = r1.a * 0.6 + r2.a * 0.6;
+          float foam = smoothstep(0.95, 1.25, vCrest / max(uWaveScale, 0.01) + n2 * 0.3) * smoothstep(0.3, 0.8, streak) * 0.55;
+          // storms whip foam everywhere
+          foam = max(foam, smoothstep(1.3, 2.4, uWaveScale) * smoothstep(0.55, 0.95, streak) * 0.5);
           // proximity foam (objects touching the surface: hulls, piers, the player)
           for (int i = 0; i < ${MAX_FOAM_POINTS}; i++) {
             vec4 fp = uFoamPoints[i];
             if (fp.w <= 0.0) continue;
             float d = length(vWorld.xz - fp.xz);
-            float ring = smoothstep(fp.w, fp.w * 0.35, d) * smoothstep(0.25, 0.6, n1 + n2 * 0.5);
+            float ring = smoothstep(fp.w, fp.w * 0.35, d) * smoothstep(0.25, 0.6, n1 + n2 * 0.5) * smoothstep(0.15, 0.6, streak);
             foam = max(foam, ring);
           }
           col = mix(col, vec3(0.85, 0.92, 0.9), foam * uFoamAmt) * uLight;
-          float alpha = mix(0.86, 0.98, fres);
-          float dist = length(cameraPosition - vWorld);
+          float alpha = mix(0.88, 0.99, fres);
           if (below) {
             col = (mix(uShallow * 0.6, uDeep, 0.5) + uSunColor * pow(max(dot(-V, vec3(0.0,1.0,0.0)),0.0), 6.0) * 0.4) * uLight;
             alpha = 0.95;
@@ -144,6 +163,8 @@ export class Water {
             col = mix(col, uDeep * 0.7, f);
           } else {
             float f = 1.0 - exp(-pow(dist * uFogDensity, 2.0));
+            // Melt the grid's edge into the fog so the sea has no rim.
+            f = max(f, smoothstep(${(size * 0.36).toFixed(1)}, ${(size * 0.49).toFixed(1)}, length(vWorld.xz - cameraPosition.xz)));
             col = mix(col, uFogColor, f);
           }
           gl_FragColor = vec4(col, alpha);

@@ -11,6 +11,7 @@
  * camera run.
  */
 import * as THREE from 'three';
+import { sharedUniforms } from '../render/materials';
 import type { Renderer } from '../render/Renderer';
 import { Environment } from '../render/Environment';
 import { Water, waveHeight } from '../render/Water';
@@ -265,6 +266,7 @@ export class Game {
     this.scene.add(this.enemies.group, this.npcs.group, this.companions.group, this.storyGroup);
     this.weapons = new WeaponSystem(this.combatHost());
     this.camera.add(this.weapons.holder);
+    renderer.aoHidden = [this.weapons.holder];
     this.scene.add(this.weapons.projectileGroup);
     this.quests = new QuestEngine(state, this.questEvents(), this.rulesEvents());
     this.chunks = new ChunkManager(this.collision, this.worldHooks(), renderer.preset.shadows);
@@ -3396,7 +3398,13 @@ export class Game {
         }
       }
     }
-    this.renderer.render(this.scene, cam);
+    sharedUniforms.uNight.value = this.env.nightFactor;
+    sharedUniforms.uWet.value = this.interiorDef ? 0 : Math.min(1, this.env.storm * 1.3);
+    sharedUniforms.uWaterY.value = this.waterLevel;
+    sharedUniforms.uTime.value = this.realTime;
+    this.env.refreshEnv(this.renderer.gl, this.realTime, this.renderer.preset.envEvery);
+    this.renderer.mood = Math.max(this.env.nightFactor, this.env.storm * 0.6, this.interiorDef ? 0.7 : 0);
+    this.renderer.render(this.scene, cam, this.realTime);
   }
   private deathT = 0;
 

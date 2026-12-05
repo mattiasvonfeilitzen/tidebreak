@@ -16,6 +16,7 @@ Läs också `DECISIONS.md` och `docs/GAME_DESIGN.md` (originaluppdraget).
 | 5 – Bosättningar | ✅ Klar |
 | 6 – Polish | ✅ Klar |
 | 7 – Leverans | ✅ Klar |
+| 8 – Grafik | ✅ Klar |
 
 ## Fas 0 – klart
 - Vite + TypeScript (strict) + Three.js, ESLint (typescript-eslint), Vitest, Playwright.
@@ -158,20 +159,31 @@ Läs också `DECISIONS.md` och `docs/GAME_DESIGN.md` (originaluppdraget).
 - **Vapenhjulet:** Z, handkontrollens knapp 14 eller ett långt tryck på touch-knappen Vapen. Det visar allt du bär med ammunition, och världen väntar medan du väljer.
 - **Tester:** 174 enhetstester. E2E-smoke 4/4, inklusive felsökningspanelen. Placeringssvepet går igenom alla placeringar.
 
+## Fas 8 – klart (Grafik)
+- **Renderpipeline** (`render/Renderer.ts`, `render/Environment.ts`): miljöljus från himlen (PMREM, räknas om med tiden på dygnet och vid inne/ute/under vatten). Medel och Hög får bloom, färggradering, vinjett, filmkorn och MSAA; Hög även GTAO. Låg ritar som förut.
+- **Material** (`render/pbr.ts`, `render/materials.ts`): procedurella PBR-set (albedo, normal, grovhet) för betong, asfalt med pölar, trä, plåt, rost, korrugerad plåt, tyg, hud, borstad metall m.fl., och `modelMaterial()` för figurer och vapen. Våta ytor vid vattenlinjen och i storm.
+- **Fasader:** tegel, paneler, karmar och fönsterbleck i normalkartan; fönster med rum bakom glaset (interior mapping), tända och med persienner.
+- **Geometri** (`render/GeoBuilder.ts`, `world/buildings.ts`): avfasade kanter, runda cylindrar, mjuk terräng, gesimser och taklister, balkonger, AC-enheter, stuprör, takprylar, vattentorn, bilvrak, korrugerade containrar och hängande presenningar.
+- **Figurer och varelser** (`render/models/characters.ts`, `creatures.ts`, `sculpt.ts`): formade kroppar, ansikten, händer, hår och kläder i lager; krabbor, kelpkrypare, ålar, blåsor, djuphalsar, drönare, robotar och mech i mjuka former.
+- **Förstaperson och fordon** (`render/models/weapons.ts`, `boat.ts`, `suit.ts`): handskar med fingrar, Vågen på handleden, alla vapen och nävarna; Skärvan med format skrov och styrhytt, karavanpråmen och dräktramen.
+- **Vatten och himmel:** krusningsnormaler, solglitter, ljus genom vågorna, skum i strimmor, vattenkanten smälter in i dimman; två lager drivande moln som tätnar i storm.
+- **Tester:** 174 enhetstester, E2E-smoke 4/4. Prestanda per kvalitet i `docs/PERFORMANCE.md`.
+
 ## Återstår (efter leverans)
 - **Engelska texter:** saknas för fas 3–7 (spelet faller tillbaka på svenska).
-- **Grafik:** figurer är byggda av lådor per lem, och modeller och material kan få mer omsorg.
+- **Grafik:** avståndsbaserad LOD för figurer och instansiering av fasaddetaljer skulle sänka kostnaden på Hög.
 - **LOD-chunks** genererar hela chunkens innehåll innan de förenklas; ett eget LOD-pass skulle halvera kostnaden (se `docs/PERFORMANCE.md`).
 
 ## Kända buggar / begränsningar
 - **Dialogformatet:** det har ingen villkorad text i en och samma nod; varianter är separata noder via `redirect`. Våld mot en NPC mitt i ett samtal görs genom att NPC:n försvinner och fiender placeras ut.
 - **Kompanjonsuppdragens scener** förutsätter att kompanjonen är med; annars visas en kort "hen borde vara här"-rad.
 - **Profeten Hild** står vid kapellet och, medan cq_maren pågår, även i kryptan (två scener, aldrig synliga samtidigt).
-- **Prestanda:** på Hög laddas upp till ≈350 chunks (100–440 draw calls); på Låg 97 chunks och 66–175 draw calls. Headless-testet (SwiftShader) kör ~5 fps och säger inget om riktig bildtakt.
+- **Prestanda:** se `docs/PERFORMANCE.md`. Headless-testet (SwiftShader) kör några fps och säger inget om riktig bildtakt.
 - Kollision är bara axelparallella lådor – roterade objekt får en omslutande låda (lite osynlig kant runt snedställda flottar).
 - Världen fryses (tid, fiender) när Vågen, loot, dialog, sömn, bänkar, handel, hackning eller dyrkning är öppna – medvetet val (se DECISIONS D25).
 - **Karavanpråmen** syns bara vid bryggorna; ute på vattnet syns den bara på kartan (D87).
 - **Flytande byggobjekt** följer inte tidvattnet utan står på högvattenmärket (D88).
-- Grafiken är blockig (lådor och cylindrar), som en medveten low-poly-stil, men figurerna kunde vara mer detaljerade.
+- **Hög** ritar upp till ≈1,2 M trianglar per bildruta (alla pass) i den täta staden och kräver ett riktigt grafikkort; Medel är en mellanväg.
+- **Skärvans** vindruta och sidofönster har ingen kollision.
 - Platsnamn på världskartan kan överlappa zonnamn (t.ex. Riggen/Djupet).
 - iOS Safari saknar Fullscreen API för element och orienteringslås – spelet fungerar i fönsterläge där.

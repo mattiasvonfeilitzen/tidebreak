@@ -291,7 +291,7 @@ const familyRaft: Prefab = (ctx, loc) => {
       f.box('wood', -2.5, 0.3, -1.6, 3.6, 2.2, 0.1, { color: '#6a5034' });
       f.box('wood', -4.25, 0.3, 0, 0.1, 2.2, 3.2, { color: '#6a5034' });
       f.box('wood', -0.75, 0.3, -0.9, 0.1, 2.2, 1.4, { color: '#6a5034' });
-      f.geo('cloth').prism(-2.5, 2.5, 0, 4.2, 0.8, 3.8, '#3d6670');
+      f.geo('cloth').prism(-2.5, 2.5, 0, 4.2, 0.8, 3.8, '#3d6670', 0, 0.2);
       f.collider(-4.3, 2.5, -1.7, -0.7, 2.7, 1.7, 'cloth');
       // Bed inside the cabin
       f.box('cloth', -3.3, 0.3, 0.6, 1.4, 0.4, 2.0, { color: '#6a6a7a' }, false);

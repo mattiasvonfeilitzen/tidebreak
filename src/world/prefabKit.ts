@@ -2,6 +2,7 @@
 import type { ChunkCtx } from './ChunkCtx';
 import type { Building } from './City';
 import { Rng } from '../core/Rng';
+import { GeoBuilder } from '../render/GeoBuilder';
 import type { LocationDef } from '../data/types';
 import { INTERIOR_AT } from '../data';
 
@@ -13,7 +14,7 @@ export function prefabBuilding(x: number, z: number, w: number, d: number, top: 
 
 /** Corrugated sheet wall segment. */
 export function sheet(ctx: ChunkCtx, x: number, y: number, z: number, w: number, h: number, alongX: boolean, color: string, solid = true): void {
-  ctx.box('metal', x, y, z, alongX ? w : 0.08, h, alongX ? 0.08 : w, { color, jitter: 0.18 }, solid, 'metal');
+  ctx.box('corrugated', x, y, z, alongX ? w : 0.08, h, alongX ? 0.08 : w, { color, jitter: 0.18, uvScale: [2.4, 2.5], bevel: 0 }, solid, 'metal');
 }
 
 /** A rooftop shack: four sheet walls with a door gap and a tarp roof. */
@@ -32,7 +33,7 @@ export function shack(ctx: ChunkCtx, x: number, y: number, z: number, w: number,
       sheet(ctx, sx, y + 2.1, sz, 1.2, 0.4, ax, wallCol, false);
     } else sheet(ctx, sx, y, sz, len, h, ax, wallCol);
   }
-  ctx.geo('cloth').prism(x, y + h, z, w + 0.6, 0.7, d + 0.6, tarp);
+  ctx.geo('cloth').prism(x, y + h, z, w + 0.6, 0.7, d + 0.6, tarp, 0, 0.18);
   ctx.collider(x - w / 2, y + h, z - d / 2, x + w / 2, y + h + 0.2, z + d / 2, 'cloth');
 }
 
@@ -43,12 +44,23 @@ export function planter(ctx: ChunkCtx, x: number, y: number, z: number, w: numbe
   for (let i = 0; i < Math.floor(w * d * 1.5); i++) {
     const px = x + rng.range(-w / 2 + 0.2, w / 2 - 0.2),
       pz = z + rng.range(-d / 2 + 0.2, d / 2 - 0.2);
-    ctx.geo('prop').cylinder(px, y + 0.55, pz, 0.12, 0.0, rng.range(0.3, 0.7), 4, crop);
+    const ph = rng.range(0.3, 0.7);
+    if (GeoBuilder.detail) {
+      // A tuft of leaves rather than a green cone.
+      for (let l = 0; l < 3; l++) ctx.geo('prop').sphere(px + rng.range(-0.06, 0.06), y + 0.55 + ph * (0.3 + l * 0.22), pz + rng.range(-0.06, 0.06), 0.13 - l * 0.025, crop, { scale: [1, 0.7, 1], jitter: 0.25 }, 7);
+    } else ctx.geo('prop').cylinder(px, y + 0.55, pz, 0.12, 0.0, ph, 4, crop);
   }
 }
 
 export function barrel(ctx: ChunkCtx, x: number, y: number, z: number, col: string, solid = true): void {
-  ctx.geo('metal').cylinder(x, y, z, 0.35, 0.35, 0.95, 8, col);
+  const g = ctx.geo('metal');
+  g.cylinder(x, y, z, 0.35, 0.35, 0.95, 8, col);
+  if (GeoBuilder.detail && ctx.inClip(x, z)) {
+    // Rolling hoops and the lid rim.
+    for (const hy of [0.32, 0.64]) g.torus(x, y + hy, z, 0.355, 0.018, col, { rot: [Math.PI / 2, 0, 0] }, 20);
+    g.torus(x, y + 0.94, z, 0.33, 0.022, col, { rot: [Math.PI / 2, 0, 0] }, 20);
+    g.cylinder(x + 0.15, y + 0.95, z, 0.04, 0.04, 0.03, 8, '#2a2622');
+  }
   if (solid) ctx.collider(x - 0.35, y, z - 0.35, x + 0.35, y + 0.95, z + 0.35, 'metal');
 }
 
