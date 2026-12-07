@@ -240,7 +240,14 @@ export function toneGeometry(g: THREE.BufferGeometry, t: Tone): void {
   col.needsUpdate = true;
 }
 
-type Key = ModelSurface | THREE.Material;
+/**
+ * A surface: one of the shared model surfaces, any other name a resolver
+ * knows (characters use extra fabric names, see wear.ts), or a material.
+ */
+type Key = ModelSurface | (string & {}) | THREE.Material;
+
+/** Maps surface names to materials (null: the shared model material). */
+export type SurfaceResolver = (surface: string) => THREE.Material | null;
 
 /**
  * A set of builders, one per surface. Everything drawn into a kit ends up as
@@ -248,6 +255,9 @@ type Key = ModelSurface | THREE.Material;
  */
 export class Kit {
   private builders = new Map<Key, GeoBuilder>();
+
+  /** `resolve` picks materials for surface names (default: the shared model materials). */
+  constructor(private readonly resolve?: SurfaceResolver) {}
 
   /** Builder for a surface kind (or a specific material such as a glow). */
   on(s: Key): GeoBuilder {
@@ -308,13 +318,21 @@ export class Kit {
     return this;
   }
 
+  /**
+   * Append everything drawn into this kit to another kit, transformed by `m`
+   * (vertex colours kept): build a part in its own frame, then place it.
+   */
+  transferTo(into: Kit, m: THREE.Matrix4): void {
+    for (const [s, b] of this.builders) if (!b.empty) into.on(s).append(b.build(), m);
+  }
+
   /** Meshes (one per surface) with the tone pass applied. */
   meshes(tone: Tone = {}): THREE.Mesh[] {
     const out: THREE.Mesh[] = [];
     for (const [k, b] of this.builders) {
       if (b.empty) continue;
       const g = b.build();
-      const mat = typeof k === 'string' ? modelMaterial(k) : k;
+      const mat = typeof k === 'string' ? (this.resolve?.(k) ?? modelMaterial(k as ModelSurface)) : k;
       if (typeof k === 'string') toneGeometry(g, tone);
       const m = new THREE.Mesh(g, mat);
       m.castShadow = typeof k === 'string';
@@ -513,16 +531,17 @@ const baked = new Map<string, Baked[]>();
  * A pivot group at (x, y, z) whose contents are sculpted with a kit. With a
  * `key` the built geometry is cached and shared by every later model with the
  * same key (geometry is never mutated after building), so spawning a crowd
- * costs a few mesh objects instead of a rebuild each.
+ * costs a few mesh objects instead of a rebuild each. A `resolve`r swaps
+ * materials per surface name; the key must then cover what it depends on.
  */
-export function sculpt(x: number, y: number, z: number, fn: (k: Kit) => void, tone?: Tone, key?: string): THREE.Group {
+export function sculpt(x: number, y: number, z: number, fn: (k: Kit) => void, tone?: Tone, key?: string, resolve?: SurfaceResolver): THREE.Group {
   const g = new THREE.Group();
   g.position.set(x, y, z);
   // Segment detail is part of the key: Low builds the same shapes with fewer sides.
   if (key) key = `${key}@${GeoBuilder.segScale}`;
   let parts = key ? baked.get(key) : undefined;
   if (!parts) {
-    const k = new Kit();
+    const k = new Kit(resolve);
     fn(k);
     parts = k.meshes(tone).map((m) => ({ geo: m.geometry, mat: m.material as THREE.Material, shadow: m.castShadow }));
     if (key) baked.set(key, parts);

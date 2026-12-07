@@ -63,6 +63,384 @@
       },
       "metal": true,
       "tile": 1
+    },
+    "Fabric045": {
+      "group": "core",
+      "files": {
+        "hi": {
+          "color": "mat/Fabric045/hi/color.ktx2",
+          "orm": "mat/Fabric045/hi/orm.ktx2",
+          "normal": "mat/Fabric045/hi/normal.ktx2"
+        },
+        "lo": {
+          "color": "mat/Fabric045/lo/color.ktx2",
+          "orm": "mat/Fabric045/lo/orm.ktx2",
+          "normal": "mat/Fabric045/lo/normal.ktx2"
+        }
+      },
+      "bytes": {
+        "hi": 99134,
+        "lo": 99134
+      },
+      "metal": false,
+      "tile": 1
+    },
+    "Fabric062": {
+      "group": "core",
+      "files": {
+        "hi": {
+          "color": "mat/Fabric062/hi/color.ktx2",
+          "orm": "mat/Fabric062/hi/orm.ktx2",
+          "normal": "mat/Fabric062/hi/normal.ktx2"
+        },
+        "lo": {
+          "color": "mat/Fabric062/lo/color.ktx2",
+          "orm": "mat/Fabric062/lo/orm.ktx2",
+          "normal": "mat/Fabric062/lo/normal.ktx2"
+        }
+      },
+      "bytes": {
+        "hi": 72148,
+        "lo": 72148
+      },
+      "metal": false,
+      "tile": 1
+    },
+    "denim_fabric_05": {
+      "group": "core",
+      "files": {
+        "hi": {
+          "color": "mat/denim_fabric_05/hi/color.ktx2",
+          "orm": "mat/denim_fabric_05/hi/orm.ktx2",
+          "normal": "mat/denim_fabric_05/hi/normal.ktx2"
+        },
+        "lo": {
+          "color": "mat/denim_fabric_05/lo/color.ktx2",
+          "orm": "mat/denim_fabric_05/lo/orm.ktx2",
+          "normal": "mat/denim_fabric_05/lo/normal.ktx2"
+        }
+      },
+      "bytes": {
+        "hi": 63369,
+        "lo": 63369
+      },
+      "metal": true,
+      "tile": 1
+    },
+    "brown_leather": {
+      "group": "core",
+      "files": {
+        "hi": {
+          "color": "mat/brown_leather/hi/color.ktx2",
+          "orm": "mat/brown_leather/hi/orm.ktx2",
+          "normal": "mat/brown_leather/hi/normal.ktx2"
+        },
+        "lo": {
+          "color": "mat/brown_leather/lo/color.ktx2",
+          "orm": "mat/brown_leather/lo/orm.ktx2",
+          "normal": "mat/brown_leather/lo/normal.ktx2"
+        }
+      },
+      "bytes": {
+        "hi": 96343,
+        "lo": 96343
+      },
+      "metal": true,
+      "tile": 1
+    },
+    "Fabric019": {
+      "group": "core",
+      "files": {
+        "hi": {
+          "color": "mat/Fabric019/hi/color.ktx2",
+          "orm": "mat/Fabric019/hi/orm.ktx2",
+          "normal": "mat/Fabric019/hi/normal.ktx2"
+        },
+        "lo": {
+          "color": "mat/Fabric019/lo/color.ktx2",
+          "orm": "mat/Fabric019/lo/orm.ktx2",
+          "normal": "mat/Fabric019/lo/normal.ktx2"
+        }
+      },
+      "bytes": {
+        "hi": 76380,
+        "lo": 76380
+      },
+      "metal": false,
+      "tile": 1
+    },
+    "scuba_suede": {
+      "group": "core",
+      "files": {
+        "hi": {
+          "color": "mat/scuba_suede/hi/color.ktx2",
+          "orm": "mat/scuba_suede/hi/orm.ktx2",
+          "normal": "mat/scuba_suede/hi/normal.ktx2"
+        },
+        "lo": {
+          "color": "mat/scuba_suede/lo/color.ktx2",
+          "orm": "mat/scuba_suede/lo/orm.ktx2",
+          "normal": "mat/scuba_suede/lo/normal.ktx2"
+        }
+      },
+      "bytes": {
+        "hi": 62437,
+        "lo": 62437
+      },
+      "metal": true,
+      "tile": 1
+    },
+    "Rubber004": {
+      "group": "core",
+      "files": {
+        "hi": {
+          "color": "mat/Rubber004/hi/color.ktx2",
+          "orm": "mat/Rubber004/hi/orm.ktx2",
+          "normal": "mat/Rubber004/hi/normal.ktx2"
+        },
+        "lo": {
+          "color": "mat/Rubber004/lo/color.ktx2",
+          "orm": "mat/Rubber004/lo/orm.ktx2",
+          "normal": "mat/Rubber004/lo/normal.ktx2"
+        }
+      },
+      "bytes": {
+        "hi": 81135,
+        "lo": 81135
+      },
+      "metal": false,
+      "tile": 1
+    },
+    "Plastic013B": {
+      "group": "core",
+      "files": {
+        "hi": {
+          "color": "mat/Plastic013B/hi/color.ktx2",
+          "orm": "mat/Plastic013B/hi/orm.ktx2",
+          "normal": "mat/Plastic013B/hi/normal.ktx2"
+        },
+        "lo": {
+          "color": "mat/Plastic013B/lo/color.ktx2",
+          "orm": "mat/Plastic013B/lo/orm.ktx2",
+          "normal": "mat/Plastic013B/lo/normal.ktx2"
+        }
+      },
+      "bytes": {
+        "hi": 61476,
+        "lo": 61476
+      },
+      "metal": false,
+      "tile": 1
+    },
+    "Bricks085": {
+      "group": "core",
+      "files": {
+        "hi": {
+          "color": "mat/Bricks085/hi/color.ktx2",
+          "orm": "mat/Bricks085/hi/orm.ktx2",
+          "normal": "mat/Bricks085/hi/normal.ktx2"
+        },
+        "lo": {
+          "color": "mat/Bricks085/lo/color.ktx2",
+          "orm": "mat/Bricks085/lo/orm.ktx2",
+          "normal": "mat/Bricks085/lo/normal.ktx2"
+        }
+      },
+      "bytes": {
+        "hi": 847836,
+        "lo": 363893
+      },
+      "metal": false,
+      "tile": 1.75
+    },
+    "Asphalt026C": {
+      "group": "core",
+      "files": {
+        "hi": {
+          "color": "mat/Asphalt026C/hi/color.ktx2",
+          "orm": "mat/Asphalt026C/hi/orm.ktx2",
+          "normal": "mat/Asphalt026C/hi/normal.ktx2"
+        },
+        "lo": {
+          "color": "mat/Asphalt026C/lo/color.ktx2",
+          "orm": "mat/Asphalt026C/lo/orm.ktx2",
+          "normal": "mat/Asphalt026C/lo/normal.ktx2"
+        }
+      },
+      "bytes": {
+        "hi": 1171071,
+        "lo": 333643
+      },
+      "metal": false,
+      "tile": 4
+    },
+    "Ground081": {
+      "group": "core",
+      "files": {
+        "hi": {
+          "color": "mat/Ground081/hi/color.ktx2",
+          "orm": "mat/Ground081/hi/orm.ktx2",
+          "normal": "mat/Ground081/hi/normal.ktx2"
+        },
+        "lo": {
+          "color": "mat/Ground081/lo/color.ktx2",
+          "orm": "mat/Ground081/lo/orm.ktx2",
+          "normal": "mat/Ground081/lo/normal.ktx2"
+        }
+      },
+      "bytes": {
+        "hi": 994154,
+        "lo": 410828
+      },
+      "metal": false,
+      "tile": 3
+    },
+    "CorrugatedSteel007A": {
+      "group": "core",
+      "files": {
+        "hi": {
+          "color": "mat/CorrugatedSteel007A/hi/color.ktx2",
+          "orm": "mat/CorrugatedSteel007A/hi/orm.ktx2",
+          "normal": "mat/CorrugatedSteel007A/hi/normal.ktx2"
+        },
+        "lo": {
+          "color": "mat/CorrugatedSteel007A/lo/color.ktx2",
+          "orm": "mat/CorrugatedSteel007A/lo/orm.ktx2",
+          "normal": "mat/CorrugatedSteel007A/lo/normal.ktx2"
+        }
+      },
+      "bytes": {
+        "hi": 475710,
+        "lo": 128933
+      },
+      "metal": true,
+      "tile": 2.5
+    },
+    "Planks037A": {
+      "group": "core",
+      "files": {
+        "hi": {
+          "color": "mat/Planks037A/hi/color.ktx2",
+          "orm": "mat/Planks037A/hi/orm.ktx2",
+          "normal": "mat/Planks037A/hi/normal.ktx2"
+        },
+        "lo": {
+          "color": "mat/Planks037A/lo/color.ktx2",
+          "orm": "mat/Planks037A/lo/orm.ktx2",
+          "normal": "mat/Planks037A/lo/normal.ktx2"
+        }
+      },
+      "bytes": {
+        "hi": 1006939,
+        "lo": 280694
+      },
+      "metal": true,
+      "tile": 1.6
+    },
+    "MetalPlates013": {
+      "group": "core",
+      "files": {
+        "hi": {
+          "color": "mat/MetalPlates013/hi/color.ktx2",
+          "orm": "mat/MetalPlates013/hi/orm.ktx2",
+          "normal": "mat/MetalPlates013/hi/normal.ktx2"
+        },
+        "lo": {
+          "color": "mat/MetalPlates013/lo/color.ktx2",
+          "orm": "mat/MetalPlates013/lo/orm.ktx2",
+          "normal": "mat/MetalPlates013/lo/normal.ktx2"
+        }
+      },
+      "bytes": {
+        "hi": 1196382,
+        "lo": 336780
+      },
+      "metal": true,
+      "tile": 2
+    },
+    "green_metal_rust": {
+      "group": "core",
+      "files": {
+        "hi": {
+          "color": "mat/green_metal_rust/hi/color.ktx2",
+          "orm": "mat/green_metal_rust/hi/orm.ktx2",
+          "normal": "mat/green_metal_rust/hi/normal.ktx2"
+        },
+        "lo": {
+          "color": "mat/green_metal_rust/lo/color.ktx2",
+          "orm": "mat/green_metal_rust/lo/orm.ktx2",
+          "normal": "mat/green_metal_rust/lo/normal.ktx2"
+        }
+      },
+      "bytes": {
+        "hi": 56740,
+        "lo": 56740
+      },
+      "metal": true,
+      "tile": 1
+    },
+    "Metal038": {
+      "group": "core",
+      "files": {
+        "hi": {
+          "color": "mat/Metal038/hi/color.ktx2",
+          "orm": "mat/Metal038/hi/orm.ktx2",
+          "normal": "mat/Metal038/hi/normal.ktx2"
+        },
+        "lo": {
+          "color": "mat/Metal038/lo/color.ktx2",
+          "orm": "mat/Metal038/lo/orm.ktx2",
+          "normal": "mat/Metal038/lo/normal.ktx2"
+        }
+      },
+      "bytes": {
+        "hi": 59036,
+        "lo": 59036
+      },
+      "metal": true,
+      "tile": 1
+    },
+    "white_rough_plaster": {
+      "group": "core",
+      "files": {
+        "hi": {
+          "color": "mat/white_rough_plaster/hi/color.ktx2",
+          "orm": "mat/white_rough_plaster/hi/orm.ktx2",
+          "normal": "mat/white_rough_plaster/hi/normal.ktx2"
+        },
+        "lo": {
+          "color": "mat/white_rough_plaster/lo/color.ktx2",
+          "orm": "mat/white_rough_plaster/lo/orm.ktx2",
+          "normal": "mat/white_rough_plaster/lo/normal.ktx2"
+        }
+      },
+      "bytes": {
+        "hi": 113101,
+        "lo": 113101
+      },
+      "metal": true,
+      "tile": 1
+    },
+    "rough_wood": {
+      "group": "core",
+      "files": {
+        "hi": {
+          "color": "mat/rough_wood/hi/color.ktx2",
+          "orm": "mat/rough_wood/hi/orm.ktx2",
+          "normal": "mat/rough_wood/hi/normal.ktx2"
+        },
+        "lo": {
+          "color": "mat/rough_wood/lo/color.ktx2",
+          "orm": "mat/rough_wood/lo/orm.ktx2",
+          "normal": "mat/rough_wood/lo/normal.ktx2"
+        }
+      },
+      "bytes": {
+        "hi": 101836,
+        "lo": 101836
+      },
+      "metal": true,
+      "tile": 1
     }
   },
   "hdris": {
@@ -73,8 +451,41 @@
         "lo": "hdri/overcast_soil_puresky.hdr"
       },
       "bytes": {
-        "hi": 1195816,
-        "lo": 1195816
+        "hi": 322156,
+        "lo": 322156
+      }
+    },
+    "industrial_sunset_puresky": {
+      "group": "core",
+      "files": {
+        "hi": "hdri/industrial_sunset_puresky.hdr",
+        "lo": "hdri/industrial_sunset_puresky.hdr"
+      },
+      "bytes": {
+        "hi": 314710,
+        "lo": 314710
+      }
+    },
+    "kloppenheim_07_puresky": {
+      "group": "core",
+      "files": {
+        "hi": "hdri/kloppenheim_07_puresky.hdr",
+        "lo": "hdri/kloppenheim_07_puresky.hdr"
+      },
+      "bytes": {
+        "hi": 337450,
+        "lo": 337450
+      }
+    },
+    "mud_road_puresky": {
+      "group": "core",
+      "files": {
+        "hi": "hdri/mud_road_puresky.hdr",
+        "lo": "hdri/mud_road_puresky.hdr"
+      },
+      "bytes": {
+        "hi": 298626,
+        "lo": 298626
       }
     }
   },
@@ -102,12 +513,56 @@
   },
   "groups": {
     "core": {
-      "hi": 5075511,
-      "lo": 2415497
+      "hi": 14105164,
+      "lo": 6149237
     }
   },
   "total": {
-    "hi": 5075511,
-    "lo": 2415497
+    "hi": 14105164,
+    "lo": 6149237
+  },
+  "weapons": {
+    "fp": {
+      "group": "core",
+      "files": {
+        "hi": "weapons/parts.glb",
+        "lo": "weapons/parts.lo.glb"
+      },
+      "bytes": {
+        "hi": 2258860,
+        "lo": 800268
+      },
+      "tris": {
+        "hi": 29376,
+        "lo": 11915
+      }
+    },
+    "tp": {
+      "group": "core",
+      "files": {
+        "hi": "weapons/parts.tp.glb",
+        "lo": "weapons/parts.tp.glb"
+      },
+      "bytes": {
+        "hi": 58440,
+        "lo": 58440
+      },
+      "tris": {
+        "hi": 2013,
+        "lo": 2013
+      }
+    },
+    "ground": {
+      "group": "core",
+      "alias": "tp",
+      "files": {
+        "hi": "weapons/parts.tp.glb",
+        "lo": "weapons/parts.tp.glb"
+      },
+      "bytes": {
+        "hi": 0,
+        "lo": 0
+      }
+    }
   }
 }

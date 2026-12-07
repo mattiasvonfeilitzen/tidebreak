@@ -3,10 +3,31 @@
   "materials": [
     { "id": "Concrete034", "source": "ambientcg", "group": "core", "use": "betong, fasader" },
     { "id": "Rust004", "source": "ambientcg", "group": "core", "use": "rost på plåt och vapendelar" },
-    { "id": "concrete_wall_008", "source": "polyhaven", "group": "core", "use": "putsade väggar" }
+    { "id": "concrete_wall_008", "source": "polyhaven", "group": "core", "use": "putsade väggar" },
+    { "id": "Fabric045", "source": "ambientcg", "group": "core", "use": "kanvas och arbetsväv i jackor, rockar och huvor", "max": 512 },
+    { "id": "Fabric062", "source": "ambientcg", "group": "core", "use": "kypert i skjortor och byxor", "max": 512 },
+    { "id": "denim_fabric_05", "source": "polyhaven", "group": "core", "use": "denim i byxor och västar", "max": 512 },
+    { "id": "brown_leather", "source": "polyhaven", "group": "core", "use": "läder i jackor, bälten, remmar och kängor", "max": 512 },
+    { "id": "Fabric019", "source": "ambientcg", "group": "core", "use": "stickad ull i mössor, halsdukar och tröjor", "max": 512 },
+    { "id": "scuba_suede", "source": "polyhaven", "group": "core", "use": "neopren i dykdräkter och huvor", "max": 512 },
+    { "id": "Rubber004", "source": "ambientcg", "group": "core", "use": "gummi i masker, stövlar och handskar", "max": 512 },
+    { "id": "Plastic013B", "source": "ambientcg", "group": "core", "use": "repig plast i hjälmar, masker och rustning", "max": 512 },
+    { "id": "Bricks085", "source": "ambientcg", "group": "core", "use": "tegelfasader", "tile": 1.75 },
+    { "id": "Asphalt026C", "source": "ambientcg", "group": "core", "use": "sprucken asfalt på gator och gårdar", "tile": 4 },
+    { "id": "Ground081", "source": "ambientcg", "group": "core", "use": "grus, slam och rasmassor på sjöbotten och tomter", "tile": 3 },
+    { "id": "CorrugatedSteel007A", "source": "ambientcg", "group": "core", "use": "korrugerad plåt på lagerhus, skjul och containrar", "tile": 2.5 },
+    { "id": "Planks037A", "source": "ambientcg", "group": "core", "use": "väderbitna plankor på bryggor och däck", "tile": 1.6 },
+    { "id": "MetalPlates013", "source": "ambientcg", "group": "core", "use": "rostigt stål, plåtar och balkar", "tile": 2 },
+    { "id": "green_metal_rust", "source": "polyhaven", "group": "core", "max": 512, "use": "vapen: nött, flagnande färg på plåt, lådor och skal" },
+    { "id": "Metal038", "source": "ambientcg", "group": "core", "max": 512, "use": "vapen: repat blankt stål (rör, klammor, pipor)" },
+    { "id": "white_rough_plaster", "source": "polyhaven", "group": "core", "max": 512, "use": "vapen: salt- och kalkavlagringar (mask över delarna)" },
+    { "id": "rough_wood", "source": "polyhaven", "group": "core", "max": 512, "use": "vapen: slitet trä (kolvar, handtag)" }
   ],
   "hdris": [
-    { "id": "overcast_soil_puresky", "source": "polyhaven", "group": "core", "use": "mulen himmel för miljöljus" }
+    { "id": "overcast_soil_puresky", "source": "polyhaven", "group": "core", "use": "mulen himmel för miljöljus", "max": 512 },
+    { "id": "industrial_sunset_puresky", "source": "polyhaven", "group": "core", "use": "skymning och gryning i miljöljuset", "max": 512 },
+    { "id": "kloppenheim_07_puresky", "source": "polyhaven", "group": "core", "use": "mulen natt med stadsljus i miljöljuset", "max": 512 },
+    { "id": "mud_road_puresky", "source": "polyhaven", "group": "core", "use": "tung storm-himmel i miljöljuset", "max": 512 }
   ],
   "models": [
     { "id": "Barrel_01", "source": "polyhaven", "group": "core", "use": "tunna" }

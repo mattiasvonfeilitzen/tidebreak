@@ -18,6 +18,15 @@
     ],
     "license": "CC0-1.0"
   },
+  "brown_leather": {
+    "source": "Poly Haven",
+    "title": "Brown Leather",
+    "url": "https://polyhaven.com/a/brown_leather",
+    "authors": [
+      "Rob Tuytel"
+    ],
+    "license": "CC0-1.0"
+  },
   "concrete_wall_008": {
     "source": "Poly Haven",
     "title": "Concrete Wall 008",
@@ -32,6 +41,61 @@
     "source": "ambientCG",
     "title": "Concrete 034",
     "url": "https://ambientcg.com/view?id=Concrete034",
+    "authors": [
+      "ambientCG (Lennart Demes)"
+    ],
+    "license": "CC0-1.0"
+  },
+  "denim_fabric_05": {
+    "source": "Poly Haven",
+    "title": "Denim Fabric 05",
+    "url": "https://polyhaven.com/a/denim_fabric_05",
+    "authors": [
+      "colormass",
+      "Rico Cilliers"
+    ],
+    "license": "CC0-1.0"
+  },
+  "Fabric019": {
+    "source": "ambientCG",
+    "title": "Fabric 019",
+    "url": "https://ambientcg.com/view?id=Fabric019",
+    "authors": [
+      "ambientCG (Lennart Demes)"
+    ],
+    "license": "CC0-1.0"
+  },
+  "Fabric045": {
+    "source": "ambientCG",
+    "title": "Fabric 045",
+    "url": "https://ambientcg.com/view?id=Fabric045",
+    "authors": [
+      "ambientCG (Lennart Demes)"
+    ],
+    "license": "CC0-1.0"
+  },
+  "Fabric062": {
+    "source": "ambientCG",
+    "title": "Fabric 062",
+    "url": "https://ambientcg.com/view?id=Fabric062",
+    "authors": [
+      "ambientCG (Lennart Demes)"
+    ],
+    "license": "CC0-1.0"
+  },
+  "green_metal_rust": {
+    "source": "Poly Haven",
+    "title": "Green Metal Rust",
+    "url": "https://polyhaven.com/a/green_metal_rust",
+    "authors": [
+      "Rob Tuytel"
+    ],
+    "license": "CC0-1.0"
+  },
+  "Metal038": {
+    "source": "ambientCG",
+    "title": "Metal 038",
+    "url": "https://ambientcg.com/view?id=Metal038",
     "authors": [
       "ambientCG (Lennart Demes)"
     ],
@@ -57,6 +121,15 @@
     "license": "CC0-1.0",
     "file": "assets/source/Vis_P35p_pistol.usdz"
   },
+  "Plastic013B": {
+    "source": "ambientCG",
+    "title": "Plastic 013 B",
+    "url": "https://ambientcg.com/view?id=Plastic013B",
+    "authors": [
+      "ambientCG (Lennart Demes)"
+    ],
+    "license": "CC0-1.0"
+  },
   "revolver": {
     "source": "Uppladdat vapenpaket (Sketchfab)",
     "title": "Colt-type revolver",
@@ -67,12 +140,40 @@
     "license": "CC0-1.0",
     "file": "assets/source/Colt-type_revolver.usdz"
   },
+  "rough_wood": {
+    "source": "Poly Haven",
+    "title": "Rough Wood",
+    "url": "https://polyhaven.com/a/rough_wood",
+    "authors": [
+      "Rob Tuytel"
+    ],
+    "license": "CC0-1.0"
+  },
+  "Rubber004": {
+    "source": "ambientCG",
+    "title": "Rubber 004",
+    "url": "https://ambientcg.com/view?id=Rubber004",
+    "authors": [
+      "ambientCG (Lennart Demes)"
+    ],
+    "license": "CC0-1.0"
+  },
   "Rust004": {
     "source": "ambientCG",
     "title": "Rust 004",
     "url": "https://ambientcg.com/view?id=Rust004",
     "authors": [
       "ambientCG (Lennart Demes)"
+    ],
+    "license": "CC0-1.0"
+  },
+  "scuba_suede": {
+    "source": "Poly Haven",
+    "title": "Scuba Suede",
+    "url": "https://polyhaven.com/a/scuba_suede",
+    "authors": [
+      "colormass",
+      "Rico Cilliers"
     ],
     "license": "CC0-1.0"
   },
@@ -85,5 +186,14 @@
     ],
     "license": "CC0-1.0",
     "file": "assets/source/Shotgun.usdz"
+  },
+  "white_rough_plaster": {
+    "source": "Poly Haven",
+    "title": "White Rough Plaster",
+    "url": "https://polyhaven.com/a/white_rough_plaster",
+    "authors": [
+      "Rob Tuytel"
+    ],
+    "license": "CC0-1.0"
   }
 }

@@ -20,6 +20,7 @@ import type { ChunkCtx, ContainerSpec, MatKey } from './ChunkCtx';
 import type { ContainerKind } from '../data/types';
 import { Rng } from '../core/Rng';
 import { pickWorldLoot, type LootTheme } from '../data/worldLoot';
+import { proto, type Proto } from '../render/protos';
 
 // ================================================================ core
 
@@ -54,25 +55,83 @@ export function shade(hex: string, f: number): string {
 let rock: THREE.BufferGeometry | null = null;
 const rockGeo = () => (rock ??= new THREE.DodecahedronGeometry(1, 0));
 
+/** Cosmetic variants per prototype kind: instances pick one by position, so a street of crates shares four models. */
+export const VARIANTS = 4;
+
+/** Prototype signature: a kind plus the parameters that change its geometry (numbers rounded to mm). */
+export function sig(kind: string, ...args: (number | string | boolean | undefined)[]): string {
+  return args.length ? `${kind}(${args.map((a) => (typeof a === 'number' ? +a.toFixed(3) : String(a))).join(',')})` : kind;
+}
+
+function hashStr(s: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619);
+  return h >>> 0;
+}
+
 /**
  * A local frame at (x, y, z) turned by yaw. Every draw call is skipped when
  * the origin lies outside the ctx clip rect, so a piece lands whole in one chunk.
+ *
+ * With a signature (`sig`) the piece is a prototype instance: the first time a
+ * signature (+ variant) is met its geometry is recorded once in local space
+ * (render/protos.ts), and every later piece of the same kind only adds an
+ * instance to the ctx. Such pieces must draw nothing that depends on their
+ * position: cosmetic randomness comes from `rng(salt)` (seeded by the
+ * variant), never from `hrng(x, y, z)`. Colliders and surfaces stay in world space.
  */
 export class Frame {
   readonly cs: number;
   readonly sn: number;
   readonly on: boolean;
   readonly hi = GeoBuilder.detail;
+  /** Cosmetic variant (0 .. variants−1) chosen from the position. */
+  readonly variant: number;
+  private readonly proto: Proto | null;
+  /** Whether draw calls are recorded (into the prototype or, without one, the chunk). */
+  private readonly draw: boolean;
+  // Drawing origin: the world frame, or the prototype's local frame.
+  private readonly dx: number;
+  private readonly dy: number;
+  private readonly dz: number;
+  private readonly dyaw: number;
+  private readonly dcs: number;
+  private readonly dsn: number;
   constructor(
     readonly ctx: ChunkCtx,
     readonly x: number,
     readonly y: number,
     readonly z: number,
     readonly yaw: number,
+    readonly sig?: string,
+    variants = 1,
   ) {
     this.cs = Math.cos(yaw);
     this.sn = Math.sin(yaw);
     this.on = ctx.inClip(x, z);
+    this.variant = variants > 1 ? hrng(x, y, z, 977).int(0, variants - 1) : 0;
+    if (sig) {
+      const p = proto(`${sig}#${this.variant}`);
+      this.proto = p;
+      // The first piece of a kind records it (even when clipped away); later ones only place an instance.
+      this.draw = !p.recorded;
+      p.recorded = true;
+      if (this.on) ctx.piece(p, x, y, z, yaw, 0.92 + hrng(x, y, z, 978).next() * 0.16);
+      this.dx = this.dy = this.dz = this.dyaw = 0;
+    } else {
+      this.proto = null;
+      this.draw = this.on;
+      this.dx = x;
+      this.dy = y;
+      this.dz = z;
+      this.dyaw = yaw;
+    }
+    this.dcs = Math.cos(this.dyaw);
+    this.dsn = Math.sin(this.dyaw);
+  }
+  /** Rng for cosmetic choices: per variant for prototype pieces, per position otherwise. */
+  rng(salt: number): Rng {
+    return this.sig ? new Rng((hashStr(this.sig) ^ Math.imul(salt + 1, 2654435761) ^ Math.imul(this.variant + 7, 40503)) >>> 0) : hrng(this.x, this.y, this.z, salt);
   }
   wx(lx: number, lz: number): number {
     return this.x + lx * this.cs + lz * this.sn;
@@ -80,86 +139,99 @@ export class Frame {
   wz(lx: number, lz: number): number {
     return this.z - lx * this.sn + lz * this.cs;
   }
+  // Drawing-space position of a local point.
+  private px(lx: number, lz: number): number {
+    return this.dx + lx * this.dcs + lz * this.dsn;
+  }
+  private pz(lx: number, lz: number): number {
+    return this.dz - lx * this.dsn + lz * this.dcs;
+  }
+  private g(key: MatKey): GeoBuilder {
+    return this.proto ? this.proto.sink(key) : this.ctx.prop(key);
+  }
   /** Box standing on (lx, ly, lz), extra yaw `rot`. */
   box(key: MatKey, lx: number, ly: number, lz: number, w: number, h: number, d: number, color: string, rot = 0, o: { bevel?: number; jitter?: number; uv?: [number, number] } = {}): this {
-    if (!this.on) return this;
-    this.ctx.prop(key).box(this.wx(lx, lz), this.y + ly, this.wz(lx, lz), w, h, d, { color, rotY: this.yaw + rot, bevel: o.bevel ?? BEV[key], jitter: o.jitter, uvScale: o.uv });
+    if (!this.draw) return this;
+    this.g(key).box(this.px(lx, lz), this.dy + ly, this.pz(lx, lz), w, h, d, { color, rotY: this.dyaw + rot, bevel: o.bevel ?? BEV[key], jitter: o.jitter, uvScale: o.uv });
     return this;
   }
   /** Vertical cylinder / cone standing on (lx, ly, lz). */
   cyl(key: MatKey, lx: number, ly: number, lz: number, r1: number, r2: number, h: number, seg: number, color: string, caps = true): this {
-    if (!this.on) return this;
-    this.ctx.prop(key).cylinder(this.wx(lx, lz), this.y + ly, this.wz(lx, lz), r1, r2, h, seg, color, caps);
+    if (!this.draw) return this;
+    this.g(key).cylinder(this.px(lx, lz), this.dy + ly, this.pz(lx, lz), r1, r2, h, seg, color, caps);
     return this;
   }
   private rot(axis: Axis, tilt: number, turn: number): [number, number, number] {
-    if (axis === 'y') return [0, this.yaw + turn, tilt];
-    if (axis === 'x') return [0, this.yaw + turn, Math.PI / 2 + tilt];
-    return [0, this.yaw + turn + Math.PI / 2, Math.PI / 2 + tilt];
+    if (axis === 'y') return [0, this.dyaw + turn, tilt];
+    if (axis === 'x') return [0, this.dyaw + turn, Math.PI / 2 + tilt];
+    return [0, this.dyaw + turn + Math.PI / 2, Math.PI / 2 + tilt];
   }
   /** Smooth cylinder centred on (lx, ly, lz) along a local axis; `tilt` rolls it about local Z, `turn` yaws it. */
   tube(key: MatKey, lx: number, ly: number, lz: number, r: number, h: number, color: string, axis: Axis = 'y', seg = 12, o: { r2?: number; open?: boolean; tilt?: number; turn?: number; scale?: [number, number, number] } = {}): this {
-    if (!this.on) return this;
-    this.ctx.prop(key).tube(this.wx(lx, lz), this.y + ly, this.wz(lx, lz), r, o.r2 ?? r, h, color, { rot: this.rot(axis, o.tilt ?? 0, o.turn ?? 0), scale: o.scale }, seg, o.open);
+    if (!this.draw) return this;
+    this.g(key).tube(this.px(lx, lz), this.dy + ly, this.pz(lx, lz), r, o.r2 ?? r, h, color, { rot: this.rot(axis, o.tilt ?? 0, o.turn ?? 0), scale: o.scale }, seg, o.open);
     return this;
   }
   /** Capsule centred on (lx, ly, lz) along a local axis. */
   cap(key: MatKey, lx: number, ly: number, lz: number, r: number, len: number, color: string, axis: Axis = 'x', seg = 10, o: { tilt?: number; turn?: number; scale?: [number, number, number]; jitter?: number } = {}): this {
-    if (!this.on) return this;
-    this.ctx.prop(key).capsule(this.wx(lx, lz), this.y + ly, this.wz(lx, lz), r, len, color, { rot: this.rot(axis, o.tilt ?? 0, o.turn ?? 0), scale: o.scale, jitter: o.jitter }, seg);
+    if (!this.draw) return this;
+    this.g(key).capsule(this.px(lx, lz), this.dy + ly, this.pz(lx, lz), r, len, color, { rot: this.rot(axis, o.tilt ?? 0, o.turn ?? 0), scale: o.scale, jitter: o.jitter }, seg);
     return this;
   }
   sph(key: MatKey, lx: number, ly: number, lz: number, r: number, color: string, scale?: [number, number, number], seg = 10, jitter = 0): this {
-    if (!this.on) return this;
-    this.ctx.prop(key).sphere(this.wx(lx, lz), this.y + ly, this.wz(lx, lz), r, color, { scale, rot: [0, this.yaw, 0], jitter }, seg);
+    if (!this.draw) return this;
+    this.g(key).sphere(this.px(lx, lz), this.dy + ly, this.pz(lx, lz), r, color, { scale, rot: [0, this.dyaw, 0], jitter }, seg);
     return this;
   }
   /** Rounded box standing on (lx, ly, lz); `tilt` rolls it about local Z. */
   rb(key: MatKey, lx: number, ly: number, lz: number, w: number, h: number, d: number, r: number, color: string, o: { tilt?: number; turn?: number; seg?: number; jitter?: number } = {}): this {
-    if (!this.on) return this;
-    this.ctx.prop(key).rbox(this.wx(lx, lz), this.y + ly + h / 2, this.wz(lx, lz), w, h, d, r, color, { rot: [0, this.yaw + (o.turn ?? 0), o.tilt ?? 0], jitter: o.jitter }, o.seg ?? 1);
+    if (!this.draw) return this;
+    this.g(key).rbox(this.px(lx, lz), this.dy + ly + h / 2, this.pz(lx, lz), w, h, d, r, color, { rot: [0, this.dyaw + (o.turn ?? 0), o.tilt ?? 0], jitter: o.jitter }, o.seg ?? 1);
     return this;
   }
   lathe(key: MatKey, pts: [number, number][], lx: number, ly: number, lz: number, color: string, seg = 12, tilt = 0): this {
-    if (!this.on) return this;
-    this.ctx.prop(key).lathe(pts, this.wx(lx, lz), this.y + ly, this.wz(lx, lz), color, { rot: [0, this.yaw, tilt] }, seg);
+    if (!this.draw) return this;
+    this.g(key).lathe(pts, this.px(lx, lz), this.dy + ly, this.pz(lx, lz), color, { rot: [0, this.dyaw, tilt] }, seg);
     return this;
   }
   /** Torus centred on (lx, ly, lz): flat (horizontal ring) or upright in the local XY plane (turned by `turn`). */
   ring(key: MatKey, lx: number, ly: number, lz: number, r: number, t: number, color: string, flat: boolean, seg = 12, turn = 0): this {
-    if (!this.on) return this;
-    this.ctx.prop(key).torus(this.wx(lx, lz), this.y + ly, this.wz(lx, lz), r, t, color, { rot: flat ? [Math.PI / 2, 0, 0] : [0, this.yaw + turn, 0] }, seg);
+    if (!this.draw) return this;
+    this.g(key).torus(this.px(lx, lz), this.dy + ly, this.pz(lx, lz), r, t, color, { rot: flat ? [Math.PI / 2, 0, 0] : [0, this.dyaw + turn, 0] }, seg);
     return this;
   }
   prism(key: MatKey, lx: number, ly: number, lz: number, w: number, h: number, d: number, color: string, rot = 0, sag = 0): this {
-    if (!this.on) return this;
-    this.ctx.prop(key).prism(this.wx(lx, lz), this.y + ly, this.wz(lx, lz), w, h, d, color, this.yaw + rot, sag);
+    if (!this.draw) return this;
+    this.g(key).prism(this.px(lx, lz), this.dy + ly, this.pz(lx, lz), w, h, d, color, this.dyaw + rot, sag);
     return this;
   }
   /** A rubble chunk (dodecahedron) centred on (lx, ly, lz) with random rotation. */
   rock(key: MatKey, lx: number, ly: number, lz: number, r: number, color: string, j: Rng, flat = 0.6): this {
-    if (!this.on) return this;
-    this.ctx.prop(key).geo(rockGeo(), this.wx(lx, lz), this.y + ly, this.wz(lx, lz), color, { rot: [j.range(0, TAU), j.range(0, TAU), j.range(0, TAU)], scale: [r * j.range(0.8, 1.3), r * flat, r * j.range(0.8, 1.3)], jitter: 0.2 });
+    // The rng is consumed whether or not anything is drawn, so callers' sequences never depend on it.
+    const rot: [number, number, number] = [j.range(0, TAU), j.range(0, TAU), j.range(0, TAU)];
+    const scale: [number, number, number] = [r * j.range(0.8, 1.3), r * flat, r * j.range(0.8, 1.3)];
+    if (!this.draw) return this;
+    this.g(key).geo(rockGeo(), this.px(lx, lz), this.dy + ly, this.pz(lx, lz), color, { rot, scale, jitter: 0.2 });
     return this;
   }
   /** A flat quad lying at height ly (papers, stains, posters on the floor). */
   flat(key: MatKey, lx: number, ly: number, lz: number, w: number, d: number, color: string, rot = 0): this {
-    if (!this.on) return this;
+    if (!this.draw) return this;
     const c = Math.cos(rot),
       s = Math.sin(rot);
     const p = (u: number, v: number) => {
       const ax = lx + u * c + v * s,
         az = lz - u * s + v * c;
-      return [this.wx(ax, az), this.y + ly, this.wz(ax, az)];
+      return [this.px(ax, az), this.dy + ly, this.pz(ax, az)];
     };
-    this.ctx.prop(key).quadAuto(p(-w / 2, d / 2), p(w / 2, d / 2), p(w / 2, -d / 2), p(-w / 2, -d / 2), new THREE.Color(color));
+    this.g(key).quadAuto(p(-w / 2, d / 2), p(w / 2, d / 2), p(w / 2, -d / 2), p(-w / 2, -d / 2), new THREE.Color(color));
     return this;
   }
   /** A vertical quad facing local +Z (posters, signs on a wall). */
   plate(key: MatKey, lx: number, ly: number, lz: number, w: number, h: number, color: string): this {
-    if (!this.on) return this;
-    const p = (u: number, v: number) => [this.wx(lx + u, lz), this.y + ly + v, this.wz(lx + u, lz)];
-    this.ctx.prop(key).quadAuto(p(-w / 2, 0), p(w / 2, 0), p(w / 2, h), p(-w / 2, h), new THREE.Color(color));
+    if (!this.draw) return this;
+    const p = (u: number, v: number) => [this.px(lx + u, lz), this.dy + ly + v, this.pz(lx + u, lz)];
+    this.g(key).quadAuto(p(-w / 2, 0), p(w / 2, 0), p(w / 2, h), p(-w / 2, h), new THREE.Color(color));
     return this;
   }
   /** Collider enclosing the local rectangle [lx0, lx1] × [lz0, lz1] from ly0 to ly1. */

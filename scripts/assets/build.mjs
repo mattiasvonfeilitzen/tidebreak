@@ -17,6 +17,7 @@ import { MeshoptDecoder, MeshoptEncoder, MeshoptSimplifier } from 'meshoptimizer
 import { CACHE, MB, OUT, SIZES, ensureDir, readManifest } from './lib.mjs';
 import { packOrm, toKtx2 } from './ktx.mjs';
 import { finalizeIndex, loadIndex, saveIndex } from './indexFile.mjs';
+import { decodeHdr, downscaleHdr, encodeHdr } from './hdr.mjs';
 
 const FORCE = process.argv.includes('--force');
 const VARIANTS = Object.keys(SIZES);
@@ -72,9 +73,14 @@ for (const e of manifest.hdris) {
     console.error(`skip hdri ${e.id}: not fetched`);
     continue;
   }
-  // 1k equirect is plenty for a prefiltered environment map; shared by both variants.
+  // 1k equirect is plenty for a prefiltered environment map (`max` shrinks it
+  // further, e.g. 512 for lighting only); shared by both variants.
   const out = path.join(ensureDir(path.join(OUT, 'hdri')), `${e.id}.hdr`);
-  if (!fresh(out, [src])) fs.copyFileSync(src, out);
+  const width = (p) => +(fs.readFileSync(p).subarray(0, 256).toString('latin1').match(/\+X (\d+)/)?.[1] ?? 0);
+  if (!fresh(out, [src]) || (e.max && width(out) > e.max)) {
+    if (e.max && width(src) > e.max) fs.writeFileSync(out, encodeHdr(downscaleHdr(decodeHdr(fs.readFileSync(src)), e.max)));
+    else fs.copyFileSync(src, out);
+  }
   const b = size(out);
   index.hdris[e.id] = { group: e.group, files: { hi: rel(out), lo: rel(out) }, bytes: { hi: b, lo: b } };
   console.log(`hdri  ${e.id.padEnd(28)} ${MB(b)} MB`);

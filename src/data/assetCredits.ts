@@ -24,6 +24,16 @@ export const ASSET_CREDITS: AssetCredit[] = [
     "license": "CC0-1.0"
   },
   {
+    "id": "brown_leather",
+    "title": "Brown Leather",
+    "authors": [
+      "Rob Tuytel"
+    ],
+    "source": "Poly Haven",
+    "url": "https://polyhaven.com/a/brown_leather",
+    "license": "CC0-1.0"
+  },
+  {
     "id": "concrete_wall_008",
     "title": "Concrete Wall 008",
     "authors": [
@@ -45,6 +55,97 @@ export const ASSET_CREDITS: AssetCredit[] = [
     "license": "CC0-1.0"
   },
   {
+    "id": "denim_fabric_05",
+    "title": "Denim Fabric 05",
+    "authors": [
+      "colormass",
+      "Rico Cilliers"
+    ],
+    "source": "Poly Haven",
+    "url": "https://polyhaven.com/a/denim_fabric_05",
+    "license": "CC0-1.0"
+  },
+  {
+    "id": "Fabric019",
+    "title": "Fabric 019",
+    "authors": [
+      "ambientCG (Lennart Demes)"
+    ],
+    "source": "ambientCG",
+    "url": "https://ambientcg.com/view?id=Fabric019",
+    "license": "CC0-1.0"
+  },
+  {
+    "id": "Fabric045",
+    "title": "Fabric 045",
+    "authors": [
+      "ambientCG (Lennart Demes)"
+    ],
+    "source": "ambientCG",
+    "url": "https://ambientcg.com/view?id=Fabric045",
+    "license": "CC0-1.0"
+  },
+  {
+    "id": "Fabric062",
+    "title": "Fabric 062",
+    "authors": [
+      "ambientCG (Lennart Demes)"
+    ],
+    "source": "ambientCG",
+    "url": "https://ambientcg.com/view?id=Fabric062",
+    "license": "CC0-1.0"
+  },
+  {
+    "id": "green_metal_rust",
+    "title": "Green Metal Rust",
+    "authors": [
+      "Rob Tuytel"
+    ],
+    "source": "Poly Haven",
+    "url": "https://polyhaven.com/a/green_metal_rust",
+    "license": "CC0-1.0"
+  },
+  {
+    "id": "Metal038",
+    "title": "Metal 038",
+    "authors": [
+      "ambientCG (Lennart Demes)"
+    ],
+    "source": "ambientCG",
+    "url": "https://ambientcg.com/view?id=Metal038",
+    "license": "CC0-1.0"
+  },
+  {
+    "id": "Plastic013B",
+    "title": "Plastic 013 B",
+    "authors": [
+      "ambientCG (Lennart Demes)"
+    ],
+    "source": "ambientCG",
+    "url": "https://ambientcg.com/view?id=Plastic013B",
+    "license": "CC0-1.0"
+  },
+  {
+    "id": "rough_wood",
+    "title": "Rough Wood",
+    "authors": [
+      "Rob Tuytel"
+    ],
+    "source": "Poly Haven",
+    "url": "https://polyhaven.com/a/rough_wood",
+    "license": "CC0-1.0"
+  },
+  {
+    "id": "Rubber004",
+    "title": "Rubber 004",
+    "authors": [
+      "ambientCG (Lennart Demes)"
+    ],
+    "source": "ambientCG",
+    "url": "https://ambientcg.com/view?id=Rubber004",
+    "license": "CC0-1.0"
+  },
+  {
     "id": "Rust004",
     "title": "Rust 004",
     "authors": [
@@ -52,6 +153,27 @@ export const ASSET_CREDITS: AssetCredit[] = [
     ],
     "source": "ambientCG",
     "url": "https://ambientcg.com/view?id=Rust004",
+    "license": "CC0-1.0"
+  },
+  {
+    "id": "scuba_suede",
+    "title": "Scuba Suede",
+    "authors": [
+      "colormass",
+      "Rico Cilliers"
+    ],
+    "source": "Poly Haven",
+    "url": "https://polyhaven.com/a/scuba_suede",
+    "license": "CC0-1.0"
+  },
+  {
+    "id": "white_rough_plaster",
+    "title": "White Rough Plaster",
+    "authors": [
+      "Rob Tuytel"
+    ],
+    "source": "Poly Haven",
+    "url": "https://polyhaven.com/a/white_rough_plaster",
     "license": "CC0-1.0"
   },
   {
