@@ -884,7 +884,6 @@ function hat(k: Kit, fit: HeadFit, g: Gear, coat: string): void {
       A.sweep(lp.map((p) => [p[0] * 1.01, p[1] + 0.012, (p[2] + 0.012) * 1.01 - 0.012] as V3), 0.012, g.accent, { sides: 4, flat: 0.3, up: radial(lp, -0.012) });
       const front = lp.filter((_, i) => Math.cos((i / n) * Math.PI * 2) > 0.5);
       const vis = front.map((p) => [p[0] * 1.04, p[1] - 0.018, p[2] + 0.05] as V3);
-      k.on('leather').geo(new THREE.BufferGeometry(), 0, 0, 0, '#000');
       const P = new Acc();
       P.grid([front, vis], '#121214', true, true);
       P.grid([front, vis], '#0a0a0c', true, false);

@@ -31,6 +31,7 @@ export type Wear =
   | 'rust'
   | 'hair'
   | 'visor'
+  | 'smoked'
   | 'lens';
 
 /** Metres per UV unit of the box projection on character parts (Tone.uv). */
@@ -128,14 +129,14 @@ function skinMaterial(): THREE.MeshStandardMaterial {
   return m;
 }
 
-/** Glass for visors and goggle lenses: tinted, glossy, partly see-through. */
-function glass(kind: 'visor' | 'lens'): THREE.MeshStandardMaterial {
+/** Glass for visors and goggle lenses: tinted, glossy, partly see-through ('smoked': a dark mirrored helmet visor). */
+function glass(kind: 'visor' | 'smoked' | 'lens'): THREE.MeshStandardMaterial {
   const m = new THREE.MeshStandardMaterial({
     vertexColors: true,
-    roughness: kind === 'visor' ? 0.06 : 0.1,
-    metalness: 0.15,
+    roughness: kind === 'lens' ? 0.1 : 0.05,
+    metalness: kind === 'smoked' ? 0.6 : 0.15,
     transparent: true,
-    opacity: kind === 'visor' ? 0.42 : 0.7,
+    opacity: kind === 'visor' ? 0.4 : kind === 'smoked' ? 0.86 : 0.7,
     depthWrite: false,
     envMapIntensity: 1.6,
   });
@@ -155,7 +156,7 @@ export function wearMaterial(surface: string): THREE.Material | null {
   let m: THREE.Material | null = null;
   if (surface === 'skin') m = skinMaterial();
   else if (surface === 'hair') m = modelMaterial('cloth');
-  else if (surface === 'visor' || surface === 'lens') m = glass(surface);
+  else if (surface === 'visor' || surface === 'smoked' || surface === 'lens') m = glass(surface);
   else {
     const d = DEFS[surface as Wear];
     if (d?.id) {
