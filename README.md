@@ -4,7 +4,8 @@
 
 Ett FPS-RPG i den sjunkna megastaden Meridian. Du är en bärgare
 vars syster har förts bort, i en stad där tidvattnet två gånger om dygnet bestämmer
-vart man kan gå. Allt – modeller, texturer, ljud och musik – genereras av kod.
+vart man kan gå. Arkitekturen, figurerna, ljudet och musiken genereras av kod; material,
+himlar och en del föremål är CC0 från Poly Haven och ambientCG (se `ASSETS.md`).
 Byggt med TypeScript, Vite och Three.js, och installerbart som app (PWA).
 
 ## Krav
@@ -41,6 +42,18 @@ npm run preview
 
 `build` typkontrollerar och lägger det färdiga spelet i `dist/`. `preview` serverar det på
 `http://localhost:4173/tidebreak/`, med service worker och offlinestöd som i produktion.
+
+## Tillgångar (texturer, modeller, HDRI)
+
+Bearbetade filer ligger incheckade i `public/assets/`, så bygget behöver inte nätet.
+För att lägga till eller ändra: redigera `assets/manifest.json` och kör
+
+```bash
+npm run assets
+```
+
+Det hämtar från Poly Haven och ambientCG, komprimerar till KTX2 och glTF med Meshopt och
+uppdaterar `ASSETS.md`. Licenser och regler står i `ASSETS.md`.
 
 ## Tester och verktyg
 

@@ -17,6 +17,7 @@ function serviceWorkerPlugin(): Plugin {
       base = cfg.base;
     },
     generateBundle(_opts, bundle) {
+      // Game assets (public/assets, up to ~200 MB) are cached on first use, per zone, not precached.
       const files = Object.keys(bundle).filter((f) => !f.endsWith('.map'));
       const extra = ['', 'index.html', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png'];
       const all = Array.from(new Set([...extra, ...files])).map((f) => base + f);

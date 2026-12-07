@@ -1,0 +1,60 @@
+{
+  "$comment": "Tillgångar som spelet använder. Bara CC0 från Poly Haven och ambientCG, plus uppladdade vapenpaket med CC0/CC BY. Grupp 'core' laddas före första spelbara scen; övriga grupper är zon-id och laddas när man närmar sig zonen. Kör `npm run assets` efter ändringar.",
+  "materials": [
+    { "id": "Concrete034", "source": "ambientcg", "group": "core", "use": "betong, fasader" },
+    { "id": "Rust004", "source": "ambientcg", "group": "core", "use": "rost på plåt och vapendelar" },
+    { "id": "concrete_wall_008", "source": "polyhaven", "group": "core", "use": "putsade väggar" }
+  ],
+  "hdris": [
+    { "id": "overcast_soil_puresky", "source": "polyhaven", "group": "core", "use": "mulen himmel för miljöljus" }
+  ],
+  "models": [
+    { "id": "Barrel_01", "source": "polyhaven", "group": "core", "use": "tunna" }
+  ],
+  "local": [
+    {
+      "id": "ar181",
+      "file": "assets/source/AR-181.usdz",
+      "title": "AR-181",
+      "author": "Frostoise",
+      "authorUrl": "https://sketchfab.com/Frostoise",
+      "url": "https://sketchfab.com/3d-models/ar-181-f32fe06215434fb2a159d29343079a1e",
+      "license": "CC-BY-4.0",
+      "use": "vapendelar (mekanism, pipa, kolv, magasin, sikten, ljuddämpare)"
+    },
+    {
+      "id": "revolver",
+      "file": "assets/source/Colt-type_revolver.usdz",
+      "title": "Colt-type revolver",
+      "author": "Virtual Museums of Małopolska",
+      "authorUrl": "https://sketchfab.com/WirtualneMuzeaMalopolski",
+      "url": "https://sketchfab.com/3d-models/colt-type-revolver-d0c9d2c989134fefb623c62b25a51daf",
+      "license": "CC0-1.0",
+      "use": "vapendelar (trumma, kolv, pipa)"
+    },
+    {
+      "id": "shotgun",
+      "file": "assets/source/Shotgun.usdz",
+      "title": "Shotgun",
+      "author": "Virtual Museums of Małopolska",
+      "authorUrl": "https://sketchfab.com/WirtualneMuzeaMalopolski",
+      "url": "https://sketchfab.com/3d-models/shotgun-3c3ed272927c4f3d83d607b2acbf7aab",
+      "license": "CC0-1.0",
+      "use": "vapendelar (pipor, kolv, mekanism)"
+    },
+    {
+      "id": "p35",
+      "file": "assets/source/Vis_P35p_pistol.usdz",
+      "title": "Vis P35p pistol",
+      "author": "Virtual Museums of Małopolska",
+      "authorUrl": "https://sketchfab.com/WirtualneMuzeaMalopolski",
+      "url": "https://sketchfab.com/3d-models/vis-p35p-pistol-babe98e5485241f1971c10544f2ff796",
+      "license": "CC0-1.0",
+      "use": "vapendelar (slutstycke, grepp, magasin)"
+    }
+  ],
+  "skipped": [
+    { "path": "assets/source/1911/, AK47/, LeverAction/, M14/, MP5/, Mac10/, Tec9/", "reason": "Ingen licensfil och ingen licens i filernas metadata (FBX exporterade från Blender, en med Unreal-metadata). Oklar licens – används inte." },
+    { "path": "assets/source/Flat Guns West/", "reason": "Ingen licensfil och ingen licens i .blend-, GLB-, FBX- eller OBJ-filerna. Oklar licens – används inte." }
+  ]
+}

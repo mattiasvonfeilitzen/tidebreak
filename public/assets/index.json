@@ -1,0 +1,113 @@
+{
+  "version": 1,
+  "materials": {
+    "Concrete034": {
+      "group": "core",
+      "files": {
+        "hi": {
+          "color": "mat/Concrete034/hi/color.ktx2",
+          "orm": "mat/Concrete034/hi/orm.ktx2",
+          "normal": "mat/Concrete034/hi/normal.ktx2"
+        },
+        "lo": {
+          "color": "mat/Concrete034/lo/color.ktx2",
+          "orm": "mat/Concrete034/lo/orm.ktx2",
+          "normal": "mat/Concrete034/lo/normal.ktx2"
+        }
+      },
+      "bytes": {
+        "hi": 676540,
+        "lo": 290692
+      },
+      "metal": false,
+      "tile": 1
+    },
+    "Rust004": {
+      "group": "core",
+      "files": {
+        "hi": {
+          "color": "mat/Rust004/hi/color.ktx2",
+          "orm": "mat/Rust004/hi/orm.ktx2",
+          "normal": "mat/Rust004/hi/normal.ktx2"
+        },
+        "lo": {
+          "color": "mat/Rust004/lo/color.ktx2",
+          "orm": "mat/Rust004/lo/orm.ktx2",
+          "normal": "mat/Rust004/lo/normal.ktx2"
+        }
+      },
+      "bytes": {
+        "hi": 1133456,
+        "lo": 335757
+      },
+      "metal": true,
+      "tile": 1
+    },
+    "concrete_wall_008": {
+      "group": "core",
+      "files": {
+        "hi": {
+          "color": "mat/concrete_wall_008/hi/color.ktx2",
+          "orm": "mat/concrete_wall_008/hi/orm.ktx2",
+          "normal": "mat/concrete_wall_008/hi/normal.ktx2"
+        },
+        "lo": {
+          "color": "mat/concrete_wall_008/lo/color.ktx2",
+          "orm": "mat/concrete_wall_008/lo/orm.ktx2",
+          "normal": "mat/concrete_wall_008/lo/normal.ktx2"
+        }
+      },
+      "bytes": {
+        "hi": 896083,
+        "lo": 234928
+      },
+      "metal": true,
+      "tile": 1
+    }
+  },
+  "hdris": {
+    "overcast_soil_puresky": {
+      "group": "core",
+      "files": {
+        "hi": "hdri/overcast_soil_puresky.hdr",
+        "lo": "hdri/overcast_soil_puresky.hdr"
+      },
+      "bytes": {
+        "hi": 1195816,
+        "lo": 1195816
+      }
+    }
+  },
+  "models": {
+    "Barrel_01": {
+      "group": "core",
+      "files": {
+        "hi": "models/Barrel_01.glb",
+        "lo": "models/Barrel_01.lo.glb"
+      },
+      "bytes": {
+        "hi": 1173616,
+        "lo": 358304
+      },
+      "tris": {
+        "hi": 2682,
+        "lo": 1341
+      },
+      "size": [
+        0.563,
+        0.879,
+        0.563
+      ]
+    }
+  },
+  "groups": {
+    "core": {
+      "hi": 5075511,
+      "lo": 2415497
+    }
+  },
+  "total": {
+    "hi": 5075511,
+    "lo": 2415497
+  }
+}

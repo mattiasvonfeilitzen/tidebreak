@@ -4,6 +4,7 @@
  * returns a cleanup. The App owns navigation between them.
  */
 import { h, button, row, slider, toggle, select, toast, formatPlaytime, clear } from './dom';
+import { ASSET_CREDITS } from '../data/assetCredits';
 import { t, tList, LOCALES, setLocale, type Locale } from '../i18n';
 import type { SettingsStore, Quality, Difficulty, ControlScheme, Colorblind } from '../core/Settings';
 import type { SaveSystem } from '../save/SaveSystem';
@@ -46,10 +47,24 @@ export function mainMenu(root: HTMLElement, a: MainMenuActions): HTMLElement {
 }
 
 export function creditsScreen(root: HTMLElement, back: () => void): HTMLElement {
+  // CC BY first (attribution is required), then everything CC0.
+  const list = [...ASSET_CREDITS].sort((a, b) => Number(a.license === 'CC0-1.0') - Number(b.license === 'CC0-1.0') || a.title.localeCompare(b.title));
   const el = h(
     'div',
     { class: 'screen dim' },
-    h('div', { class: 'panel dialog' }, h('h2', null, t('menu.credits')), h('p', { style: 'line-height:1.6' }, t('menu.creditsText')), h('div', { class: 'dialog-foot' }, button(t('menu.back'), back))),
+    h(
+      'div',
+      { class: 'panel dialog', id: 'credits' },
+      h('h2', null, t('menu.credits')),
+      h(
+        'div',
+        { class: 'scroll dialog-body' },
+        h('p', { style: 'line-height:1.6' }, t('menu.creditsText')),
+        h('h3', null, t('menu.creditsAssets')),
+        h('ul', { class: 'credits-list' }, ...list.map((c) => h('li', null, t('menu.creditsBy', { title: c.title, authors: c.authors.join(', '), source: c.source, license: c.license })))),
+      ),
+      h('div', { class: 'dialog-foot' }, button(t('menu.back'), back)),
+    ),
   );
   root.appendChild(el);
   return el;
@@ -176,6 +191,19 @@ export function settingsScreen(root: HTMLElement, store: SettingsStore, opts: { 
       ),
       row(t('settings.renderScale'), slider(s.renderScale, 0.5, 1, 0.05, (v) => store.set('renderScale', v), pct)),
       row(t('settings.fov'), slider(s.fov, 60, 100, 1, (v) => store.set('fov', v), (v) => `${v}°`)),
+      row(
+        t('settings.fpsCap'),
+        select<string>(
+          String(s.fpsCap),
+          [
+            { id: '30', name: '30' },
+            { id: '60', name: '60' },
+            { id: '120', name: '120' },
+            { id: '0', name: t('settings.fpsUncapped') },
+          ],
+          (v) => store.set('fpsCap', Number(v)),
+        ),
+      ),
       row(t('settings.showFps'), toggle(s.showFps, (v) => store.set('showFps', v), onOff)),
     ],
     audio: () => [

@@ -27,6 +27,7 @@ import { Hud, type CompassMarker } from '../ui/Hud';
 import { EventBus } from '../core/EventBus';
 import { ChunkManager, type WorldHooks } from '../world/ChunkManager';
 import { groundY, locY, zoneAt } from '../world/City';
+import { assets } from '../render/assets';
 import { EnemyManager, type Enemy, type EnemyHost, type PlayerTarget } from './enemies';
 import { WeaponSystem, FISTS, type CombatHost } from './Weapons';
 import { NpcManager } from './Npcs';
@@ -154,6 +155,7 @@ export class Game {
   private storyGroup = new THREE.Group();
   private pendingCompanionStorage: string | null = null;
   readonly npcs = new NpcManager();
+  private assetT = 0;
   readonly interactions = new Interactions();
   readonly effects = new Effects();
   readonly weapons: WeaponSystem;
@@ -1735,6 +1737,28 @@ export class Game {
 
   // ================================================================ update
   /** Fixed-step simulation. */
+  /**
+   * Zone asset groups: load the zone the player is in and any zone within
+   * ~300 m ahead of time (checked every two seconds; loads run in the background).
+   */
+  /** A panel that freezes the world is open (pip, loot, dialogue …). */
+  get worldFrozen(): boolean {
+    return FROZEN.includes(this.modal);
+  }
+
+  private streamAssets(dt: number): void {
+    this.assetT -= dt;
+    if (this.assetT > 0 || !assets.enabled) return;
+    this.assetT = 2;
+    const b = this.player.body;
+    for (let i = 0; i <= 8; i++) {
+      const a = (i / 8) * Math.PI * 2,
+        r = i === 8 ? 0 : 300;
+      const z = zoneAt(b.x + Math.cos(a) * r, b.z + Math.sin(a) * r);
+      if (z && !assets.isLoaded(z.id)) void assets.loadGroup(z.id);
+    }
+  }
+
   update(dt: number): void {
     const s = this.state;
     const frozenWorld = FROZEN.includes(this.modal);
@@ -1751,6 +1775,7 @@ export class Game {
     this.chunks.updateFloaters(tideLevel(s.world.time), this.realTime);
     if (!frozenWorld || this.attract) this.updateWeather(wdt);
     if (this.attract) return;
+    this.streamAssets(dt);
 
     this.handleModalInput();
     // A pointer lock requested when the previous panel closed can arrive after

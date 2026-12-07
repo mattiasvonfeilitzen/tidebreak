@@ -2,7 +2,7 @@
   "name": "tidebreak",
   "private": true,
   "version": "1.0.0",
-  "description": "TIDEBREAK: 2189 – ett low-poly FPS-RPG i en översvämmad framtidsstad",
+  "description": "TIDEBREAK: 2189 – ett FPS-RPG i en översvämmad framtidsstad",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -13,19 +13,29 @@
     "test:watch": "vitest",
     "e2e": "playwright test --trace off",
     "icons": "node scripts/gen-icons.mjs",
-    "balance": "vite build --ssr scripts/balance.ts --outDir node_modules/.balance --emptyOutDir --logLevel warn && node node_modules/.balance/balance.js"
+    "balance": "vite build --ssr scripts/balance.ts --outDir node_modules/.balance --emptyOutDir --logLevel warn && node node_modules/.balance/balance.js",
+    "assets:fetch": "NODE_USE_ENV_PROXY=1 node scripts/assets/fetch.mjs",
+    "assets:build": "node scripts/assets/build.mjs",
+    "assets:credits": "node scripts/assets/credits.mjs",
+    "assets": "npm run assets:fetch && npm run assets:build && npm run assets:credits"
   },
   "dependencies": {
     "three": "^0.187.0"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
+    "@gltf-transform/core": "^4.5.1",
+    "@gltf-transform/extensions": "^4.5.1",
+    "@gltf-transform/functions": "^4.5.1",
     "@playwright/test": "^1.63.0",
     "@types/node": "^22.20.7",
     "@types/three": "^0.187.0",
     "eslint": "^10.16.0",
     "fake-indexeddb": "^6.2.8",
     "globals": "^17.15.0",
+    "ktx2-encoder": "^0.6.0",
+    "meshoptimizer": "^1.3.0",
+    "sharp": "^0.35.6",
     "typescript": "~5.9",
     "typescript-eslint": "^8.74.0",
     "vite": "^8.4.1",

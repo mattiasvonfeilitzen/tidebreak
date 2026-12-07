@@ -18,6 +18,7 @@ Läs också `DECISIONS.md` och `docs/GAME_DESIGN.md` (originaluppdraget).
 | 7 – Leverans | ✅ Klar |
 | 8 – Grafik | ✅ Klar |
 | 9 – Detaljer och loot | ✅ Klar |
+| 10 – Realistisk grafik | 🔧 Pågår (10a klar) |
 
 ## Fas 0 – klart
 - Vite + TypeScript (strict) + Three.js, ESLint (typescript-eslint), Vitest, Playwright.
@@ -180,6 +181,21 @@ Läs också `DECISIONS.md` och `docs/GAME_DESIGN.md` (originaluppdraget).
 - **NPC-avatarer** (`render/models/face.ts`, `body.ts`): skulpterade ansikten med ögon, ögonlock, näsa, läppar och öron; 12 frisyrer, 5 skäggtyper, ålder, hudton och fräknar; kläder i lager med kragar, sömmar, fickor, bälten och remmar; händer med fingrar; hattar, glasögon och andningsmask. Befintliga NPC:er och fiender använder dem utan ändringar.
 - **Prestanda:** möbler och lösa föremål ritas bara nära kameran (D112), så Låg och Medel ligger nära fas 8:s siffror. Se `docs/PERFORMANCE.md`.
 - **Tester:** 188 enhetstester (13 nya för loot), E2E-smoke 4/4.
+
+## Fas 10 – pågår (Realistisk grafik)
+Nya regler för tillgångar och grafik står i `docs/GAME_DESIGN.md` (avsnitt 1), registret i `ASSETS.md`.
+
+| Steg | Innehåll | Status |
+|---|---|---|
+| 10a | Regler, `ASSETS.md`, tillgångspipeline (Poly Haven, ambientCG, KTX2, Meshopt), laddning per zon, budgettest, gräns för bildtakten | ✅ |
+| 10b | Detaljer bakade i normal- och ytkartor på enklare modeller, instansierade möbler och föremål | |
+| 10c | PBR-material, HDRI-ljus, efterbehandling (SSAO, bloom, filmisk tonmappning, volymetrisk dimma), vatten | |
+| 10d | Utvalda CC0-modeller från Poly Haven i miljön | |
+| 10e | Egna vapen av delar ur vapenpaketen, mods som syns, nötta material, LOD | |
+| 10f | Människor med realistiska proportioner, masker och huvor | |
+| 10g | Budget, mobil 30 fps, mätning, dokumentation | |
+
+- **10a:** `npm run assets` hämtar, skalar ner och komprimerar. Laddaren (`render/assets.ts`) hämtar `core` bakom menyn och zongrupper inom 300 m. Vapenpaket: fyra har licens (CC BY och CC0); FBX-paketen och Flat Guns West saknar licens och används inte. Eftertexterna listar alla tillgångar. Bildtakten är begränsad till 60 (30 på mobil och i menyer).
 
 ## Återstår (efter leverans)
 - **Engelska texter:** saknas för fas 3–7 (spelet faller tillbaka på svenska).
