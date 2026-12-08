@@ -97,6 +97,10 @@ export const SURF_PARS = /* glsl */ `
     uniform sampler2D tSurfBC, tSurfBN, tSurfBO;
     uniform vec4 uSurfB;
     uniform vec3 uSurfB2;
+  #elif defined(SURF_B)
+    // Low reads only the second set's average colour.
+    uniform sampler2D tSurfBC;
+    uniform vec4 uSurfB;
   #endif
   // Box projection in object-space metres; the dominant normal axis picks the plane.
   vec2 surfUv(vec3 p, vec3 n) {
@@ -156,6 +160,13 @@ export const SURF_COLOR = /* glsl */ `
       ormB.b *= uSurfB2.z;
       sOrm = mix(sOrm, ormB, sMixB);
     }
+  #elif defined(SURF_B) && SURF_B == 1
+    // Low: no second texture, but ground the tide reaches still takes the
+    // silt's average colour (its last mip: one fetch), so flooded and
+    // waterline streets read as pale shallows, not dark wet asphalt.
+    sMixB = smoothstep(uStainTop - 0.2, uStainTop - 2.5, vWorldY) * 0.85;
+    vec3 sSilt = mix(diffuseColor.rgb, textureLod(tSurfBC, vec2(0.5), 16.0).rgb, uSurfB.y);
+    sAlb = mix(sAlb, sSilt, sMixB);
   #endif
   sAlb *= 0.8 + 0.4 * sMacro;
   diffuseColor.rgb = sAlb;
