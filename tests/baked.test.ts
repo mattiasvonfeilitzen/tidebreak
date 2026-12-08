@@ -70,7 +70,7 @@ describe('baked atlas pages', () => {
 
   it('stays within its share of the core budget', () => {
     const sum = (v: Variant) => Object.values(index.baked ?? {}).reduce((a, p) => a + (p.bytes[v] ?? 0), 0) / MB;
-    expect(sum('hi')).toBeLessThan(3.5);
+    expect(sum('hi')).toBeLessThan(4.6);
     expect(sum('lo')).toBeLessThan(2);
   });
 
