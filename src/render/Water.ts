@@ -21,7 +21,7 @@
 import * as THREE from 'three';
 import { noiseTexture } from './textures';
 import { waterNormals } from './pbr';
-import { WaterDepthMap } from './waterDepth';
+import { DEPTH_TEXELS, WaterDepthMap } from './waterDepth';
 
 /** Wave set: direction (x,z), wavelength, amplitude, speed. Shared by GPU and CPU. */
 export const WAVES: [number, number, number, number, number][] = [
@@ -153,11 +153,17 @@ export class Water {
           // What lies below: sea floor height and the distance to the nearest wall.
           float floorY = vWorld.y - 60.0;
           float wallD = 99.0;
+          // Slope of the floor (m per m): real shorelines are where the ground rises.
+          float slope = 1.0;
           vec2 duv = (vWorld.xz - uDepthOrigin.xy) / uDepthOrigin.z;
           if (uDepthOn > 0.5 && duv.x > 0.0 && duv.x < 1.0 && duv.y > 0.0 && duv.y < 1.0) {
             vec4 dm = texture2D(uDepthMap, duv);
             floorY = dm.r;
             wallD = dm.g;
+            const float TX = 1.0 / ${DEPTH_TEXELS.toFixed(1)};
+            vec2 g = vec2(texture2D(uDepthMap, duv + vec2(TX, 0.0)).r - texture2D(uDepthMap, duv - vec2(TX, 0.0)).r,
+                          texture2D(uDepthMap, duv + vec2(0.0, TX)).r - texture2D(uDepthMap, duv - vec2(0.0, TX)).r);
+            slope = length(g) / (2.0 * TX * uDepthOrigin.z);
           }
           float depth = max(vWorld.y - floorY, 0.0);
           // Shallow water is calmer: ripples settle where it is under ~1 m.
@@ -175,7 +181,7 @@ export class Water {
           float murk = uMurk * (1.0 + uToxic * 1.5) * (1.0 + uWaveScale * 0.15);
           float trans = exp(-path * murk);
           vec3 silt = vec3(0.16, 0.17, 0.11);
-          vec3 body = mix(uShallow, uDeep, clamp(smoothstep(0.5, 9.0, depth) * 0.75 - vCrest * 0.2 + 0.1, 0.0, 1.0));
+          vec3 body = mix(uShallow, uDeep, clamp(smoothstep(0.5, 9.0, depth) * 0.6 - vCrest * 0.2 + 0.15, 0.0, 1.0));
           body = mix(body, silt, smoothstep(2.5, 0.2, depth) * 0.45);
           body = mix(body, vec3(0.10, 0.12, 0.05), uToxic * 0.7);
           // Light through the back of a wave facing the sun.
@@ -195,10 +201,13 @@ export class Water {
           // storms whip foam everywhere
           foam = max(foam, smoothstep(1.3, 2.4, uWaveScale) * smoothstep(0.55, 0.95, streak) * 0.5);
           // Lapping at shores and walls: bands that run in with the swell.
-          float edge = min(depth * 3.0, wallD);
+          // A thin rim: the last ~15 cm of water where the ground rises, or ~1 m
+          // from a wall. Over flat, barely-flooded streets only the last few cm
+          // foam, or whole plateaus would turn to sheets of foam.
+          float edge = min(depth * mix(30.0, 6.0, smoothstep(0.02, 0.15, slope)), wallD);
           float band = 0.5 + 0.5 * sin(edge * 3.2 - uTime * 1.7 + n1 * 4.0);
-          float shore = smoothstep(0.9 + uWaveScale * 0.5, 0.0, edge + (n2 - 0.5) * 0.6);
-          foam = max(foam, shore * mix(0.35, 1.0, band) * smoothstep(0.2, 0.65, streak + shore * 0.3) * 0.85);
+          float shore = smoothstep(0.8 + uWaveScale * 0.4, 0.0, edge + (n2 - 0.5) * 0.5);
+          foam = max(foam, shore * mix(0.3, 1.0, band) * smoothstep(0.25, 0.7, streak + shore * 0.25) * 0.75);
           // proximity foam (objects touching the surface: hulls, piers, the player)
           for (int i = 0; i < ${MAX_FOAM_POINTS}; i++) {
             vec4 fp = uFoamPoints[i];

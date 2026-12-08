@@ -71,8 +71,48 @@ function cut(page: BakedPage, range: [number, number, number, number]): THREE.Bu
   // Vertices are split per chart, so this gives the chart-smooth normals the bake used.
   g.computeVertexNormals();
   g.computeTangents();
+  sanitize(g);
   g.computeBoundingSphere();
   return g;
+}
+
+/**
+ * Degenerate triangles (zero area, or collapsed in UV) leave zero normals or
+ * NaN tangents; one NaN pixel spreads through bloom to the whole screen.
+ */
+function sanitize(g: THREE.BufferGeometry): void {
+  const n = g.getAttribute('normal') as THREE.BufferAttribute,
+    t = g.getAttribute('tangent') as THREE.BufferAttribute;
+  const N = n.array as Float32Array,
+    T = t.array as Float32Array;
+  for (let i = 0; i < n.count; i++) {
+    let nx = N[i * 3]!,
+      ny = N[i * 3 + 1]!,
+      nz = N[i * 3 + 2]!;
+    const nl = Math.hypot(nx, ny, nz);
+    if (!(nl > 1e-6)) {
+      nx = 0;
+      ny = 1;
+      nz = 0;
+      N.set([0, 1, 0], i * 3);
+    }
+    let tx = T[i * 4]!,
+      ty = T[i * 4 + 1]!,
+      tz = T[i * 4 + 2]!;
+    // Re-orthogonalise against the normal; fall back to any perpendicular.
+    const d = tx * nx + ty * ny + tz * nz;
+    tx -= nx * d;
+    ty -= ny * d;
+    tz -= nz * d;
+    let tl = Math.hypot(tx, ty, tz);
+    if (!(tl > 1e-6)) {
+      if (Math.abs(ny) < 0.9) [tx, ty, tz] = [nz, 0, -nx];
+      else [tx, ty, tz] = [1, 0, 0];
+      tl = Math.hypot(tx, ty, tz);
+    }
+    const w = T[i * 4 + 3]! < 0 ? -1 : 1;
+    T.set([tx / tl, ty / tl, tz / tl, w], i * 4);
+  }
 }
 
 function provider(p: Proto): Replacement | null {
@@ -96,6 +136,8 @@ let installed = false;
 export function installBaked(): void {
   if (installed) return;
   installed = true;
+  // `?nobake` draws the procedural models (before/after comparisons).
+  if (typeof location !== 'undefined' && location.search.includes('nobake')) return;
   addReplacementProvider(provider);
   assets.onLoaded(() => {
     if (!assets.bakedLoaded().size) return;

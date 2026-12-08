@@ -64,6 +64,9 @@ const FRAG = /* glsl */ `
   }
 
   // Henyey-Greenstein phase function.
+  // Interleaved gradient noise: a per-pixel ray offset whose pattern the eye
+  // reads as fine texture rather than the speckle of a white-noise hash.
+  float ign() { return fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))); }
   float hg(float c, float g) {
     float g2 = g * g;
     return (1.0 - g2) / (4.0 * PI * pow(max(1.0 + g2 - 2.0 * g * c, 1e-4), 1.5));
@@ -85,7 +88,7 @@ const FRAG = /* glsl */ `
     if (r.y <= 0.0) return col;
     float fres = 0.02 + 0.98 * pow(1.0 - max(dot(-rd, N), 0.0), 5.0);
     float t = 0.6 + L * 0.01;
-    float jitter = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453);
+    float jitter = ign();
     for (int i = 0; i < SSR_STEPS; i++) {
       t *= 1.32;
       vec3 p = P + r * t * (1.0 + jitter * 0.3);
@@ -115,7 +118,9 @@ const FRAG = /* glsl */ `
     vec3 rd = P - uCamPos;
     float L = length(rd);
     rd /= max(L, 1e-4);
-    if (sky) L = 1500.0;
+    // The sky shader already fades to haze at the horizon: only the mist near
+    // the camera is laid over it, or the horizon goes milky.
+    if (sky) L = 260.0;
     float cosT = dot(rd, uSunDir);
     vec3 col = src.rgb;
     #ifdef SSR_STEPS
@@ -129,17 +134,19 @@ const FRAG = /* glsl */ `
       vec3 sd = normalize(vec3(uSunDir.x * 0.6, max(uSunDir.y, 0.35) * 1.4, uSunDir.z * 0.6));
       float Lm = min(L, 24.0);
       float acc = 0.0;
-      float jitter = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453);
-      for (int i = 0; i < 10; i++) {
-        float t = (float(i) + jitter) / 10.0 * Lm;
+      float jitter = ign();
+      // Broad, soft beams (a coarse pattern, sampled from blurred mips) so that
+      // a dozen samples per pixel stay smooth.
+      for (int i = 0; i < 12; i++) {
+        float t = (float(i) + jitter) / 12.0 * Lm;
         vec3 p = uCamPos + rd * t;
         float dz = max(uWaterY - p.y, 0.0);
         vec2 q = p.xz + sd.xz / sd.y * dz;
-        float c = texture2D(tNoise, q * 0.045 + vec2(uTime * 0.012, uTime * 0.009)).r * texture2D(tNoise, q * 0.071 - vec2(uTime * 0.01, -uTime * 0.013)).r;
-        acc += smoothstep(0.22, 0.5, c) * exp(-dz * 0.09) * exp(-t * 0.08);
+        float c = texture2D(tNoise, q * 0.024 + vec2(uTime * 0.008, uTime * 0.006), 2.0).r * texture2D(tNoise, q * 0.037 - vec2(uTime * 0.007, -uTime * 0.009), 2.0).r;
+        acc += smoothstep(0.18, 0.45, c) * exp(-dz * 0.09) * exp(-t * 0.08);
       }
-      acc *= Lm / 10.0;
-      col += uSunCol * acc * 0.05 * (1.0 - uNight * 0.9) * (1.0 - uStorm * 0.6);
+      acc *= Lm / 12.0;
+      col += uSunCol * acc * 0.03 * (1.0 - uNight * 0.9) * (1.0 - uStorm * 0.6);
     } else {
       // Exponential height fog: density d(y) = uDensity * exp(-(y - water) / uHeight).
       float h0 = max(uCamPos.y - uWaterY, 0.0);
@@ -147,7 +154,7 @@ const FRAG = /* glsl */ `
       float base = uDensity * exp(-h0 / uHeight);
       float od = abs(k) > 1e-4 ? base * (1.0 - exp(-k * L)) / k : base * L;
       float trans = exp(-max(od, 0.0));
-      vec3 inscatter = uFogCol + uSunCol * hg(cosT, 0.6) * 0.9 * (1.0 - uStorm * 0.6);
+      vec3 inscatter = uFogCol + uSunCol * hg(cosT, 0.6) * 0.45 * (1.0 - uStorm * 0.6);
       col = mix(inscatter, col, trans);
 
       // Sun shafts: march the sky mask towards the sun's screen position.
@@ -155,7 +162,7 @@ const FRAG = /* glsl */ `
         vec2 dir = uSunUv - vUv;
         float shaft = 0.0;
         float w = 1.0, wsum = 0.0;
-        float jitter = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453);
+        float jitter = ign();
         for (int i = 0; i < SHAFT_STEPS; i++) {
           vec2 uv = vUv + dir * ((float(i) + jitter) / float(SHAFT_STEPS));
           float s = (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) ? 0.5 : step(0.99999, texture2D(tDepth, uv).x);
@@ -263,7 +270,7 @@ export class VolumetricFogPass extends Pass {
     u.uTime!.value = s.time;
     u.uUnder!.value = s.underwater ? 1 : 0;
     // Mist: thicker and taller in a storm, none indoors (rooms have their own close fog).
-    u.uDensity!.value = s.indoor ? 0 : (0.0016 + s.storm * 0.009) * (1 + s.night * 0.3);
+    u.uDensity!.value = s.indoor ? 0 : (0.0011 + s.storm * 0.009) * (1 + s.night * 0.3);
     u.uHeight!.value = 9 + s.storm * 14;
     u.uShafts!.value = s.indoor ? 0 : 0.22 * (1 - s.storm * 0.5);
     u.uLampK!.value = s.underwater ? 0.004 : s.indoor ? 0.0012 : 0.0016 * (1 + s.storm * 2.5) * (0.35 + s.night * 0.65);

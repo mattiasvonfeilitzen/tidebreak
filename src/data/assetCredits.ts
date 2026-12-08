@@ -13,6 +13,39 @@ export interface AssetCredit {
 
 export const ASSET_CREDITS: AssetCredit[] = [
   {
+    "id": "industrial_sunset_puresky",
+    "title": "Industrial Sunset (Pure Sky)",
+    "authors": [
+      "Jarod Guest",
+      "Sergej Majboroda"
+    ],
+    "source": "Poly Haven",
+    "url": "https://polyhaven.com/a/industrial_sunset_puresky",
+    "license": "CC0-1.0"
+  },
+  {
+    "id": "kloppenheim_07_puresky",
+    "title": "Kloppenheim 07 (Pure Sky)",
+    "authors": [
+      "Greg Zaal",
+      "Jarod Guest"
+    ],
+    "source": "Poly Haven",
+    "url": "https://polyhaven.com/a/kloppenheim_07_puresky",
+    "license": "CC0-1.0"
+  },
+  {
+    "id": "mud_road_puresky",
+    "title": "Mud Road (Pure Sky)",
+    "authors": [
+      "Sergey Rudavin",
+      "Jarod Guest"
+    ],
+    "source": "Poly Haven",
+    "url": "https://polyhaven.com/a/mud_road_puresky",
+    "license": "CC0-1.0"
+  },
+  {
     "id": "overcast_soil_puresky",
     "title": "Overcast Soil (Pure Sky)",
     "authors": [
@@ -21,6 +54,26 @@ export const ASSET_CREDITS: AssetCredit[] = [
     ],
     "source": "Poly Haven",
     "url": "https://polyhaven.com/a/overcast_soil_puresky",
+    "license": "CC0-1.0"
+  },
+  {
+    "id": "Asphalt026C",
+    "title": "Asphalt 026 C",
+    "authors": [
+      "ambientCG (Lennart Demes)"
+    ],
+    "source": "ambientCG",
+    "url": "https://ambientcg.com/view?id=Asphalt026C",
+    "license": "CC0-1.0"
+  },
+  {
+    "id": "Bricks085",
+    "title": "Bricks 085",
+    "authors": [
+      "ambientCG (Lennart Demes)"
+    ],
+    "source": "ambientCG",
+    "url": "https://ambientcg.com/view?id=Bricks085",
     "license": "CC0-1.0"
   },
   {
@@ -52,6 +105,16 @@ export const ASSET_CREDITS: AssetCredit[] = [
     ],
     "source": "ambientCG",
     "url": "https://ambientcg.com/view?id=Concrete034",
+    "license": "CC0-1.0"
+  },
+  {
+    "id": "CorrugatedSteel007A",
+    "title": "Corrugated Steel 007 A",
+    "authors": [
+      "ambientCG (Lennart Demes)"
+    ],
+    "source": "ambientCG",
+    "url": "https://ambientcg.com/view?id=CorrugatedSteel007A",
     "license": "CC0-1.0"
   },
   {
@@ -106,6 +169,16 @@ export const ASSET_CREDITS: AssetCredit[] = [
     "license": "CC0-1.0"
   },
   {
+    "id": "Ground081",
+    "title": "Ground 081",
+    "authors": [
+      "ambientCG (Lennart Demes)"
+    ],
+    "source": "ambientCG",
+    "url": "https://ambientcg.com/view?id=Ground081",
+    "license": "CC0-1.0"
+  },
+  {
     "id": "Metal038",
     "title": "Metal 038",
     "authors": [
@@ -113,6 +186,26 @@ export const ASSET_CREDITS: AssetCredit[] = [
     ],
     "source": "ambientCG",
     "url": "https://ambientcg.com/view?id=Metal038",
+    "license": "CC0-1.0"
+  },
+  {
+    "id": "MetalPlates013",
+    "title": "Metal Plates 013",
+    "authors": [
+      "ambientCG (Lennart Demes)"
+    ],
+    "source": "ambientCG",
+    "url": "https://ambientcg.com/view?id=MetalPlates013",
+    "license": "CC0-1.0"
+  },
+  {
+    "id": "Planks037A",
+    "title": "Planks 037 A",
+    "authors": [
+      "ambientCG (Lennart Demes)"
+    ],
+    "source": "ambientCG",
+    "url": "https://ambientcg.com/view?id=Planks037A",
     "license": "CC0-1.0"
   },
   {

@@ -272,7 +272,6 @@ export class Game {
     this.scene.add(this.enemies.group, this.npcs.group, this.companions.group, this.storyGroup);
     this.weapons = new WeaponSystem(this.combatHost());
     this.camera.add(this.weapons.holder);
-    renderer.aoHidden = [this.weapons.holder];
     this.scene.add(this.weapons.projectileGroup);
     this.quests = new QuestEngine(state, this.questEvents(), this.rulesEvents());
     setItemModels(itemParts);

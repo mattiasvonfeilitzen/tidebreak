@@ -15,7 +15,7 @@
 import * as THREE from 'three';
 import { Rng } from '../core/Rng';
 import { dataTexture, normalFromHeight, pbrSet, TileNoise, type SurfaceKind } from './pbr';
-import { bindSurface, setSurfaceDetail, surfaceUniforms, SURF_AO, SURF_COLOR, SURF_NORMAL, SURF_PARS, SURF_ROUGH, type SurfaceSpec, type SurfaceUniforms } from './surfaces';
+import { bindSurface, setSurfaceDetail, surfaceUniforms, SURF_AO, SURF_COLOR, SURF_NORMAL, SURF_PARS, SURF_PUDDLE, SURF_ROUGH, type SurfaceSpec, type SurfaceUniforms } from './surfaces';
 
 export const sharedUniforms = {
   uNight: { value: 0 },
@@ -347,7 +347,7 @@ function stained(key: string, make: () => THREE.MeshStandardMaterial, stain = tr
     addWorldY(shader, false, su);
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <color_fragment>', `#include <color_fragment>\n${su ? SURF_COLOR : ''}\n${stain ? STAIN : ''}`)
-      .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>\n${su ? SURF_ROUGH : ''}\n${stain ? WET_ROUGH : ''}`);
+      .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>\n${su ? SURF_ROUGH : ''}\n${stain ? WET_ROUGH : ''}\n${su && stain ? `#define SURF_WET\n${SURF_PUDDLE}` : ''}`);
     if (su)
       shader.fragmentShader = shader.fragmentShader
         .replace('#include <normal_fragment_maps>', `#ifdef WORLD_SURF\n${SURF_NORMAL}\nnormal = sNormal;\n#else\n#include <normal_fragment_maps>\n#endif`)

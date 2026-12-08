@@ -2,18 +2,19 @@
  * Wraps THREE.WebGLRenderer and applies the Low/Medium/High quality presets.
  * Gameplay code never touches renderer settings directly.
  *
- * Tone mapping is AgX on every quality (Low applies it in the material
- * shaders, Medium/High in the output pass): it rolls bright, saturated light
- * – sodium lamps, neon, the sun in haze – off towards white the way film
- * does, where ACES skews it to yellow and cyan, and keeps skin and rust
- * hues stable from shadow to highlight. Its flatter mid-tones are lifted
- * with exposure and the final grade's contrast.
+ * Tone mapping is ACES filmic on every quality (Low applies it in the
+ * material shaders, Medium/High in the output pass). AgX was tried side by
+ * side: it keeps very bright lamp colours truer, but on this game's grey-green
+ * overcast palette it read flat and milky, needed ~30% more exposure and a
+ * heavy S-curve, and its raised toe lifted night and interiors to a grey that
+ * killed the dark. ACES keeps deep blacks and a filmic shoulder; the grade
+ * adds a light saturation lift and S-curve on top.
  *
  * Post chain (Medium / High), all in linear HDR until the output pass:
  *   scene (MSAA, depth texture) → GTAO (High: full res; Medium: half res,
  *   normals rebuilt from depth – no second scene pass) → volumetric fog
  *   (height mist, sun shafts, lamp halos, underwater beams) → bloom →
- *   AgX + sRGB → grade (split tone, vignette, grain).
+ *   ACES + sRGB → grade (split tone, vignette, grain).
  */
 import * as THREE from 'three';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
@@ -94,9 +95,9 @@ const GradeShader = {
       float l = dot(col, vec3(0.299, 0.587, 0.114));
       // split tone: teal shadows, amber highlights
       col += (vec3(-0.012, 0.004, 0.018) * (1.0 - l) + vec3(0.016, 0.006, -0.014) * l) * (1.0 + uTint);
-      // AgX is deliberately flat: give back some saturation and an S-curve.
-      col = mix(vec3(l), col, 1.14);
-      col = mix(col, col * col * (3.0 - 2.0 * col), 0.35);
+      // A little more colour and contrast than the tone curve alone gives.
+      col = mix(vec3(l), col, 1.1);
+      col = mix(col, col * col * (3.0 - 2.0 * col), 0.25);
       vec2 d = vUv - 0.5;
       col *= 1.0 - uVignette * smoothstep(0.25, 0.85, length(d * vec2(1.25, 1.0)) * 1.2);
       col += (hash(vUv * 1024.0 + fract(uTime) * 61.0) - 0.5) * uGrain;
@@ -118,8 +119,6 @@ export class Renderer {
   private fog: VolumetricFogPass | null = null;
   private lamps: THREE.PointLight[] = [];
   private lampScanAt = -1;
-  /** Objects hidden from the ambient-occlusion depth/normal pass (the first-person viewmodel). */
-  aoHidden: THREE.Object3D[] = [];
   /** 0 = clear day, 1 = deep night/storm: bloom is stronger in the dark, where lamps matter. */
   mood = 0;
 
@@ -136,8 +135,8 @@ export class Renderer {
       preserveDrawingBuffer: false,
     });
     this.gl.outputColorSpace = THREE.SRGBColorSpace;
-    this.gl.toneMapping = THREE.AgXToneMapping;
-    this.gl.toneMappingExposure = 1.35;
+    this.gl.toneMapping = THREE.ACESFilmicToneMapping;
+    this.gl.toneMappingExposure = 1.05;
     this.gl.shadowMap.type = THREE.PCFShadowMap;
     this.preset = qualityPreset(quality, window.devicePixelRatio || 1);
     this.apply();

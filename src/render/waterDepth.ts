@@ -15,7 +15,9 @@ import * as THREE from 'three';
 import { blockBuildings, groundY } from '../world/City';
 import { BLOCK } from '../data/locations';
 
-const N = 256;
+/** Texels per side (the water shader samples neighbours one texel apart). */
+export const DEPTH_TEXELS = 256;
+const N = DEPTH_TEXELS;
 const SPAN = 512;
 const CELL = SPAN / N;
 const STEP = 64;

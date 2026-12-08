@@ -171,6 +171,19 @@ export const SURF_ROUGH = /* glsl */ `
 `;
 
 /**
+ * Rain puddles on upward-facing surfaces (after the wet-roughness step): the
+ * texture's cavities and low spots in the large-scale noise fill first, go
+ * dark and mirror-smooth, and lose their normal detail (see SURF_NORMAL).
+ */
+export const SURF_PUDDLE = /* glsl */ `
+#ifdef WORLD_SURF
+  float sPuddle = uWet * smoothstep(0.7, 0.95, sN0.y) * smoothstep(0.62, 0.78, sMacro + (1.0 - sOrm.r) * 0.6 + uWet * 0.12);
+  roughnessFactor = mix(roughnessFactor, 0.03, sPuddle);
+  diffuseColor.rgb *= 1.0 - sPuddle * 0.45;
+#endif
+`;
+
+/**
  * Normal mapping with the projected UV (replaces <normal_fragment_maps>
  * inside `#ifdef WORLD_SURF`). The tangent frame comes from screen-space
  * derivatives of the projected UV, so any projection plane works.
@@ -185,6 +198,10 @@ export const SURF_NORMAL = /* glsl */ `
         nB.xy *= uSurfB2.y;
         sMapN = normalize(mix(sMapN, nB, sMixB));
       }
+    #endif
+    #ifdef SURF_WET
+      // Standing water is flat.
+      sMapN.xy *= 1.0 - sPuddle;
     #endif
     mat3 sTbn = getTangentFrame(-vViewPosition, normal, sUvA);
     vec3 sNormal = normalize(sTbn * sMapN);
