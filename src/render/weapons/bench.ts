@@ -67,6 +67,8 @@ export class Bench {
   readonly extra: Record<string, THREE.Object3D> = {};
   /** Library parts placed (for budgets and tests). */
   readonly parts: string[] = [];
+  /** First-person offset of the whole build (guns whose grip sits far back). */
+  fpShift: V3 | null = null;
   /** Mod visuals the recipe asked for and found. */
   readonly handled = new Set<string>();
   private kits = new Map<THREE.Object3D, Kit>();
@@ -183,6 +185,15 @@ export class Bench {
         const name = m.material.name;
         if (name.startsWith('model-')) m.material = wornSurface(name.slice(6) as ModelSurface);
       });
+    }
+    if (this.fp && this.fpShift) {
+      // First person: slide the gun so the grip sits where the hand rests (third person keeps HOLD coordinates).
+      const d = new THREE.Vector3(...this.fpShift);
+      for (const c of this.g.children) {
+        c.position.add(d);
+        (c.userData.rest as THREE.Vector3 | undefined)?.add(d);
+      }
+      this.muzzle = [this.muzzle[0] + d.x, this.muzzle[1] + d.y, this.muzzle[2] + d.z];
     }
     const muzzle = new THREE.Object3D();
     muzzle.position.set(...this.muzzle);

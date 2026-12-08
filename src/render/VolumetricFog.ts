@@ -102,7 +102,7 @@ const FRAG = /* glsl */ `
       float base = uDensity * exp(-h0 / uHeight);
       float od = abs(k) > 1e-4 ? base * (1.0 - exp(-k * L)) / k : base * L;
       float trans = exp(-max(od, 0.0));
-      vec3 inscatter = uFogCol * 1.05 + uSunCol * hg(cosT, 0.55) * 2.2 * (1.0 - uStorm * 0.6);
+      vec3 inscatter = uFogCol + uSunCol * hg(cosT, 0.6) * 0.9 * (1.0 - uStorm * 0.6);
       col = mix(inscatter, col, trans);
 
       // Sun shafts: march the sky mask towards the sun's screen position.
@@ -215,7 +215,7 @@ export class VolumetricFogPass extends Pass {
     u.uTime!.value = s.time;
     u.uUnder!.value = s.underwater ? 1 : 0;
     // Mist: thicker and taller in a storm, none indoors (rooms have their own close fog).
-    u.uDensity!.value = s.indoor ? 0 : (0.0045 + s.storm * 0.012) * (1 + s.night * 0.4);
+    u.uDensity!.value = s.indoor ? 0 : (0.0016 + s.storm * 0.009) * (1 + s.night * 0.3);
     u.uHeight!.value = 9 + s.storm * 14;
     u.uShafts!.value = s.indoor ? 0 : 0.22 * (1 - s.storm * 0.5);
     u.uLampK!.value = s.underwater ? 0.004 : s.indoor ? 0.0012 : 0.0016 * (1 + s.storm * 2.5) * (0.35 + s.night * 0.65);

@@ -92,8 +92,9 @@ const GradeShader = {
       float l = dot(col, vec3(0.299, 0.587, 0.114));
       // split tone: teal shadows, amber highlights
       col += (vec3(-0.012, 0.004, 0.018) * (1.0 - l) + vec3(0.016, 0.006, -0.014) * l) * (1.0 + uTint);
-      col = mix(vec3(l), col, 1.06);
-      col = (col - 0.5) * 1.04 + 0.5;
+      // AgX is deliberately flat: give back some saturation and an S-curve.
+      col = mix(vec3(l), col, 1.14);
+      col = mix(col, col * col * (3.0 - 2.0 * col), 0.35);
       vec2 d = vUv - 0.5;
       col *= 1.0 - uVignette * smoothstep(0.25, 0.85, length(d * vec2(1.25, 1.0)) * 1.2);
       col += (hash(vUv * 1024.0 + fract(uTime) * 61.0) - 0.5) * uGrain;
@@ -134,7 +135,7 @@ export class Renderer {
     });
     this.gl.outputColorSpace = THREE.SRGBColorSpace;
     this.gl.toneMapping = THREE.AgXToneMapping;
-    this.gl.toneMappingExposure = 1.5;
+    this.gl.toneMappingExposure = 1.35;
     this.gl.shadowMap.type = THREE.PCFShadowMap;
     this.preset = qualityPreset(quality, window.devicePixelRatio || 1);
     this.apply();

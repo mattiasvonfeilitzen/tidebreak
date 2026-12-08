@@ -347,7 +347,6 @@ export function shockCoil(b: Bench, at: V3, dir: V3, r: number, into?: THREE.Obj
   const d: V3 = dir;
   coil(b, at, d, r + 0.004, big ? 0.05 : 0.03, big ? 9 : 6, 0.0018, into);
   ring(b.lit('#7ff0ff', 0.85, into), addv(at, d, big ? 0.055 : 0.034), d, r + 0.006, 0.0025, '#fff', b.n(16));
-  if (b.fp) for (const s of [-1, 1]) wire(b, [addv(at, [s * r, 0, 0.01]), addv(at, [s * (r + 0.012), 0.004, 0.05]), addv(at, [s * (r + 0.004), 0, 0.09])], '#8a2a1e', 0.0015, into);
 }
 
 /** Grip of a rifle stock or pistol, wrapped with tape to cover what was carved into the scan. */

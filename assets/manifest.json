@@ -41,7 +41,7 @@
       "authorUrl": "https://sketchfab.com/Frostoise",
       "url": "https://sketchfab.com/3d-models/ar-181-f32fe06215434fb2a159d29343079a1e",
       "license": "CC-BY-4.0",
-      "use": "vapendelar (mekanism, pipa, kolv, magasin, sikten, ljuddämpare)"
+      "use": "delar till ihopsatta vapen: mekanismhus, toppskena, pipmantel, handskydd, magasin, handstopp, avtryckare, laddhandtag, sidoplåt, reflexsikte, korn, ratt, kolvplatta"
     },
     {
       "id": "revolver",
@@ -51,7 +51,7 @@
       "authorUrl": "https://sketchfab.com/WirtualneMuzeaMalopolski",
       "url": "https://sketchfab.com/3d-models/colt-type-revolver-d0c9d2c989134fefb623c62b25a51daf",
       "license": "CC0-1.0",
-      "use": "vapendelar (trumma, kolv, pipa)"
+      "use": "delar till ihopsatta vapen: ram, trumma, kolv (pipan används inte)"
     },
     {
       "id": "shotgun",
@@ -61,7 +61,7 @@
       "authorUrl": "https://sketchfab.com/WirtualneMuzeaMalopolski",
       "url": "https://sketchfab.com/3d-models/shotgun-3c3ed272927c4f3d83d607b2acbf7aab",
       "license": "CC0-1.0",
-      "use": "vapendelar (pipor, kolv, mekanism)"
+      "use": "delar till ihopsatta vapen: pipa, framstock, lås, kolv"
     },
     {
       "id": "p35",
@@ -71,7 +71,7 @@
       "authorUrl": "https://sketchfab.com/WirtualneMuzeaMalopolski",
       "url": "https://sketchfab.com/3d-models/vis-p35p-pistol-babe98e5485241f1971c10544f2ff796",
       "license": "CC0-1.0",
-      "use": "vapendelar (slutstycke, grepp, magasin)"
+      "use": "delar till ihopsatta vapen: slutstycke, ram (magasinet används inte)"
     }
   ],
   "skipped": [

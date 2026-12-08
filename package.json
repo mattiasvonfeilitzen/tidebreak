@@ -17,7 +17,8 @@
     "assets:fetch": "NODE_USE_ENV_PROXY=1 node scripts/assets/fetch.mjs",
     "assets:build": "node scripts/assets/build.mjs",
     "assets:credits": "node scripts/assets/credits.mjs",
-    "assets": "npm run assets:fetch && npm run assets:build && npm run assets:credits"
+    "assets:weapons": "node scripts/assets/weapons.mjs",
+    "assets": "npm run assets:fetch && npm run assets:build && npm run assets:weapons && npm run assets:credits"
   },
   "dependencies": {
     "three": "^0.187.0"

@@ -299,6 +299,7 @@ export class Environment {
       wu.uTime!.value = realTime;
       wu.uNight!.value = this.nightFactor;
       wu.uWaveScale!.value = this.indoor ? 0.15 : 1 + st * 1.6;
+      wu.uDepthOn!.value = this.indoor ? 0 : 1;
       wu.uLight!.value = this.indoor ? 0.45 : 1;
       wu.uFoamAmt!.value = this.indoor ? 0.12 : 1;
       if (this.indoor) {

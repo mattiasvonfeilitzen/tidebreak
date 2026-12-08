@@ -67,6 +67,7 @@ function slabGrip(b: Bench, GP: V3, rake: number, color = '#1d1e1c', len = 0.115
 
 /** Pipe pistol: the scanned revolver's frame, cylinder and grip, a galvanised pipe for a barrel. */
 function pipePistol(b: Bench): void {
+  b.fpShift = [0, 0, -0.12];
   const S = 1.15;
   const P = (x: number, y: number, z: number): V3 => [x * S, y * S, z * S];
   b.part('rv_frame', { scale: S });
@@ -122,7 +123,7 @@ function pipePistol(b: Bench): void {
   }
   if (b.has('braceStock')) {
     for (const s of [-1, 1]) sweep(met, [P(s * 0.012, -0.12, 0.18), P(s * 0.014, -0.11, 0.26), P(s * 0.014, -0.085, 0.34)], 0.0035, '#3a3c3a', b.n(8), 8);
-    b.part('ar_butt', { at: ar(0, -0.17, 0.12), scale: 0.8, tint: '#2c2e2a' });
+    b.part('ar_butt', { at: [0, -0.114, 0.116], scale: 0.8, tint: '#2c2e2a' });
   }
   if (!sightMods(b, [0, R, -0.03])) b.sight = R + 0.011;
   triggerGroup(met, T, '#4a4a44', false);
@@ -232,6 +233,7 @@ function longStock(b: Bench, wristY = 0, at = 0.149): { GP: V3; rake: number; pi
 
 /** Hunting rifle: the long gun's octagon barrel, fore-end and stock on a home-made bolt action. */
 function huntingRifle(b: Bench): void {
+  b.fpShift = [0, 0, -0.13];
   const f = sawn(b);
   b.part('sg_barrel', { scale: [1, 1, f] });
   b.part('sg_forend', { scale: [1, 1, f] });
@@ -287,6 +289,7 @@ function huntingRifle(b: Bench): void {
  * the scanned stock only as an option.
  */
 function shotgun(b: Bench): void {
+  b.fpShift = [0, 0, -0.12];
   const f = sawn(b, 0.55);
   const D = 0.031;
   b.part('sg_barrel', { scale: [1, 1, f] });
@@ -399,6 +402,7 @@ function smg(b: Bench): void {
 
 /** Battle rifle: the sci-fi receiver with a heavy steel barrel, taped handguard and scrap plates. */
 function battleRifle(b: Bench): void {
+  b.fpShift = [0, 0, -0.13];
   const tint = '#4c5240';
   b.part('ar_lower', { at: ar(0, 0, 0), tint });
   b.part('ar_cover', { at: ar(0, 0, 0), tint: '#3a3e32' });
@@ -500,7 +504,7 @@ function laserRifle(b: Bench): void {
   const shell = b.unique ? '#d8d6cc' : '#5a3529';
   slab(pnt, roundPoly([[-0.38, -0.034], [-0.38, 0.02], [-0.3, 0.032], [0.05, 0.032, 0.02], [0.08, 0.01], [0.08, -0.034], [0.0, -0.04]], 0.008), 0, 0.054, shell, 0.008);
   if (b.unique) for (let i = 0; i < 4; i++) pnt.rbox(0, -0.002, -0.33 + i * 0.09, 0.0556, 0.06, 0.04, 0.002, '#b02a22', {}, 1);
-  for (const s of [-1, 1]) b.part('ar_plate', { at: ar(s * 0.002, -0.06, -0.38), scale: [0.8, 0.6, 0.8], tint: '#3a3430' });
+  b.part('ar_plate', { at: [0, -0.082 * 0.62, -0.38], scale: [0.78, 0.62, 0.8], tint: '#3a3430' });
   // Condenser.
   zrod(b.on('glass'), 0, 0.048, 0.02, -0.3, 0.012, 0.012, '#ffb0a0', b.n(18));
   b.lit(b.unique ? '#ffe0a0' : '#ff5040').tube(0, 0.048, -0.14, 0.0035, 0.0035, 0.31, '#fff', { rot: [PI / 2, 0, 0] }, b.n(8));
@@ -595,6 +599,7 @@ function rocketLauncher(b: Bench): void {
   const Y = 0.07;
   const GP: V3 = [0, -0.04, 0.03];
   const T = b.grip(GP, 0.15);
+  triggerGroup(met, T, '#1e1e1e', false);
   if (b.hands) leftPost(b.g, [0, -0.045, -0.26], 0.05);
   const long = b.has('rifledTube');
   const front = long ? -0.68 : -0.53;
@@ -614,7 +619,7 @@ function rocketLauncher(b: Bench): void {
   }
   for (const z of [-0.35, 0.1]) ring(b.on('cloth'), [0, Y, z], [0, 0, 1], 0.064, 0.004, '#2a2a22', b.n(20), [1, 1, 4]);
   // Grip and trigger: the sci-fi grip loop under the tube.
-  b.part('ar_guard', { at: ar(0, Y - 0.002 - 0.025 + 0.0, -0.12), tint: '#2a2c26' });
+  b.part('ar_guard', { at: [0, 0.033, -0.13], tint: '#2a2c26' });
   slab(pnt, roundPoly([[-0.03, Y - 0.07], [0.07, Y - 0.07], [0.07, Y - 0.058], [-0.03, Y - 0.058]], 0.004), 0, 0.04, '#2a2d24', 0.004);
   slab(pnt, roundPoly([[-0.3, Y - 0.07], [-0.2, Y - 0.07], [-0.2, Y - 0.058], [-0.3, Y - 0.058]], 0.004), 0, 0.04, '#2a2d24', 0.004);
   slab(b.on('rubber'), gripOutline([0, -0.045, -0.26], 0.05, 0.1, 0.04, 0.045), 0, 0.034, '#1c1c1a', 0.006);
@@ -710,7 +715,8 @@ function meleeFrame(b: Bench, tilt: number, roll: number, handRot: number, gr = 
   const w = b.sub('shaft');
   if (b.fp) w.rotation.set(tilt, 0, roll);
   if (b.hands) attachHand(w, 'pistol', gr, { pos: [0, 0, 0], rot: [0, handRot, 0], arm: [0.25, -0.35, 1] });
-  b.muzzle = [0, 0.2, -0.45];
+  // First person: the strike point the game uses; third person: the blade tip.
+  b.muzzle = b.fp ? [0, 0.2, -0.45] : [0, 0.3, 0];
   return w;
 }
 
@@ -751,8 +757,6 @@ function knife(b: Bench): void {
 
 function machete(b: Bench): void {
   const w = meleeFrame(b, -1.1, -0.3, 0.4);
-  // Handle: the scanned revolver grip, turned along the blade and wrapped.
-  b.part('rv_grip', { at: [0, 0.12, -0.155], rot: [PI / 2 - 0.35, 0, 0], scale: 0.95, into: w });
   tapeBand(b, [0, -0.06, 0], [0, 0.04, 0], 0.017, [1.15, 1, 1.4], COL.tape);
   const met = b.on('metal', w);
   blade(met, [[-0.019, 0.052, 0], [0.024, 0.052, 0], [0.034, 0.2], [0.042, 0.37, 0.03], [0.03, 0.46, 0.04], [0.0, 0.47, 0.02], [-0.016, 0.42], [-0.019, 0.2]], 0.0045, '#a8aeb0');
@@ -800,7 +804,7 @@ function boathook(b: Bench): void {
     attachHand(w, 'pistol', 0.017, { pos: [0, 0, 0], rot: [0, 0.5, 0], arm: [0.25, -0.35, 1] });
     attachHand(w, 'pistol', 0.017, { pos: [0, -0.34, 0], rot: [0, -0.6, 0], side: -1, arm: [-0.4, -0.45, 1] });
   }
-  b.muzzle = [0, 0.3, -0.7];
+  b.muzzle = b.fp ? [0, 0.3, -0.7] : [0, 1.05, 0];
   const met = b.on('metal', w);
   const top = b.has('longShaft') ? 1.2 : 0.86;
   rod(b.on('wood', w), [0, -0.62, 0], [0, top, 0], 0.017, 0.016, '#8a6a46', b.n(16));
@@ -839,10 +843,9 @@ function powerFist(b: Bench): void {
   const x = b.fp ? 0.17 : 0;
   const pnt = b.on('paint', right),
     met = b.on('metal', right);
-  // Knuckle plate and striker; the scanned side plate as forearm armour.
+  // Knuckle plate and striker.
   slab(pnt, roundPoly([[-0.105, -0.14], [-0.092, -0.086], [-0.02, -0.077], [0.03, -0.09], [0.03, -0.12], [-0.02, -0.15], [-0.085, -0.16]], 0.01), x, 0.1, '#5a5a52', 0.01);
   slab(met, roundPoly([[-0.12, -0.155], [-0.103, -0.155], [-0.103, -0.082], [-0.12, -0.082]], 0.006), x, 0.098, '#8a8c88', 0.006);
-  b.part('ar_plate', { at: ar(x - 0.0, -0.13 + 0.0, -0.12), rot: [0.12, 0, 0], scale: [1.4, 0.9, 0.9], tint: '#4a4440', into: right });
   alathe(pnt, [[0.042, 0], [0.05, 0.01], [0.054, 0.08], [0.058, 0.2], [0.064, 0.3]], [x, -0.13, 0.03], [0.12, -0.25, 1], '#4a4440', b.n(16));
   for (const s of [-1, 1]) {
     const a: V3 = [x + s * 0.028, -0.07, 0.17],
