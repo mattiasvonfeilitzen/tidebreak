@@ -15,6 +15,10 @@
  *    the ray (the airlight integral of 1/r²), so lamps glow in fog and rain.
  *  - Underwater: beams of sun from the surface, marched in a few steps
  *    through an animated caustic pattern, fading with depth.
+ *  - High only: screen-space reflections on the water. Flat pixels at the
+ *    water line march their reflected ray through the depth buffer; hits
+ *    take the city's colour (fresnel-weighted) over the water's own sky
+ *    reflection, so towers, lamps and lit windows mirror in the flood.
  *
  * Low keeps the plain per-material fog only (no extra full-screen pass).
  */
@@ -43,7 +47,7 @@ const FRAG = /* glsl */ `
   #include <common>
   #include <packing>
   uniform sampler2D tDiffuse, tDepth, tNoise;
-  uniform mat4 uProjInv, uCamWorld;
+  uniform mat4 uProjInv, uCamWorld, uViewProj;
   uniform vec3 uCamPos, uSunDir, uSunCol, uFogCol;
   uniform float uDensity, uHeight, uWaterY, uShafts, uStorm, uNight, uTime, uUnder, uLampK;
   uniform vec2 uSunUv;
@@ -65,6 +69,44 @@ const FRAG = /* glsl */ `
     return (1.0 - g2) / (4.0 * PI * pow(max(1.0 + g2 - 2.0 * g * c, 1e-4), 1.5));
   }
 
+  #ifdef SSR_STEPS
+  // Linear view-space depth of the scene at a screen position.
+  float viewDepthAt(vec2 uv) {
+    vec4 v = uProjInv * vec4(uv * 2.0 - 1.0, texture2D(tDepth, uv).x * 2.0 - 1.0, 1.0);
+    return -v.z / v.w;
+  }
+  vec3 reflectWater(vec3 P, vec3 rd, vec3 col, float L) {
+    // Water (or wet street) at the waterline: horizontal and near the tide level.
+    vec3 n = normalize(cross(dFdx(P), dFdy(P)));
+    if (abs(n.y) < 0.9 || abs(P.y - uWaterY) > 1.3 + uStorm * 1.8) return col;
+    vec2 q = P.xz * 0.11 + vec2(uTime * 0.03, uTime * 0.02);
+    vec3 N = normalize(vec3((texture2D(tNoise, q).r - 0.5) * 0.12, 1.0, (texture2D(tNoise, q.yx * 1.3).r - 0.5) * 0.12));
+    vec3 r = reflect(rd, N);
+    if (r.y <= 0.0) return col;
+    float fres = 0.02 + 0.98 * pow(1.0 - max(dot(-rd, N), 0.0), 5.0);
+    float t = 0.6 + L * 0.01;
+    float jitter = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453);
+    for (int i = 0; i < SSR_STEPS; i++) {
+      t *= 1.32;
+      vec3 p = P + r * t * (1.0 + jitter * 0.3);
+      vec4 c = uViewProj * vec4(p, 1.0);
+      if (c.w <= 0.0) break;
+      vec2 uv = c.xy / c.w * 0.5 + 0.5;
+      if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) break;
+      float rayD = c.w;
+      float sceneD = viewDepthAt(uv);
+      float diff = rayD - sceneD;
+      if (diff > 0.0 && diff < t * 0.35 + 1.0 && texture2D(tDepth, uv).x < 0.99999) {
+        vec3 hit = texture2D(tDiffuse, uv).rgb;
+        vec2 e = smoothstep(0.0, 0.08, uv) * smoothstep(1.0, 0.92, uv);
+        float w = fres * e.x * e.y * smoothstep(400.0, 120.0, t) * 0.9;
+        return mix(col, hit, w);
+      }
+    }
+    return col;
+  }
+  #endif
+
   void main() {
     vec4 src = texture2D(tDiffuse, vUv);
     float depth = texture2D(tDepth, vUv).x;
@@ -76,6 +118,9 @@ const FRAG = /* glsl */ `
     if (sky) L = 1500.0;
     float cosT = dot(rd, uSunDir);
     vec3 col = src.rgb;
+    #ifdef SSR_STEPS
+    if (!sky && uUnder < 0.5) col = reflectWater(P, rd, col, L);
+    #endif
 
     if (uUnder > 0.5) {
       // Beams of sun through the surface: march the first 24 m of the ray and
@@ -160,16 +205,18 @@ export class VolumetricFogPass extends Pass {
   constructor(
     private camera: THREE.PerspectiveCamera,
     shaftSteps: number,
+    ssrSteps: number,
   ) {
     super();
     this.material = new THREE.ShaderMaterial({
-      defines: { SHAFT_STEPS: shaftSteps },
+      defines: { SHAFT_STEPS: shaftSteps, ...(ssrSteps > 0 ? { SSR_STEPS: ssrSteps } : {}) },
       uniforms: {
         tDiffuse: { value: null },
         tDepth: { value: null },
         tNoise: { value: noiseTexture(256, 31) },
         uProjInv: { value: new THREE.Matrix4() },
         uCamWorld: { value: new THREE.Matrix4() },
+        uViewProj: { value: new THREE.Matrix4() },
         uCamPos: { value: new THREE.Vector3() },
         uSunDir: { value: new THREE.Vector3(0, 1, 0) },
         uSunCol: { value: new THREE.Color() },
@@ -203,6 +250,7 @@ export class VolumetricFogPass extends Pass {
     u.tDepth!.value = this.depthTexture;
     (u.uProjInv!.value as THREE.Matrix4).copy(cam.projectionMatrixInverse);
     (u.uCamWorld!.value as THREE.Matrix4).copy(cam.matrixWorld);
+    (u.uViewProj!.value as THREE.Matrix4).multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);
     const camPos = (u.uCamPos!.value as THREE.Vector3).setFromMatrixPosition(cam.matrixWorld);
     if (!s) return;
     (u.uSunDir!.value as THREE.Vector3).copy(s.sunDir);

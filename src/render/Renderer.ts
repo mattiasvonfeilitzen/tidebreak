@@ -48,6 +48,8 @@ export interface QualityPreset {
   ao: 0 | 0.5 | 1;
   /** Sun-shaft samples per pixel in the volumetric fog pass (0: no fog pass). */
   shafts: number;
+  /** Screen-space reflection steps on the water (0: off). */
+  ssr: number;
   /** MSAA samples on the post-processing target. */
   msaa: number;
   /** Seconds between image-based-lighting refreshes from the sky. */
@@ -57,12 +59,12 @@ export interface QualityPreset {
 export function qualityPreset(q: Quality, dpr: number): QualityPreset {
   switch (q) {
     case 'low':
-      return { pixelRatio: Math.min(dpr, 1) * 0.8, shadows: false, shadowMapSize: 512, drawDistance: 260, chunkRadius: 2, waterSegments: 64, particles: 0.4, reflections: false, streamMs: 3, post: 'none', ao: 0, shafts: 0, msaa: 0, envEvery: 8 };
+      return { pixelRatio: Math.min(dpr, 1) * 0.8, shadows: false, shadowMapSize: 512, drawDistance: 260, chunkRadius: 2, waterSegments: 64, particles: 0.4, reflections: false, streamMs: 3, post: 'none', ao: 0, shafts: 0, ssr: 0, msaa: 0, envEvery: 8 };
     case 'medium':
-      return { pixelRatio: Math.min(dpr, 1.5), shadows: true, shadowMapSize: 1024, drawDistance: 420, chunkRadius: 3, waterSegments: 128, particles: 0.7, reflections: true, streamMs: 5, post: 'bloom', ao: 0.5, shafts: 16, msaa: 4, envEvery: 3 };
+      return { pixelRatio: Math.min(dpr, 1.5), shadows: true, shadowMapSize: 1024, drawDistance: 420, chunkRadius: 3, waterSegments: 128, particles: 0.7, reflections: true, streamMs: 5, post: 'bloom', ao: 0.5, shafts: 16, ssr: 0, msaa: 4, envEvery: 3 };
     case 'high':
     default:
-      return { pixelRatio: Math.min(dpr, 2), shadows: true, shadowMapSize: 2048, drawDistance: 600, chunkRadius: 4, waterSegments: 192, particles: 1, reflections: true, streamMs: 6, post: 'full', ao: 1, shafts: 28, msaa: dpr > 1.5 ? 2 : 4, envEvery: 2 };
+      return { pixelRatio: Math.min(dpr, 2), shadows: true, shadowMapSize: 2048, drawDistance: 600, chunkRadius: 4, waterSegments: 192, particles: 1, reflections: true, streamMs: 6, post: 'full', ao: 1, shafts: 28, ssr: 20, msaa: dpr > 1.5 ? 2 : 4, envEvery: 2 };
   }
 }
 
@@ -226,7 +228,7 @@ export class Renderer {
       c.addPass(ao);
     }
     if (p.shafts > 0 && camera instanceof THREE.PerspectiveCamera) {
-      this.fog = new VolumetricFogPass(camera, p.shafts);
+      this.fog = new VolumetricFogPass(camera, p.shafts, p.ssr);
       c.addPass(this.fog);
     }
     this.bloom = new UnrealBloomPass(new THREE.Vector2(w, h), 0.32, 0.55, 0.92);
