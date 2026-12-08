@@ -30,7 +30,11 @@
     { "id": "mud_road_puresky", "source": "polyhaven", "group": "core", "use": "tung storm-himmel i miljöljuset", "max": 512 }
   ],
   "models": [
-    { "id": "Barrel_01", "source": "polyhaven", "group": "core", "use": "tunna" }
+    { "id": "Barrel_01", "source": "polyhaven", "group": "core", "use": "rostig oljetunna (ersätter den procedurella tunnan)", "max": 512 },
+    { "id": "old_tyre", "source": "polyhaven", "group": "core", "use": "gammalt bildäck på tak och kajer", "max": 512 },
+    { "id": "painted_wooden_table", "source": "polyhaven", "group": "core", "use": "målat träbord i bosättningar och lägenheter", "max": 512 },
+    { "id": "painted_wooden_chair_01", "source": "polyhaven", "group": "core", "use": "målad trästol", "max": 512 },
+    { "id": "plastic_monobloc_chair_01", "source": "polyhaven", "group": "core", "use": "vit plaststol", "max": 512, "simplify": 0.5 }
   ],
   "local": [
     {

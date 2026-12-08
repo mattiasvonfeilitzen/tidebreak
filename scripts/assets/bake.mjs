@@ -55,7 +55,7 @@ const PAGES = [
 const KEEP = new Set(['glass', 'glow', 'glowWarm', 'glowRed', 'glowCyan']);
 /** Prototypes seen at least this often per scanned chunk are drawn with region-wide instancing. */
 const INSTANCE_PER_CHUNK = 0.5;
-const AO_RAYS = QUICK ? 6 : 14;
+const AO_RAYS = QUICK ? 6 : 10;
 const PAD = { hi: 4, lo: 2 };
 
 await MeshoptEncoder.ready;
@@ -153,11 +153,38 @@ function weld(pos, idx, eps = 1e-4) {
 
 /** Simplified copy of a mesh (welded), aiming at `ratio` of the triangles. */
 function simplified(m, ratio) {
-  const w = weld(m.pos, m.idx);
+  const w = m;
   const target = Math.max(12 * 3, Math.floor((w.idx.length * ratio) / 3) * 3);
   if (target >= w.idx.length) return w;
   const [idx] = MeshoptSimplifier.simplify(w.idx, w.pos, 3, target, 0.012, []);
   return { pos: w.pos, idx: new Uint32Array(idx) };
+}
+
+/**
+ * The bake's low mesh: per material class (so every chart has one class and
+ * one photo detail at runtime), welded and – for the hi variant – simplified.
+ * Returns positions, indices and the class of every triangle.
+ */
+function lowMesh(m, simplify) {
+  const groups = new Map();
+  for (let t = 0; t < m.idx.length; t += 3) {
+    const c = m.cls[m.idx[t]];
+    let g = groups.get(c);
+    if (!g) groups.set(c, (g = []));
+    g.push(m.idx[t], m.idx[t + 1], m.idx[t + 2]);
+  }
+  const P = [],
+    I = [],
+    C = [];
+  for (const [c, tris] of [...groups].sort((a, b) => a[0] - b[0])) {
+    let w = weld(m.pos, Uint32Array.from(tris));
+    if (simplify) w = simplified(w, w.idx.length / 3 > 300 ? 0.3 : 0.45);
+    const o = P.length / 3;
+    for (const v of w.pos) P.push(v);
+    for (const i of w.idx) I.push(i + o);
+    for (let k = 0; k < w.idx.length / 3; k++) C.push(c);
+  }
+  return { pos: new Float32Array(P), idx: new Uint32Array(I), tcls: Uint8Array.from(C) };
 }
 
 function bounds(pos) {
@@ -225,7 +252,7 @@ function charts(mesh) {
     chartOf[seed] = id;
     for (let q = 0; q < tris.length; q++)
       for (const o of nb(tris[q])) {
-        if (chartOf[o] >= 0 || area[o] < 1e-10) continue;
+        if (chartOf[o] >= 0 || area[o] < 1e-10 || mesh.tcls[o] !== mesh.tcls[seed]) continue;
         const on = new THREE.Vector3(fn[o * 3], fn[o * 3 + 1], fn[o * 3 + 2]);
         const avg = sum.clone().normalize();
         if (on.dot(avg) < cos40 || on.dot(sn) < cos65) continue;
@@ -233,7 +260,7 @@ function charts(mesh) {
         tris.push(o);
         sum.addScaledVector(on, area[o]);
       }
-    list.push({ tris, normal: sum.normalize() });
+    list.push({ tris, normal: sum.normalize(), cls: mesh.tcls[seed] });
   }
   // Tiny slivers left over join nothing; every non-degenerate triangle has a chart now.
   for (const ch of list) {
@@ -503,6 +530,118 @@ function surface(cls, p, g, edge, ao, seed, out) {
   return out;
 }
 
+// ================================================================ photo detail (runtime) and base colour
+
+/**
+ * Photo detail the game lays over the baked colour (render/baked.ts): one
+ * 512² cell per set in a 4 × 2 atlas, box-projected in metres at runtime, so
+ * close-ups keep the sharpness of the tiling photos the procedural props had.
+ * `photo`: the class was drawn with this world surface before (surfaces.ts
+ * SURFACES: chroma, hue, ref) – the baked base colour follows the same
+ * formula. `proc`: the class used a procedural map; its mean (measured from
+ * render/pbr.ts) scales the vertex colour.
+ */
+const DETAIL = [
+  { id: 'Planks037A', tile: 1.6, classes: ['wood'], photo: { chroma: 0.85, hue: 0.4, ref: 0.45 } },
+  { id: 'MetalPlates013', tile: 2, classes: ['metal'], photo: { chroma: 0.7, hue: 0.6, ref: 0.45 } },
+  { id: 'CorrugatedSteel007A', tile: 2.5, classes: ['corrugated'], photo: { chroma: 0, hue: 1, ref: 0.5 } },
+  { id: 'Concrete034', tile: 3, classes: ['concrete', 'trim'], photo: { chroma: 0.6, hue: 0.5, ref: 0.5 } },
+  { id: 'rough_wood', tile: 0.45, classes: ['i.wood'] },
+  { id: 'Metal038', tile: 0.3, classes: ['i.metal'] },
+  { id: 'Fabric019', tile: 0.5, classes: ['cloth', 'i.cloth'] },
+  { id: 'Plastic013B', tile: 0.35, classes: ['prop', 'i.plastic', 'i.ceramic', 'i.paper', 'i.rubber'] },
+];
+/** Mean of the procedural albedo map each class was drawn with (pbr.ts, linear). */
+const PROC_MEAN = { prop: 0.856, cloth: 0.82, 'i.wood': 0.647, 'i.metal': 0.895, 'i.plastic': 0.856, 'i.ceramic': 0.856, 'i.rubber': 0.856, 'i.paper': 0.784, 'i.cloth': 0.82 };
+const slotOf = (cls) => DETAIL.findIndex((d) => d.classes.includes(cls));
+
+const srgb2lin = (c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+const LUM = [0.2126, 0.7152, 0.0722];
+/** Linear mean colour of a cached photo set. */
+async function photoMean(id) {
+  const f = path.join(ROOT, 'assets/cache/mat', id, 'color.jpg');
+  const { data, info } = await sharp(f).resize(64, 64, { fit: 'fill' }).removeAlpha().raw().toBuffer({ resolveWithObject: true });
+  const m = [0, 0, 0];
+  for (let i = 0; i < info.width * info.height; i++) for (let c = 0; c < 3; c++) m[c] += srgb2lin(data[i * 3 + c] / 255);
+  return m.map((v) => v / (info.width * info.height));
+}
+const MEANS = {};
+for (const d of DETAIL) if (d.photo) MEANS[d.id] = await photoMean(d.id);
+
+/** What the procedural material showed on average for a vertex colour (linear), written into `c`. */
+function classBase(cls, c) {
+  const d = DETAIL[slotOf(cls)];
+  if (d?.photo) {
+    const avg = MEANS[d.id];
+    const avgL = Math.max(0.01, avg[0] * LUM[0] + avg[1] * LUM[1] + avg[2] * LUM[2]);
+    const vl = Math.max(0.01, c.r * LUM[0] + c.g * LUM[1] + c.b * LUM[2]);
+    const { chroma, hue, ref } = d.photo;
+    const own = avgL * (1 + (vl / ref - 1) * 0.55);
+    const ch = [c.r, c.g, c.b].map((v, k) => {
+      const ownK = own * (1 + (v / vl - 1) * hue);
+      // surfaces.ts: base = mix(vc, own, chroma), times the photo's mean colour relative to its luminance.
+      return (v + (ownK - v) * chroma) * (1 + (avg[k] / avgL - 1) * chroma);
+    });
+    c.setRGB(ch[0], ch[1], ch[2]);
+  } else c.multiplyScalar(PROC_MEAN[cls] ?? 0.85);
+  return c;
+}
+
+/** Roughness from a Poly Haven AO/rough/metal pack (green channel), at cell size. */
+async function armRough(file) {
+  if (!fs.existsSync(file)) return null;
+  return sharp(file).resize(512, 512, { fit: 'fill' }).extractChannel('green').raw().toBuffer();
+}
+
+/** The detail atlas: R = photo luminance / mean (× 0.5), G = roughness / mean (× 0.5); normal map separately. */
+async function writeDetail(dir) {
+  const CELL = 512;
+  const W = CELL * 4,
+    H = CELL * 2;
+  const col = Buffer.alloc(W * H * 3),
+    nor = Buffer.alloc(W * H * 3);
+  for (const [k, d] of DETAIL.entries()) {
+    const base = path.join(ROOT, 'assets/cache/mat', d.id);
+    const grab = async (f, ch) => {
+      const file = path.join(base, f);
+      if (!fs.existsSync(file)) return null;
+      return sharp(file).resize(CELL, CELL, { fit: 'fill', kernel: 'lanczos3' }).removeAlpha().toColourspace(ch === 1 ? 'b-w' : 'srgb').raw().toBuffer();
+    };
+    const c = await grab('color.jpg', 3),
+      r = (await grab('rough.jpg', 1)) ?? (await armRough(path.join(base, 'arm.jpg'))),
+      n = await grab('normal.jpg', 3);
+    let mL = 0,
+      mR = 0;
+    const L = new Float32Array(CELL * CELL);
+    for (let i = 0; i < CELL * CELL; i++) {
+      L[i] = srgb2lin(c[i * 3] / 255) * LUM[0] + srgb2lin(c[i * 3 + 1] / 255) * LUM[1] + srgb2lin(c[i * 3 + 2] / 255) * LUM[2];
+      mL += L[i];
+      mR += r ? r[i] : 128;
+    }
+    mL /= CELL * CELL;
+    mR /= CELL * CELL;
+    const ox = (k % 4) * CELL,
+      oy = Math.floor(k / 4) * CELL;
+    for (let y = 0; y < CELL; y++)
+      for (let x = 0; x < CELL; x++) {
+        const i = y * CELL + x,
+          o = ((oy + y) * W + ox + x) * 3;
+        col[o] = to8(Math.min(1, (L[i] / mL) * 0.5));
+        col[o + 1] = to8(Math.min(1, ((r ? r[i] : 128) / mR) * 0.5));
+        col[o + 2] = 128;
+        nor[o] = n ? n[i * 3] : 128;
+        // The sets are OpenGL-style (Y up); the game samples them with V down.
+        nor[o + 1] = n ? 255 - n[i * 3 + 1] : 128;
+        nor[o + 2] = n ? n[i * 3 + 2] : 255;
+      }
+  }
+  const files = { detail: path.join(dir, 'detail.ktx2'), detailNormal: path.join(dir, 'detailNormal.ktx2') };
+  const png = (b) => sharp(b, { raw: { width: W, height: H, channels: 3 } }).png().toBuffer();
+  fs.writeFileSync(files.detail, (await toKtx2(await png(col), 'data', W * 2)).data);
+  fs.writeFileSync(files.detailNormal, (await toKtx2(await png(nor), 'normal', W * 2)).data);
+  return files;
+}
+
 // ================================================================ baking
 
 const lin2srgb = (c) => (c <= 0.0031308 ? 12.92 * c : 1.055 * c ** (1 / 2.4) - 0.055);
@@ -514,6 +653,7 @@ function layoutMesh(low, cs, size) {
     N = [],
     UV = [],
     T = [],
+    K = [],
     I = [];
   const a = new THREE.Vector3(),
     b = new THREE.Vector3(),
@@ -549,13 +689,14 @@ function layoutMesh(low, cs, size) {
           const tg = ch.U.clone().addScaledVector(n, -n.dot(ch.U)).normalize();
           const w = new THREE.Vector3().crossVectors(n, tg).dot(ch.V) < 0 ? -1 : 1;
           T.push(tg.x, tg.y, tg.z, w);
+          K.push(ch.cls);
         }
         I.push(o);
       }
   }
-  return { pos: new Float32Array(P), nor: new Float32Array(N), uv: new Float32Array(UV), tan: new Float32Array(T), idx: new Uint32Array(I) };
+  return { pos: new Float32Array(P), nor: new Float32Array(N), uv: new Float32Array(UV), tan: new Float32Array(T), cls: Uint8Array.from(K), idx: new Uint32Array(I) };
 }
-let PADS = 4;
+let PADS;
 
 /** Rasterise every prototype of a page into colour / normal / ORM buffers. */
 function bakePage(entries, size) {
@@ -651,7 +792,7 @@ function bakePage(entries, size) {
               face = cp.faceIndex;
             }
           }
-          let cls = 0;
+          const cls = L.cls[i0];
           if (face >= 0) {
             const a = hidx[face * 3],
               b = hidx[face * 3 + 1],
@@ -663,7 +804,6 @@ function bakePage(entries, size) {
             const B = (arr, k) => arr[a * 3 + k] * bary.x + arr[b * 3 + k] * bary.y + arr[c * 3 + k] * bary.z;
             nh.set(B(H.nor, 0), B(H.nor, 1), B(H.nor, 2)).normalize();
             ch.setRGB(B(H.col, 0), B(H.col, 1), B(H.col, 2));
-            cls = H.cls[a];
             if (nh.dot(n) < -0.1) nh.copy(n);
           } else {
             nh.copy(n);
@@ -701,6 +841,10 @@ function bakePage(entries, size) {
           const edge = sstep(0.04, 0.35, 1 - nh.dot(n));
           const g = e.grainX ? t : bt;
           surface(CLASSES[cls], q, g, edge, ao, seed, surf);
+          // The photo detail at runtime brings the fine pattern; keep only its broad variation here.
+          surf.mul = 1 + (surf.mul - 1) * 0.3;
+          surf.h *= 0.3;
+          classBase(CLASSES[cls], ch);
           let r = ch.r * surf.mul,
             gg = ch.g * surf.mul,
             bb2 = ch.b * surf.mul;
@@ -711,7 +855,8 @@ function bakePage(entries, size) {
             bb2 = bb2 * (1 - k) + surf.tint[2] * k;
           }
           const dark = 1 - Math.min(0.45, surf.grime * 0.4);
-          const aoMul = 0.72 + 0.28 * ao;
+          // Mostly through the ORM map (indirect light); a little in the colour for contact shadow.
+          const aoMul = 0.85 + 0.15 * ao;
           color[o * 3] = r * dark * aoMul;
           color[o * 3 + 1] = gg * dark * aoMul;
           color[o * 3 + 2] = bb2 * dark * aoMul * 0.98;
@@ -801,6 +946,7 @@ async function writeGlb(file, entries, size) {
     uv = new Float32Array(nv * 2),
     idx = new Uint32Array(ni);
   const ranges = {};
+  const slot = new Int8Array(nv).fill(-1);
   let vo = 0,
     io2 = 0;
   for (const e of entries) {
@@ -815,6 +961,7 @@ async function writeGlb(file, entries, size) {
       pos.set(m.pos.subarray(i * 3, i * 3 + 3), (vo + r) * 3);
       nor.set(m.nor.subarray(i * 3, i * 3 + 3), (vo + r) * 3);
       uv.set(m.uv.subarray(i * 2, i * 2 + 2), (vo + r) * 2);
+      slot[vo + r] = slotOf(CLASSES[m.cls[i]]);
     }
     for (let k = 0; k < local.length; k++) idx[io2 + k] = local[k] + vo;
     ranges[e.id] = [vo, unique, io2, local.length];
@@ -829,7 +976,10 @@ async function writeGlb(file, entries, size) {
     .setAttribute('POSITION', acc('VEC3', pos.subarray(0, vo * 3)))
     .setAttribute('TEXCOORD_0', acc('VEC2', uv.subarray(0, vo * 2)))
     .setIndices(acc('SCALAR', vo > 65535 ? idx : new Uint16Array(idx)));
-  const node = doc.createNode('protos').setMesh(doc.createMesh('protos').addPrimitive(prim)).setExtras({ ranges });
+  // Photo-detail slot per vertex, run-length coded: [firstVertex, slot, …].
+  const slots = [];
+  for (let i = 0; i < vo; i++) if (i === 0 || slot[i] !== slot[i - 1]) slots.push(i, slot[i]);
+  const node = doc.createNode('protos').setMesh(doc.createMesh('protos').addPrimitive(prim)).setExtras({ ranges, slots });
   doc.createScene('protos').addChild(node);
   await doc.transform(quantize({ quantizePosition: 12, quantizeTexcoord: Math.round(Math.log2(size)) + 2 }));
   doc.createExtension(EXTMeshoptCompression).setRequired(true).setEncoderOptions({ method: EXTMeshoptCompression.EncoderMethod.FILTER });
@@ -843,6 +993,20 @@ const rel = (p) => path.relative(OUT, p).split(path.sep).join('/');
 const index = loadIndex();
 index.baked ??= {};
 const t0 = Date.now();
+
+if (!ONLY || ONLY === 'detail') {
+  const dir = ensureDir(path.join(OUT, 'baked', 'detail'));
+  const files = await writeDetail(dir);
+  const bytes = Object.values(files).reduce((n, f) => n + fs.statSync(f).size, 0);
+  // Desktop only: Low draws the baked colour without photo detail.
+  index.baked.detail = {
+    group: 'core',
+    files: { hi: Object.fromEntries(Object.entries(files).map(([k, f]) => [k, rel(f)])) },
+    bytes: { hi: bytes, lo: 0 },
+    sets: DETAIL.map((d) => ({ id: d.id, tile: d.tile })),
+  };
+  console.log(`detail atlas: ${MB(bytes)} MB`);
+}
 
 for (const page of PAGES) {
   if (ONLY && page.id !== ONLY) continue;
@@ -862,7 +1026,7 @@ for (const page of PAGES) {
       if (!high.idx.length) continue;
       const lowSrc = merged(srcParts, p.prefix);
       if (!lowSrc.idx.length) continue;
-      const low = variant === 'hi' ? simplified(high, high.idx.length / 3 > 300 ? 0.3 : 0.45) : weld(lowSrc.pos, lowSrc.idx);
+      const low = variant === 'hi' ? lowMesh(high, true) : lowMesh(lowSrc, false);
       if (!low.idx.length) continue;
       const cs = charts(low);
       list.push({ id: p.id, high, low, charts: cs, count: p.count });

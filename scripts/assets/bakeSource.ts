@@ -4,7 +4,7 @@
  * generator places – furniture, container models, loose items – at a given
  * detail level, with how often it occurs.
  */
-import * as THREE from 'three';
+import type * as THREE from 'three';
 import { GeoBuilder } from '../../src/render/GeoBuilder';
 import { clearProtos, protosAtDetail } from '../../src/render/protos';
 import { ChunkManager, CHUNK } from '../../src/world/ChunkManager';

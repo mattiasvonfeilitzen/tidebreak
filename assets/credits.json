@@ -176,6 +176,15 @@
     ],
     "license": "CC0-1.0"
   },
+  "old_tyre": {
+    "source": "Poly Haven",
+    "title": "Old Tyre",
+    "url": "https://polyhaven.com/a/old_tyre",
+    "authors": [
+      "MP"
+    ],
+    "license": "CC0-1.0"
+  },
   "overcast_soil_puresky": {
     "source": "Poly Haven",
     "title": "Overcast Soil (Pure Sky)",
@@ -196,12 +205,39 @@
     "license": "CC0-1.0",
     "file": "assets/source/Vis_P35p_pistol.usdz"
   },
+  "painted_wooden_chair_01": {
+    "source": "Poly Haven",
+    "title": "Painted Wooden Chair 01",
+    "url": "https://polyhaven.com/a/painted_wooden_chair_01",
+    "authors": [
+      "Kuutti Siitonen"
+    ],
+    "license": "CC0-1.0"
+  },
+  "painted_wooden_table": {
+    "source": "Poly Haven",
+    "title": "Painted Wooden Table",
+    "url": "https://polyhaven.com/a/painted_wooden_table",
+    "authors": [
+      "Kirill Sannikov"
+    ],
+    "license": "CC0-1.0"
+  },
   "Planks037A": {
     "source": "ambientCG",
     "title": "Planks 037 A",
     "url": "https://ambientcg.com/view?id=Planks037A",
     "authors": [
       "ambientCG (Lennart Demes)"
+    ],
+    "license": "CC0-1.0"
+  },
+  "plastic_monobloc_chair_01": {
+    "source": "Poly Haven",
+    "title": "Plastic Monobloc Chair 01",
+    "url": "https://polyhaven.com/a/plastic_monobloc_chair_01",
+    "authors": [
+      "Kuutti Siitonen"
     ],
     "license": "CC0-1.0"
   },

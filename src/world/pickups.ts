@@ -11,6 +11,7 @@ import { modelMaterial } from '../render/materials';
 import type { PickupSpec } from './ChunkCtx';
 import { sourcedProto, type Proto } from '../render/protos';
 import { buildBatches, type Instance, type RegionInstances } from '../render/instancing';
+import { weaponGroundModel } from '../render/weapons';
 
 /** Item model provider: geometry per surface class in local item space (render/models/items.ts). */
 export type ItemPartsFn = (id: string) => ReadonlyMap<string, THREE.BufferGeometry>;
@@ -67,6 +68,8 @@ const EMPTY: ReadonlyMap<string, THREE.BufferGeometry> = new Map();
 export class PickupLayer {
   readonly group = new THREE.Group();
   private meshes: THREE.Mesh[] = [];
+  /** Ground weapon models (shared geometry; only the clones are removed). */
+  private models: THREE.Object3D[] = [];
 
   /**
    * @param region  shared instancer for items that repeat (static chunks only;
@@ -92,6 +95,15 @@ export class PickupLayer {
     const list: Instance[] = [];
     for (const sp of this.specs) {
       if (!sp.decor && this.hidden(sp.id)) continue;
+      // Weapons on the ground use the kitbashed part library once it has loaded.
+      const gun = weaponGroundModel(sp.item);
+      if (gun) {
+        gun.position.set(sp.x, sp.y, sp.z);
+        gun.rotation.y = sp.yaw;
+        this.group.add(gun);
+        this.models.push(gun);
+        continue;
+      }
       list.push({ proto: itemProto(sp.item), x: sp.x, y: sp.y, z: sp.z, yaw: sp.yaw, tint: 1, id: sp.decor ? undefined : sp.id });
     }
     this.meshes = buildBatches(list, { material: itemMaterial, castShadow: () => false, receiveShadow: true, region: this.region, owner: this.owner });
@@ -99,6 +111,8 @@ export class PickupLayer {
   }
 
   private clearMeshes(): void {
+    for (const m of this.models) this.group.remove(m);
+    this.models = [];
     for (const m of this.meshes) {
       m.geometry.dispose();
       this.group.remove(m);

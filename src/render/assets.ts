@@ -44,17 +44,29 @@ export interface AssetIndex {
 }
 
 export interface BakedEntry extends Entry {
-  files: Record<Variant, { mesh: string; color: string; normal: string; orm: string }>;
+  /** A page: mesh + colour / normal / ORM. The `detail` entry: photo-detail atlas (desktop variant only). */
+  files: Record<Variant, { mesh: string; color: string; normal: string; orm: string } | { detail: string; detailNormal: string } | undefined>;
   /** Prototype ids on the page per variant. */
-  protos: Record<Variant, string[]>;
+  protos?: Record<Variant, string[]>;
   /** Prototypes common enough to be drawn with region-wide instancing. */
-  inst: string[];
+  inst?: string[];
+  /** Detail atlas cells (4 × 2): set id and metres per repeat. */
+  sets?: { id: string; tile: number }[];
+}
+
+/** Photo-detail atlas shared by the baked pages (render/baked.ts). */
+export interface BakedDetail {
+  map: THREE.Texture;
+  normalMap: THREE.Texture;
+  tiles: number[];
 }
 
 /** A baked atlas page: mesh library (node extras.ranges: id → [firstVertex, vertexCount, firstIndex, indexCount]) and its textures. */
 export interface BakedPage {
   mesh: THREE.Mesh;
   ranges: Record<string, [number, number, number, number]>;
+  /** Photo-detail slot per vertex, run-length coded: [firstVertex, slot, …] (slot -1: none). */
+  slots: number[];
   map: THREE.Texture;
   normalMap: THREE.Texture;
   orm: THREE.Texture;
@@ -87,6 +99,7 @@ export class Assets {
   private models = new Map<string, THREE.Group>();
   private hdris = new Map<string, THREE.DataTexture>();
   private bakedPages = new Map<string, BakedPage>();
+  private bakedDetailSet: BakedDetail | null = null;
   private listeners = new Set<Listener>();
   private indexPromise: Promise<AssetIndex | null> | null = null;
 
@@ -152,7 +165,7 @@ export class Assets {
     for (const [id, e] of Object.entries(ix.weapons ?? {}))
       if (e.group === group && !e.alias && !this.models.has(`weapons:${id}`)) jobs.push({ bytes: e.bytes[v], run: () => this.loadModel(`weapons:${id}`, e.files[v]) });
     for (const [id, e] of Object.entries(ix.baked ?? {}))
-      if (e.group === group && !this.bakedPages.has(id) && e.files[v]) jobs.push({ bytes: e.bytes[v], run: () => this.loadBaked(id, e) });
+      if (e.group === group && !this.bakedPages.has(id) && e.files[v]) jobs.push({ bytes: e.bytes[v], run: () => (e.sets ? this.loadBakedDetail(e) : this.loadBaked(id, e)) });
     const total = jobs.reduce((a, j) => a + j.bytes, 0) || 1;
     let done = 0;
     progress?.(0);
@@ -199,8 +212,20 @@ export class Assets {
     this.models.set(id, g.scene);
   }
 
+  private async loadBakedDetail(e: BakedEntry): Promise<void> {
+    const f = e.files[this.variant] as { detail: string; detailNormal: string };
+    const [map, normalMap] = await Promise.all([this.tex(f.detail, false), this.tex(f.detailNormal, false)]);
+    for (const t of [map, normalMap]) t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
+    this.bakedDetailSet = { map, normalMap, tiles: e.sets!.map((s) => s.tile) };
+  }
+
+  /** The photo-detail atlas for baked pages, or null (Low, or not loaded). */
+  bakedDetail(): BakedDetail | null {
+    return this.bakedDetailSet;
+  }
+
   private async loadBaked(id: string, e: BakedEntry): Promise<void> {
-    const f = e.files[this.variant];
+    const f = e.files[this.variant] as { mesh: string; color: string; normal: string; orm: string };
     const [g, map, normalMap, orm] = await Promise.all([this.gltf!.loadAsync(`${BASE}assets/${f.mesh}`), this.tex(f.color, true), this.tex(f.normal, false), this.tex(f.orm, false)]);
     let mesh: THREE.Mesh | null = null;
     g.scene.traverse((o) => {
@@ -210,8 +235,8 @@ export class Assets {
     const m = mesh as THREE.Mesh;
     m.updateWorldMatrix(true, false);
     for (const t of [map, normalMap, orm]) t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
-    const ranges = (m.userData.ranges ?? (m.parent?.userData as { ranges?: unknown })?.ranges ?? {}) as BakedPage['ranges'];
-    this.bakedPages.set(id, { mesh: m, ranges, map, normalMap, orm, inst: new Set(e.inst) });
+    const extras = (m.userData.ranges ? m.userData : (m.parent?.userData ?? {})) as { ranges?: BakedPage['ranges']; slots?: number[] };
+    this.bakedPages.set(id, { mesh: m, ranges: extras.ranges ?? {}, slots: extras.slots ?? [], map, normalMap, orm, inst: new Set(e.inst ?? []) });
   }
 
   /** Baked atlas pages loaded so far (id → page). */

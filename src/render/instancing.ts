@@ -88,19 +88,22 @@ interface Piece {
 
 /**
  * Merge geometries (each with its own transform and brightness tint) into one.
- * Keeps position, normal, uv, color (white where missing, times the tint) and
- * tangent when every input has one.
+ * Keeps position, normal, uv, color (white where missing, times the tint), and
+ * tangent and detail slot when every input has them.
  */
 export function mergePieces(list: Piece[]): THREE.BufferGeometry {
   let nv = 0,
     ni = 0,
-    tangents = true;
+    tangents = true,
+    details = true;
   for (const p of list) {
     const pos = p.geo.getAttribute('position');
     nv += pos.count;
     ni += p.geo.index ? p.geo.index.count : pos.count;
     if (!p.geo.getAttribute('tangent')) tangents = false;
+    if (!p.geo.getAttribute('detail')) details = false;
   }
+  const D = details ? new Float32Array(nv) : null;
   const P = new Float32Array(nv * 3),
     N = new Float32Array(nv * 3),
     U = new Float32Array(nv * 2),
@@ -150,6 +153,7 @@ export function mergePieces(list: Piece[]): THREE.BufferGeometry {
         T[(vo + i) * 4 + 3] = _t.w;
       }
     }
+    if (D) D.set(g.getAttribute('detail').array as Float32Array, vo);
     const idx = g.index;
     const n = idx ? idx.count : pos.count;
     for (let k = 0; k < n; k++) I[io + k] = vo + (idx ? idx.getX(k) : k);
@@ -162,6 +166,8 @@ export function mergePieces(list: Piece[]): THREE.BufferGeometry {
   out.setAttribute('uv', new THREE.BufferAttribute(U, 2));
   out.setAttribute('color', new THREE.BufferAttribute(C, 3));
   if (T) out.setAttribute('tangent', new THREE.BufferAttribute(T, 4));
+  // Photo-detail slot of baked models (render/baked.ts).
+  if (D) out.setAttribute('detail', new THREE.BufferAttribute(D, 1));
   out.setIndex(new THREE.BufferAttribute(I, 1));
   out.computeBoundingSphere();
   out.computeBoundingBox();

@@ -16,6 +16,7 @@ import { ChunkCtx, type ContainerSpec, type FloaterSpec, type LightSpec, type Np
 import { PickupLayer } from './pickups';
 import { buildBatches, onReplacementsChanged, RegionInstances, type Instance } from '../render/instancing';
 import { installBaked } from '../render/baked';
+import { installModels } from '../render/phModels';
 import { containerModel } from './clutter';
 import { blockBuildings, blockBridges, blockExists, groundY, locY, zoneAt, SEED } from './City';
 import { buildBuilding, buildBridge, streetProps, kelp } from './buildings';
@@ -172,6 +173,7 @@ export class ChunkManager {
     this.root.name = 'world';
     this.root.add(this.outside);
     this.outside.add(this.buildSkyline());
+    installModels();
     installBaked();
     this.region = new RegionInstances(castShadows, (id) => hooks.pickupHidden(id));
     this.outside.add(this.region.group);
