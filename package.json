@@ -18,6 +18,7 @@
     "assets:build": "node scripts/assets/build.mjs",
     "assets:credits": "node scripts/assets/credits.mjs",
     "assets:weapons": "node scripts/assets/weapons.mjs",
+    "assets:bake": "node scripts/assets/bake.mjs",
     "assets": "npm run assets:fetch && npm run assets:build && npm run assets:weapons && npm run assets:credits"
   },
   "dependencies": {

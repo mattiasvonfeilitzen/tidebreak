@@ -52,8 +52,19 @@ För att lägga till eller ändra: redigera `assets/manifest.json` och kör
 npm run assets
 ```
 
-Det hämtar från Poly Haven och ambientCG, komprimerar till KTX2 och glTF med Meshopt och
-uppdaterar `ASSETS.md`. Licenser och regler står i `ASSETS.md`.
+Det hämtar från Poly Haven och ambientCG, komprimerar till KTX2 och glTF med Meshopt, delar
+upp de uppladdade vapenpaketen (`assets/source/`) i vapendelar och uppdaterar `ASSETS.md`.
+Licenser och regler står i `ASSETS.md`.
+
+Möblernas och föremålens bakade atlassidor byggs från spelets egen modellkod. Kör om dem
+när en modell i `src/render/models/` ändras (tar några minuter):
+
+```bash
+npm run assets:bake
+```
+
+Allt i `public/assets/` är valfritt: saknas en fil använder spelet sina procedurella
+modeller och material. `?nobake` i adressen stänger av de bakade sidorna.
 
 ## Tester och verktyg
 
