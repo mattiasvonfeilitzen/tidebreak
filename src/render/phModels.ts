@@ -4,7 +4,9 @@
  * matches are drawn with it, fitted into the procedural model's bounding box
  * (so placement, colliders and interaction volumes stay exactly as before)
  * and standing on the same ground. They keep their own photo materials and
- * are drawn as region-wide InstancedMeshes.
+ * are merged into the chunk batches (one draw call per model per chunk), so
+ * they are culled with their chunk – a region-wide InstancedMesh would draw
+ * every barrel in range, behind the camera and in every shadow cascade.
  *
  * Low (mobile) keeps the procedural or baked models: the scanned meshes cost
  * many more triangles than the boxes they replace.
@@ -19,14 +21,18 @@ interface Rule {
   model: string;
   /** 'height': uniform scale to the procedural height; 'box': stretch to the procedural box. */
   fit: 'height' | 'box';
+  /** Colour multiplier: weathers clean scans to the drowned city's grime. */
+  tint?: number;
+  /** Only on High (models much heavier than the procedural ones that are common). */
+  highOnly?: boolean;
 }
 
 const RULES: Rule[] = [
-  { match: /^c:barrel#/, model: 'Barrel_01', fit: 'height' },
-  { match: /^tyres\(1\)#/, model: 'old_tyre', fit: 'height' },
+  { match: /^c:barrel#/, model: 'Barrel_01', fit: 'height', highOnly: true },
+  { match: /^tyres\(1\)#/, model: 'old_tyre', fit: 'height', highOnly: true },
   { match: /^table\([\d.,]+,wood\)#/, model: 'painted_wooden_table', fit: 'box' },
-  { match: /^chair\(wood,false\)#/, model: 'painted_wooden_chair_01', fit: 'height' },
-  { match: /^chair\(plastic,false\)#/, model: 'plastic_monobloc_chair_01', fit: 'height' },
+  { match: /^chair\(wood,false\)#/, model: 'painted_wooden_chair_01', fit: 'height', tint: 0.55 },
+  { match: /^chair\(plastic,false\)#/, model: 'plastic_monobloc_chair_01', fit: 'height', tint: 0.7 },
 ];
 
 /** Procedural parts drawn on top of a downloaded model (none: the model replaces it all). */
@@ -48,6 +54,18 @@ function floatAttr(a: THREE.BufferAttribute | THREE.InterleavedBufferAttribute):
   const out = new Float32Array(a.count * a.itemSize);
   for (let i = 0; i < a.count; i++) for (let c = 0; c < a.itemSize; c++) out[i * a.itemSize + c] = a.getComponent(i, c);
   return new THREE.BufferAttribute(out, a.itemSize);
+}
+
+const tinted = new Map<THREE.Material, THREE.Material>();
+function weathered(mat: THREE.Material, rule: Rule): THREE.Material {
+  if (!rule.tint) return mat;
+  let m = tinted.get(mat);
+  if (!m) {
+    m = mat.clone();
+    (m as THREE.MeshStandardMaterial).color?.multiplyScalar(rule.tint);
+    tinted.set(mat, m);
+  }
+  return m;
 }
 
 function build(p: Proto, rule: Rule, tpl: THREE.Group): Replacement | null {
@@ -84,15 +102,15 @@ function build(p: Proto, rule: Rule, tpl: THREE.Group): Replacement | null {
     if (!g.getAttribute('normal')) g.computeVertexNormals();
     g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(g.getAttribute('position').count * 3).fill(1), 3));
     g.computeBoundingSphere();
-    for (const mat of Array.isArray(m.material) ? m.material : [m.material]) parts.push({ geometry: g, material: mat, key: `ph-${rule.model}-${k++}` });
+    for (const mat of Array.isArray(m.material) ? m.material : [m.material]) parts.push({ geometry: g, material: weathered(mat, rule), key: `ph-${rule.model}-${k++}` });
   });
-  return parts.length ? { parts, keep: NONE, instanced: true } : null;
+  return parts.length ? { parts, keep: NONE, instanced: false } : null;
 }
 
 function provider(p: Proto): Replacement | null {
   if (assets.variant === 'lo') return null;
   const rule = RULES.find((r) => r.match.test(p.id));
-  if (!rule) return null;
+  if (!rule || (rule.highOnly && p.detail !== '1/1')) return null;
   const key = `${p.detail}|${p.id}`;
   const hit = cache.get(key);
   if (hit !== undefined) return hit;
@@ -108,7 +126,7 @@ let installed = false;
 export function installModels(): void {
   if (installed) return;
   installed = true;
-  if (typeof location !== 'undefined' && location.search.includes('nobake')) return;
+  if (typeof location !== 'undefined' && /nobake|nomodels/.test(location.search)) return;
   addReplacementProvider(provider);
 }
 

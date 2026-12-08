@@ -1060,9 +1060,11 @@ for (const page of PAGES) {
     const normalPng = await writePng(baked.normal, size, (v) => v * 0.5 + 0.5);
     const ormPng = await writePng(baked.orm, size, (v) => v);
     if (argv.includes('--png')) {
-      fs.writeFileSync(path.join(dir, 'color.png'), colorPng);
-      fs.writeFileSync(path.join(dir, 'normal.png'), normalPng);
-      fs.writeFileSync(path.join(dir, 'orm.png'), ormPng);
+      // Look-dev previews go to the (ignored) cache, never into the shipped files.
+      const prev = ensureDir(path.join(ROOT, 'assets/cache/baked-preview', page.id, variant));
+      fs.writeFileSync(path.join(prev, 'color.png'), colorPng);
+      fs.writeFileSync(path.join(prev, 'normal.png'), normalPng);
+      fs.writeFileSync(path.join(prev, 'orm.png'), ormPng);
     }
     fs.writeFileSync(files.color, (await toKtx2(colorPng, 'color', size)).data);
     // Normal and ORM at half the page size (the encoder's default): the photo detail carries the fine relief.

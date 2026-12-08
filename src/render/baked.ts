@@ -24,7 +24,7 @@ const materials = new Map<string, THREE.MeshStandardMaterial>();
  * average colour plus wear and occlusion; the tiling photo the procedural
  * props had (planks, steel plates, fabric …) is laid back on top, box-projected
  * in metres, from a 4 × 2 atlas (one cell per set, slot per vertex). It fades
- * out with distance, where the baked texture alone is sharp enough.
+ * out with distance (its mips average to neutral), where the baked texture alone is enough.
  */
 const DET_VERT_HEAD = /* glsl */ `
 attribute float detail;
@@ -73,12 +73,11 @@ float bDetFade = 0.0;
   const float P = 6.0 / 512.0;
   vec2 k = ( 1.0 - 2.0 * P ) / vec2( 4.0, 2.0 );
   vec2 gx = dFdx( vDetUv ) * k, gy = dFdy( vDetUv ) * k;
-  // Footprint in atlas texels: fade out before neighbouring cells bleed in (mip ≤ 4).
+  // Footprint in atlas texels. Every cell averages to the same neutral value, so
+  // coarse mips that blend neighbouring cells fade the detail out by themselves;
+  // the explicit fade only stops the work far away.
   float L = max( length( gx ), length( gy ) ) * 2048.0;
-  bDetFade = 1.0 - smoothstep( 5.0, 14.0, L );
-  float c = min( 1.0, 16.0 / max( L, 1e-5 ) );
-  gx *= c;
-  gy *= c;
+  bDetFade = 1.0 - smoothstep( 64.0, 128.0, L );
   if ( vDetSlot >= 0.0 && bDetFade > 0.0 ) {
     vec2 cell = vec2( mod( vDetSlot, 4.0 ), floor( vDetSlot / 4.0 ) );
     vec2 st = ( cell + P + fract( vDetUv ) * ( 1.0 - 2.0 * P ) ) / vec2( 4.0, 2.0 );
