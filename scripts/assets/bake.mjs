@@ -45,11 +45,11 @@ const argv = process.argv.slice(2);
 const QUICK = argv.includes('--quick');
 const ONLY = argv.includes('--page') ? argv[argv.indexOf('--page') + 1] : null;
 
-/** Atlas pages: hi page size; lo pages are half. `max` prototypes by frequency (pieces). */
+/** Atlas pages: hi page size (lo is half); pieces by frequency rank [from, to). */
 const PAGES = [
-  { id: 'items', size: 2048, kind: 'items' },
+  { id: 'items', size: 1024, kind: 'items' },
   { id: 'props', size: 2048, kind: 'pieces', from: 0, to: 110 },
-  { id: 'props2', size: 2048, kind: 'pieces', from: 110, to: 230 },
+  { id: 'props2', size: 1024, kind: 'pieces', from: 110, to: 230 },
 ];
 /** Procedural parts that stay procedural (transparent or emissive). */
 const KEEP = new Set(['glass', 'glow', 'glowWarm', 'glowRed', 'glowCyan']);
@@ -1065,8 +1065,8 @@ for (const page of PAGES) {
       fs.writeFileSync(path.join(dir, 'orm.png'), ormPng);
     }
     fs.writeFileSync(files.color, (await toKtx2(colorPng, 'color', size)).data);
-    // Normal and ORM at full page size (the encoder halves 'normal'/'data' by default): baked detail is not tiling.
-    fs.writeFileSync(files.normal, (await toKtx2(normalPng, 'normal', size * 2)).data);
+    // Normal and ORM at half the page size (the encoder's default): the photo detail carries the fine relief.
+    fs.writeFileSync(files.normal, (await toKtx2(normalPng, 'normal', size)).data);
     fs.writeFileSync(files.orm, (await toKtx2(ormPng, 'data', size)).data);
     await writeGlb(files.mesh, list, size);
     entry.files[variant] = Object.fromEntries(Object.entries(files).map(([k, p]) => [k, rel(p)]));
