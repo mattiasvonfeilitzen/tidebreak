@@ -110,7 +110,7 @@ export const HIP_Y = 0.95;
 /** Shoulder joint in the torso frame, by sex. */
 export const SHOULDER = { m: [0.185, 0.468], f: [0.167, 0.462] } as const;
 /** Neck joint (head pivot) in the torso frame. */
-export const NECK_Y = 0.548;
+export const NECK_Y = 0.522;
 /** Leg pivots off the centre line, by sex. */
 export const HIP_X = { m: 0.09, f: 0.097 } as const;
 /** Women: the whole frame scaled (≈ 1.65 m at height 1). */

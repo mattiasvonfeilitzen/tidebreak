@@ -126,6 +126,10 @@ interface Ctx extends BodyCtx {
 
 /** The head is modelled a little below its pivot (the neck joint). */
 export const HEAD_DROP = -0.025;
+/** Vertical scale of the sculpted head (and its gear) about eye level. */
+const HEAD_SQUASH = 0.985,
+  HEAD_WIDEN = 1.02;
+const EYE_Y = 0.188;
 const TONE_CLOTH: Tone = { ao: 0.36, grime: 0.12, freq: 11, uv: WEAR_UV };
 const TONE_HEAD: Tone = { ao: 0.2, grime: 0.03, freq: 24, uv: WEAR_UV };
 
@@ -228,7 +232,7 @@ function outfitGear(outfit: string, r: () => number, fit: Fit, longish: boolean)
       g.hat = 'peaked';
       g.shell = '#1e1e26';
       g.accent = '#c8a040';
-      g.face = pick<FaceGear>(r, [0.4, 'half'], [0.6, 'none']);
+      g.face = pick<FaceGear>(r, [0.6, 'half'], [0.4, 'none']);
       break;
     case 'tidewatch':
       g.hat = 'combat';
@@ -256,12 +260,12 @@ function outfitGear(outfit: string, r: () => number, fit: Fit, longish: boolean)
       g.weld = true;
       break;
     case 'broker':
-      g.face = pick<FaceGear>(r, [0.3, 'wrap'], [0.25, 'half'], [0.45, 'none']);
+      g.face = pick<FaceGear>(r, [0.32, 'wrap'], [0.3, 'half'], [0.38, 'none']);
       if (g.face === 'wrap') g.cloth = fit.acc;
-      g.hat = pick<Hat>(r, [0.35, hood('canvas', shade(fit.top, 1.2))], [0.65, 'none']);
+      g.hat = pick<Hat>(r, [0.4, hood('canvas', shade(fit.top, 1.2))], [0.6, 'none']);
       break;
     case 'medic':
-      g.face = pick<FaceGear>(r, [0.6, 'half'], [0.4, 'none']);
+      g.face = pick<FaceGear>(r, [0.68, 'half'], [0.32, 'none']);
       g.color = '#d8d8d0';
       g.accent = '#3a8a6a';
       g.hat = pick<Hat>(r, [0.3, hood('twill', shade(fit.top, 0.9))], [0.7, 'none']);
@@ -431,7 +435,12 @@ export function humanoid(o: HumanOpts = {}): CharModel {
   // Older people stoop a little: the head sits forward and lower.
   const stoop = Math.max(0, c.age - 0.5) * 2;
   const head = sculpt(0, NECK_Y - 0.008 * stoop, 0.016 * stoop, (k) => headParts(k, c), TONE_HEAD, `head|${outfit}|${JSON.stringify(c.gear)}|${JSON.stringify(c.face)}`, wearMaterial);
-  for (const m of head.children) m.position.y = HEAD_DROP;
+  // The sculpted head runs a little long; squash it about eye level (and
+  // widen it a touch) so the chin comes up while the eyes stay put.
+  for (const m of head.children) {
+    m.scale.set(HEAD_WIDEN, HEAD_SQUASH, HEAD_WIDEN);
+    m.position.y = HEAD_DROP + EYE_Y * (1 - HEAD_SQUASH);
+  }
   torso.add(head);
   if (stoop > 0) torso.rotation.x = 0.04 * stoop;
   const [sx, sy] = SHOULDER[sex];

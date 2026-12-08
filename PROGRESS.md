@@ -18,7 +18,7 @@ Läs också `DECISIONS.md` och `docs/GAME_DESIGN.md` (originaluppdraget).
 | 7 – Leverans | ✅ Klar |
 | 8 – Grafik | ✅ Klar |
 | 9 – Detaljer och loot | ✅ Klar |
-| 10 – Realistisk grafik | 🔧 Pågår (10a, 10e klara) |
+| 10 – Realistisk grafik | 🔧 Pågår (10a, 10e, 10f klara) |
 
 ## Fas 0 – klart
 - Vite + TypeScript (strict) + Three.js, ESLint (typescript-eslint), Vitest, Playwright.
@@ -192,11 +192,12 @@ Nya regler för tillgångar och grafik står i `docs/GAME_DESIGN.md` (avsnitt 1)
 | 10c | PBR-material, HDRI-ljus, efterbehandling (SSAO, bloom, filmisk tonmappning, volymetrisk dimma), vatten | |
 | 10d | Utvalda CC0-modeller från Poly Haven i miljön | |
 | 10e | Egna vapen av delar ur vapenpaketen, mods som syns, nötta material, LOD | ✅ |
-| 10f | Människor med realistiska proportioner, masker och huvor | |
+| 10f | Människor med realistiska proportioner, masker och huvor | ✅ |
 | 10g | Budget, mobil 30 fps, mätning, dokumentation | |
 
 - **10a:** `npm run assets` hämtar, skalar ner och komprimerar. Laddaren (`render/assets.ts`) hämtar `core` bakom menyn och zongrupper inom 300 m. Vapenpaket: fyra har licens (CC BY och CC0); FBX-paketen och Flat Guns West saknar licens och används inte. Eftertexterna listar alla tillgångar. Bildtakten är begränsad till 60 (30 på mobil och i menyer).
 - **10e:** 17 vapen och 7 unika byggs av delar ur AR-181, revolvern, hagelgeväret och P35 plus egna procedurella delar (`render/weapons/`). Alla vapenmods har en egen synlig del. Nött yta: rost och saltavlagringar som skuggarlager. Förstaperson hi/lo och en grov tredjepersonsnivå som också används för loot på marken.
+- **10f:** Vuxna proportioner (cirka 7,5 huvuden). Masker, huvor, hattar och hjälmar per fraktion (`render/models/headgear.ts`); över 60 % av vanliga figurer har mask eller huva. Kläder med CC0-fototexturer (`wear.ts`). Bosättare kan vara kvinnor och kroppen följer förnamnet.
 
 ## Återstår (efter leverans)
 - **Engelska texter:** saknas för fas 3–7 (spelet faller tillbaka på svenska).

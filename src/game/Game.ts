@@ -1710,7 +1710,7 @@ export class Game {
         // Grab Ilse.
         const ilse = this.npcs.get('ilse');
         const def = NPC.get('ilse')!.model;
-        const carry = humanoid({ skin: def.skin, hair: def.hair, hairColor: def.hairColor, outfit: def.outfit });
+        const carry = humanoid({ ...def, body: def.body === 'f' ? 'f' : undefined });
         carry.root.position.set(0, -2.6, 0);
         carry.pivots.armL!.rotation.x = -2.6;
         carry.pivots.armR!.rotation.x = -2.6;

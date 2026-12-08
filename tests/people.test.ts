@@ -8,7 +8,6 @@ import path from 'node:path';
 import * as THREE from 'three';
 import { humanoid, humanGear, raider, HEAD_DROP, type CharModel, type HumanOpts } from '../src/render/models/characters';
 import { armedHuman } from '../src/render/models/creatures';
-import { COVERS_HAIR } from '../src/render/models/headgear';
 import { HIP_X, SHOULDER, FEMALE_SCALE } from '../src/render/models/body';
 import { WEAR_ASSETS } from '../src/render/models/wear';
 import { triangles } from '../src/render/models/sculpt';
@@ -88,7 +87,8 @@ describe('proportions', () => {
       expect(worldY(m.pivots.legL!) / h).toBeLessThan(0.56);
       expect(worldY(m.pivots.armL!) / h).toBeGreaterThan(0.77);
       expect(worldY(m.pivots.armL!) / h).toBeLessThan(0.83);
-      expect(worldY(m.pivots.head!) / h).toBeGreaterThan(0.84);
+      // The head pivot is the top of the neck, a little below the chin.
+      expect(worldY(m.pivots.head!) / h).toBeGreaterThan(0.82);
       expect(worldY(m.pivots.head!) / h).toBeLessThan(0.9);
     }
   });
@@ -104,9 +104,11 @@ describe('proportions', () => {
 });
 
 describe('faces and headgear', () => {
+  /** A mask over the face, or a hood: hats, caps and open helmets don't count. */
+  const HOODS = new Set(['hood', 'cowl', 'neohood']);
   const covered = (o: HumanOpts) => {
     const g = humanGear(o);
-    return (g.face !== 'none' && !g.off) || COVERS_HAIR.has(g.hat);
+    return (g.face !== 'none' && !g.off) || HOODS.has(g.hat);
   };
   const crowd = (outfit: string, n = 120) => Array.from({ length: n }, (_, i): HumanOpts => ({ outfit, skin: i % 5, hair: i % 4, hairColor: (i * 7) % 6, body: i % 2 ? 'f' : undefined, face: i }));
 
@@ -123,6 +125,13 @@ describe('faces and headgear', () => {
     expect(settlers).toBeGreaterThan(0.65);
     // Raiders and the Consortium almost never show their faces.
     for (const o of ['raider', 'brute', 'bomber', 'consortium']) expect(crowd(o).filter(covered).length / 120, o).toBeGreaterThan(0.85);
+  });
+
+  it('put masks or hoods on most generic people (settlers, crew, raiders)', () => {
+    const people = [...SETTLERS, ...ENEMIES].flatMap((o) => crowd(o, 200));
+    expect(people.filter(covered).length / people.length).toBeGreaterThanOrEqual(0.6);
+    // Each kind of settler on its own as well.
+    for (const o of SETTLERS) expect(crowd(o, 200).filter(covered).length / 200, o).toBeGreaterThanOrEqual(0.6);
   });
 
   it('pick gear that suits the outfit', () => {
@@ -235,5 +244,19 @@ describe('clothing materials', () => {
     }
     expect(hi).toBeLessThan(2.5 * 1048576);
     expect(lo).toBeLessThan(1.2 * 1048576);
+  });
+});
+
+describe('settler body follows the first name', () => {
+  it('maps gendered names and leaves neutral ones to the seed', async () => {
+    const { nameBody } = await import('../src/game/settlementSim');
+    expect(nameBody('Agda Berg')).toBe('f');
+    expect(nameBody('Åsa Vik')).toBe('f');
+    expect(nameBody('Arne Holm')).toBe('m');
+    expect(nameBody('Yngve Ek')).toBe('m');
+    expect(nameBody('Freja Ström')).toBe('f');
+    expect(nameBody('Rasmus Udd')).toBe('m');
+    expect(nameBody('Kai Sand')).toBeNull();
+    expect(nameBody('Okänd Namnsson')).toBeNull();
   });
 });
