@@ -195,9 +195,9 @@ export class Water {
           // storms whip foam everywhere
           foam = max(foam, smoothstep(1.3, 2.4, uWaveScale) * smoothstep(0.55, 0.95, streak) * 0.5);
           // Lapping at shores and walls: bands that run in with the swell.
-          float edge = min(depth * 1.6, wallD);
+          float edge = min(depth * 3.0, wallD);
           float band = 0.5 + 0.5 * sin(edge * 3.2 - uTime * 1.7 + n1 * 4.0);
-          float shore = smoothstep(1.6 + uWaveScale * 0.8, 0.0, edge + (n2 - 0.5) * 0.8);
+          float shore = smoothstep(0.9 + uWaveScale * 0.5, 0.0, edge + (n2 - 0.5) * 0.6);
           foam = max(foam, shore * mix(0.35, 1.0, band) * smoothstep(0.2, 0.65, streak + shore * 0.3) * 0.85);
           // proximity foam (objects touching the surface: hulls, piers, the player)
           for (int i = 0; i < ${MAX_FOAM_POINTS}; i++) {

@@ -50,9 +50,9 @@ export function analyseHdri(tex: THREE.DataTexture): HdriInfo {
   let best = 0,
     bestV = -1;
   for (let x = 0; x < w; x += 2) {
-    // Smooth over ±16 columns so a single hot pixel does not win.
+    // Tent-filter over ±16 columns so a single hot pixel does not win.
     let v = 0;
-    for (let k = -16; k <= 16; k += 2) v += cols[(x + k + w) % w]!;
+    for (let k = -16; k <= 16; k += 2) v += cols[(x + k + w) % w]! * (17 - Math.abs(k));
     if (v > bestV) {
       bestV = v;
       best = x;
