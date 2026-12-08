@@ -205,6 +205,14 @@ async function writeLod(file, lod, variant) {
       if (img.normal) m.setNormalTexture(await tex(img.normal, 'normal', sz.normal * 2 * small, `${key}:normal`));
       const orm = await tex(img.orm, 'data', sz.orm * 2 * small, `${key}:orm`);
       m.setMetallicRoughnessTexture(orm).setOcclusionTexture(orm);
+    } else {
+      // Third person / ground: no textures, the maps' averages as flat factors.
+      const img = images[key];
+      const lin = (c) => ((c /= 255) <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+      if (img.color) m.setBaseColorFactor([...(await sharp(img.color).stats()).channels.slice(0, 3).map((c) => +lin(c.mean).toFixed(4)), 1]);
+      else m.setBaseColorFactor([0.42, 0.43, 0.44, 1]);
+      const st = (await sharp(img.orm).stats()).channels;
+      m.setRoughnessFactor(+(st[1].mean / 255).toFixed(3)).setMetallicFactor(+(st[2].mean / 255).toFixed(3));
     }
     m.setExtras({ source: key.split(':')[0] });
     return (mats[key] = m);

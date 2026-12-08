@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import { GeoBuilder, type BoxOpts } from '../render/GeoBuilder';
 import type { AABB } from '../game/physics';
 import type { ContainerKind } from '../data/types';
+import type { Proto } from '../render/protos';
 
 export type MatKey = 'facade0' | 'facade1' | 'facade2' | 'facade3' | 'concrete' | 'wood' | 'metal' | 'prop' | 'cloth' | 'glowWarm' | 'glowRed' | 'glowCyan' | 'ground' | 'corrugated' | 'trim';
 
@@ -84,6 +85,17 @@ export interface FloaterSpec {
   build: (ctx: ChunkCtx) => void;
 }
 
+/** One instance of a prototype piece (furniture, container model) – see clutter.ts Frame and render/protos.ts. */
+export interface PieceSpec {
+  proto: Proto;
+  x: number;
+  y: number;
+  z: number;
+  yaw: number;
+  /** Brightness variation of this instance (≈ 0.92..1.08). */
+  tint: number;
+}
+
 export interface MarkerSpec {
   id: string;
   x: number;
@@ -99,6 +111,12 @@ export class ChunkCtx {
    * out of far LOD meshes.
    */
   readonly pb = new Map<MatKey, GeoBuilder>();
+  /**
+   * Prototype instances (furniture and container models drawn through a
+   * signed clutter Frame): each kind is built once, the chunk only keeps
+   * where it stands. ChunkManager batches or instances them near the camera.
+   */
+  readonly pieces: PieceSpec[] = [];
   readonly colliders: { box: AABB; material: string }[] = [];
   readonly containers: ContainerSpec[] = [];
   readonly pickups: PickupSpec[] = [];
@@ -135,10 +153,34 @@ export class ChunkCtx {
     return g;
   }
 
-  /** Structure and prop builders together (for consumers that draw everything as one). */
+  /** Place an instance of a prototype (called by clutter.ts Frame). */
+  piece(proto: Proto, x: number, y: number, z: number, yaw: number, tint = 1): void {
+    this.pieces.push({ proto, x, y, z, yaw, tint });
+  }
+
+  /**
+   * Structure and prop builders together (for consumers that draw everything
+   * as one, e.g. settlement buildables). Prototype instances are first copied
+   * into the prop builders so nothing is missing.
+   */
   *builders(): Iterable<[MatKey, GeoBuilder]> {
+    this.flattenPieces();
     yield* this.b;
     yield* this.pb;
+  }
+
+  /** Copy every prototype instance into the world-space prop builders (and forget the instances). */
+  flattenPieces(): void {
+    const m = new THREE.Matrix4(),
+      q = new THREE.Quaternion(),
+      up = new THREE.Vector3(0, 1, 0),
+      one = new THREE.Vector3(1, 1, 1),
+      p = new THREE.Vector3();
+    for (const sp of this.pieces) {
+      m.compose(p.set(sp.x, sp.y, sp.z), q.setFromAxisAngle(up, sp.yaw), one);
+      for (const [k, g] of sp.proto.parts()) this.prop(k as MatKey).append(g, m);
+    }
+    this.pieces.length = 0;
   }
 
   /** Box with geometry and (optionally) an AABB collider. Rotated boxes get an enclosing AABB. */

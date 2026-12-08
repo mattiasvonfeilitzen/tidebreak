@@ -248,7 +248,7 @@ const yawOf = (n: V3) => Math.atan2(n[0], n[2]);
 /** Garment loft over the torso from y0 to y1; `out` offset, `fold` adds wrinkles. */
 function torsoLoft(c: BodyCtx, ys: number[], out: (y: number, a: number) => number, color: (y: number, a: number, fold: number) => THREE.Color, fold = 1, closeBottom = false): Acc {
   const A = new Acc();
-  const around = GeoBuilder.seg(28, 14);
+  const around = GeoBuilder.seg(28, 12);
   const rings: V3[][] = [];
   const cols: THREE.Color[][] = [];
   for (const y of ys) {
@@ -279,7 +279,7 @@ function torsoLoft(c: BodyCtx, ys: number[], out: (y: number, a: number) => numb
 
 /** Evenly spaced heights with extra rows where the shape turns. */
 function heights(y0: number, y1: number, step: number, extra: number[] = []): number[] {
-  const s = GeoBuilder.detail ? step : step * 1.8;
+  const s = GeoBuilder.detail ? step : step * 2.2;
   const out: number[] = [];
   for (let y = y0; y < y1 - s * 0.4; y += s) out.push(y);
   out.push(y1);
@@ -309,6 +309,8 @@ function along(a0: [number, number], a1: [number, number], n: number): [number, 
 }
 
 const HEM = 0.0035;
+/** Woven garments (shirts tuck in, trousers hang over the boots). */
+const FABRIC: ReadonlySet<Wear> = new Set(['cloth', 'canvas', 'twill', 'denim', 'knit']);
 
 export function torsoParts(k: Kit, c: BodyCtx, outfit: string): void {
   const { fit, st } = c;
@@ -332,7 +334,7 @@ export function torsoParts(k: Kit, c: BodyCtx, outfit: string): void {
   );
   k.mesh(bot, pants);
   // Jacket or shirt: a shirt is tucked in at the belt, jackets cover the hips.
-  const tucked = !st.coat && !st.plate && top === 'cloth' && !st.apron;
+  const tucked = !st.coat && !st.plate && FABRIC.has(top) && !st.apron;
   const hem = tucked ? 0.055 : -0.06;
   const thick = (y: number) => 0.008 + Math.max(0, 0.04 - y) * 0.35;
   const shirt = torsoLoft(
@@ -427,7 +429,7 @@ export function torsoParts(k: Kit, c: BodyCtx, outfit: string): void {
       Array.from({ length: cols }, (_, j) => onBody(c, y, 0.95 - (j / (cols - 1)) * 1.9, thick(y) + 0.0045).p),
     );
     wc.grid(wcRings, (_i, j) => col(shade(fit.acc, 0.7), 1 + 0.05 * Math.sin(j * 2.1)), true, true);
-    k.mesh('cloth', wc);
+    k.mesh('twill', wc);
     for (let y = 0.42; y > 0.06; y -= 0.06) {
       const { p, n } = onBody(c, y, 0, thick(y) + 0.008);
       k.on('metal').tube(p[0], p[1], p[2], 0.0055, 0.0055, 0.003, '#c8a860', { rot: [Math.PI / 2, yawOf(n), 0] }, 8);
@@ -627,7 +629,7 @@ function scrapArmour(k: Kit, c: BodyCtx): void {
     for (let i = 0; i < 4; i++)
       for (const a of [-0.45, 0, 0.45]) {
         const { p, n: nn } = onBody(c, 0.27 + i * 0.055, a, 0.03);
-        rbox(k.on('rubber'), p[0], p[1], p[2], 0.04, 0.02, 0.012, 0.004, '#242424', { rot: [0, yawOf(nn), 0.3] });
+        rbox(k.on('rubber'), p[0], p[1], p[2], 0.04, 0.02, 0.012, 0.003, '#242424', { rot: [0, yawOf(nn), 0.3] });
       }
   k.mesh('rubber', A);
   // A bent road sign on the back.
@@ -764,11 +766,17 @@ function scarf(k: Kit, c: BodyCtx): void {
   const A = new Acc();
   const n = GeoBuilder.seg(24, 10);
   const r = (c.fem ? 0.068 : 0.074) * (1 + 0.06 * c.build);
-  const ring = Array.from({ length: n + 1 }, (_, j) => {
-    const a = (j / n) * Math.PI * 2;
-    return [Math.sin(a) * r * 1.12, ty(0.585) + Math.cos(a) * 0.008, Math.cos(a) * r - 0.006] as V3;
-  });
-  A.sweep(ring, 0.022, (i) => col(fit.acc, 0.92 + 0.12 * Math.sin(i * 1.7)), { sides: 7, flat: 0.55, up: radialUp(ring, -0.006) });
+  // Two turns round the neck, the lower one looser.
+  for (const [y, g, tilt] of [
+    [0.578, 1.12, 0.01],
+    [0.6, 1.0, 0.006],
+  ] as const) {
+    const ring = Array.from({ length: n + 1 }, (_, j) => {
+      const a = (j / n) * Math.PI * 2;
+      return [Math.sin(a) * r * g * 1.06, ty(y) + Math.cos(a) * tilt, Math.cos(a) * r * g - 0.006] as V3;
+    });
+    A.sweep(ring, 0.016, (i) => col(fit.acc, 0.9 + 0.12 * Math.sin(i * 1.7 + y * 50)), { sides: 6, flat: 0.8, up: radialUp(ring, -0.006) });
+  }
   // Knot and two loose ends.
   const knot: V3 = [0.03, ty(0.565), r + 0.006];
   A.sweep([knot, [knot[0] + 0.006, knot[1] - 0.008, knot[2] + 0.004]], 0.017, shade(fit.acc, 0.95), { sides: 7 });
@@ -1096,7 +1104,7 @@ export function legParts(k: Kit, side: number, c: BodyCtx): void {
   const W = (c.fem ? 1.02 : 1) * (1 + 0.06 * c.build);
   const bootTop = st.tallBoots ? -0.6 : -0.76;
   // Trousers over or into the boots.
-  const over = !st.tallBoots && st.bottom === 'cloth' && !st.laces;
+  const over = !st.tallBoots && FABRIC.has(st.bottom) && !st.laces;
   const yEnd = over ? -0.87 : bootTop + 0.02;
   const n = GeoBuilder.seg(18, 8);
   const ys = LEG.map((l) => l[0]).filter((y, i) => y > yEnd && (detail || i % 2 === 0));

@@ -35,8 +35,30 @@ export interface AssetIndex {
   materials?: Record<string, MaterialEntry>;
   hdris?: Record<string, FileEntry>;
   models?: Record<string, FileEntry & { tris: Record<Variant, number>; size: [number, number, number] }>;
+  /** Weapon part libraries per LOD (scripts/assets/weapons.mjs); `alias` entries reuse another LOD's file. */
+  weapons?: Record<string, FileEntry & { alias?: string; tris?: Record<Variant, number> }>;
+  /** Baked prop/item atlas pages (scripts/assets/bake.mjs): one mesh library and one texture set per page. */
+  baked?: Record<string, BakedEntry>;
   groups?: Record<string, Record<Variant, number>>;
   [section: string]: unknown;
+}
+
+export interface BakedEntry extends Entry {
+  files: Record<Variant, { mesh: string; color: string; normal: string; orm: string }>;
+  /** Prototype ids on the page per variant. */
+  protos: Record<Variant, string[]>;
+  /** Prototypes common enough to be drawn with region-wide instancing. */
+  inst: string[];
+}
+
+/** A baked atlas page: mesh library (node extras.ranges: id → [firstVertex, vertexCount, firstIndex, indexCount]) and its textures. */
+export interface BakedPage {
+  mesh: THREE.Mesh;
+  ranges: Record<string, [number, number, number, number]>;
+  map: THREE.Texture;
+  normalMap: THREE.Texture;
+  orm: THREE.Texture;
+  inst: ReadonlySet<string>;
 }
 
 /** A tiling PBR texture set (glTF ORM layout: R = AO, G = roughness, B = metalness). */
@@ -64,6 +86,7 @@ export class Assets {
   private materials = new Map<string, PbrSet>();
   private models = new Map<string, THREE.Group>();
   private hdris = new Map<string, THREE.DataTexture>();
+  private bakedPages = new Map<string, BakedPage>();
   private listeners = new Set<Listener>();
   private indexPromise: Promise<AssetIndex | null> | null = null;
 
@@ -126,6 +149,10 @@ export class Assets {
       if (e.group === group && !this.hdris.has(id)) jobs.push({ bytes: e.bytes[v], run: () => this.loadHdri(id, e) });
     for (const [id, e] of Object.entries(ix.models ?? {}))
       if (e.group === group && !this.models.has(id)) jobs.push({ bytes: e.bytes[v], run: () => this.loadModel(id, e.files[v]) });
+    for (const [id, e] of Object.entries(ix.weapons ?? {}))
+      if (e.group === group && !e.alias && !this.models.has(`weapons:${id}`)) jobs.push({ bytes: e.bytes[v], run: () => this.loadModel(`weapons:${id}`, e.files[v]) });
+    for (const [id, e] of Object.entries(ix.baked ?? {}))
+      if (e.group === group && !this.bakedPages.has(id) && e.files[v]) jobs.push({ bytes: e.bytes[v], run: () => this.loadBaked(id, e) });
     const total = jobs.reduce((a, j) => a + j.bytes, 0) || 1;
     let done = 0;
     progress?.(0);
@@ -172,6 +199,26 @@ export class Assets {
     this.models.set(id, g.scene);
   }
 
+  private async loadBaked(id: string, e: BakedEntry): Promise<void> {
+    const f = e.files[this.variant];
+    const [g, map, normalMap, orm] = await Promise.all([this.gltf!.loadAsync(`${BASE}assets/${f.mesh}`), this.tex(f.color, true), this.tex(f.normal, false), this.tex(f.orm, false)]);
+    let mesh: THREE.Mesh | null = null;
+    g.scene.traverse((o) => {
+      if (!mesh && (o as THREE.Mesh).isMesh) mesh = o as THREE.Mesh;
+    });
+    if (!mesh) throw new Error(`baked ${id}: no mesh`);
+    const m = mesh as THREE.Mesh;
+    m.updateWorldMatrix(true, false);
+    for (const t of [map, normalMap, orm]) t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
+    const ranges = (m.userData.ranges ?? (m.parent?.userData as { ranges?: unknown })?.ranges ?? {}) as BakedPage['ranges'];
+    this.bakedPages.set(id, { mesh: m, ranges, map, normalMap, orm, inst: new Set(e.inst) });
+  }
+
+  /** Baked atlas pages loaded so far (id → page). */
+  bakedLoaded(): ReadonlyMap<string, BakedPage> {
+    return this.bakedPages;
+  }
+
   /** Tiling PBR set, or null until its group has loaded. */
   material(id: string): PbrSet | null {
     return this.materials.get(id) ?? null;
@@ -180,6 +227,16 @@ export class Assets {
   /** Model template (share its geometry/materials; do not mutate), or null. */
   model(id: string): THREE.Group | null {
     return this.models.get(id) ?? null;
+  }
+
+  /**
+   * Weapon part library for a LOD ('fp' first person, 'tp' third person,
+   * 'ground' loot): one node per part, named by part id. Shared template –
+   * clone geometry before changing it. Null until the group has loaded.
+   */
+  weaponParts(lod: string): THREE.Group | null {
+    const alias = this.index?.weapons?.[lod]?.alias;
+    return this.models.get(`weapons:${alias ?? lod}`) ?? null;
   }
 
   hdri(id: string): THREE.DataTexture | null {

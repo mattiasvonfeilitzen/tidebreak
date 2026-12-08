@@ -18,6 +18,8 @@ export interface ViewModel {
   muzzle: THREE.Object3D;
   /** Optional animated parts. */
   extra?: Record<string, THREE.Object3D>;
+  /** Height of the sight line above the viewmodel origin (aim-down-sights lines the eye up with it). */
+  sight?: number;
 }
 
 // ================================================================ modelling kit
@@ -103,7 +105,7 @@ export function rotBasis(x: THREE.Vector3, y: THREE.Vector3, z: THREE.Vector3): 
   return [_e.x, _e.y, _e.z];
 }
 const sub = (a: V3, b: V3): V3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
-const addv = (a: V3, b: V3, s = 1): V3 => [a[0] + b[0] * s, a[1] + b[1] * s, a[2] + b[2] * s];
+export const addv = (a: V3, b: V3, s = 1): V3 => [a[0] + b[0] * s, a[1] + b[1] * s, a[2] + b[2] * s];
 const mid = (a: V3, b: V3): V3 => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2];
 const v3 = (v: THREE.Vector3): V3 => [v.x, v.y, v.z];
 
@@ -472,7 +474,7 @@ function forearm(w: V3, d: THREE.Vector3, face: THREE.Vector3 | null, bare: bool
 }
 
 /** Put a hand with its forearm into `parent`; returns the trigger finger tip in parent space. */
-function attachHand(parent: THREE.Object3D, pose: Pose, gr: number, o: Hold & { trigger?: boolean }): V3 {
+export function attachHand(parent: THREE.Object3D, pose: Pose, gr: number, o: Hold & { trigger?: boolean }): V3 {
   const h = handMesh(pose, gr, !!o.trigger);
   h.obj.position.set(...o.pos);
   if (o.rot) h.obj.rotation.set(...o.rot);
@@ -489,21 +491,21 @@ function attachHand(parent: THREE.Object3D, pose: Pose, gr: number, o: Hold & { 
 }
 
 /** Right hand on a pistol grip centred at `pos`, raked back by `rake`. */
-function rightGrip(parent: THREE.Object3D, pos: V3, rake = 0.26, o: Partial<Hold> = {}): V3 {
+export function rightGrip(parent: THREE.Object3D, pos: V3, rake = 0.26, o: Partial<Hold> = {}): V3 {
   return attachHand(parent, 'pistol', 0.016, { pos, rot: [-rake, 0, 0.0], arm: [0.22, -0.3, 1], trigger: true, ...o });
 }
 /** Left hand cradling a fore-end of radius `gr` centred at `pos` (along Z). */
-function leftCradle(parent: THREE.Object3D, pos: V3, gr: number, o: Partial<Hold> = {}): void {
+export function leftCradle(parent: THREE.Object3D, pos: V3, gr: number, o: Partial<Hold> = {}): void {
   attachHand(parent, 'cradle', gr, { pos, rot: [-PI / 2, 0, 0], arm: [-0.55, -0.42, 1], device: [-0.3, 1, 0.1], ...o });
 }
 /** Left hand on a vertical fore-grip. */
-function leftPost(parent: THREE.Object3D, pos: V3, rake = 0.1): void {
+export function leftPost(parent: THREE.Object3D, pos: V3, rake = 0.1): void {
   attachHand(parent, 'pistol', 0.016, { pos, rot: [-rake, 0, 0], side: -1, arm: [-0.5, -0.38, 1], device: [-0.3, 1, 0.1] });
 }
 
 // ================================================================ viewmodel helpers
 
-const C = {
+export const C = {
   steel: '#8d9295',
   galv: '#9c9e96',
   blued: '#2a2e32',
@@ -524,7 +526,7 @@ const C = {
 
 const O: V3 = [0, 0, 0];
 /** Wood grain tiling for stocks and handles (one board across the part). */
-const WUV = 1.3;
+export const WUV = 1.3;
 
 function start(): { g: THREE.Group; k: Kit } {
   return { g: new THREE.Group(), k: new Kit() };
@@ -541,7 +543,7 @@ function finish(g: THREE.Group, k: Kit, muzzle: V3, extra?: Record<string, THREE
 }
 
 /** Outline of a raked pistol grip centred at `pos` (for slab). */
-function gripOutline(pos: V3, rake: number, len = 0.115, depth = 0.04, up = 0.055, flare = 0.004): [number, number][] {
+export function gripOutline(pos: V3, rake: number, len = 0.115, depth = 0.04, up = 0.055, flare = 0.004): [number, number][] {
   const ay = Math.cos(rake),
     az = -Math.sin(rake);
   const py = -az,
@@ -565,23 +567,23 @@ function gripOutline(pos: V3, rake: number, len = 0.115, depth = 0.04, up = 0.05
 }
 
 /** Trigger blade under the finger tip, with a guard loop around it. */
-function triggerGroup(b: GeoBuilder, t: V3, color = C.dark, guard = true, guardBack = 0.03): void {
+export function triggerGroup(b: GeoBuilder, t: V3, color = C.dark, guard = true, guardBack = 0.03): void {
   sweep(b, [addv(t, [0, 0.016, 0.004]), addv(t, [0, 0.006, -0.002]), addv(t, [0, -0.006, 0.002])], 0.0028, color, 6, 6);
   if (guard) sweep(b, [addv(t, [0, 0.02, -0.022]), addv(t, [0, -0.004, -0.026]), addv(t, [0, -0.02, -0.006]), addv(t, [0, -0.022, guardBack])], 0.0032, color, 6, 6);
 }
 
-function screw(b: GeoBuilder, at: V3, axis: V3, r = 0.003, color = '#7a7a72'): void {
+export function screw(b: GeoBuilder, at: V3, axis: V3, r = 0.003, color = '#7a7a72'): void {
   rod(b, at, addv(at, axis, 0.0018), r, r * 0.85, color, 6);
 }
 
 const unitBox = new THREE.BoxGeometry(1, 1, 1);
 /** Small flat-shaded block (slots, ribs, lights): a rounded box would waste triangles at this size. */
-function chip(b: GeoBuilder, x: number, y: number, z: number, w: number, h: number, d: number, color: THREE.ColorRepresentation, t: Xform = {}): void {
+export function chip(b: GeoBuilder, x: number, y: number, z: number, w: number, h: number, d: number, color: THREE.ColorRepresentation, t: Xform = {}): void {
   b.geo(unitBox, x, y, z, color, { ...t, scale: [w, h, d] });
 }
 
 /** Dark disc marking the bore at a muzzle. */
-function bore(b: GeoBuilder, x: number, y: number, z: number, r: number): void {
+export function bore(b: GeoBuilder, x: number, y: number, z: number, r: number): void {
   zrod(b, x, y, z + 0.0008, z - 0.0004, r, r, '#050505', 14);
 }
 
@@ -1083,7 +1085,7 @@ function melee(build: (k: Kit, w: THREE.Group) => void, tilt = -1.0, roll = -0.3
 }
 
 /** Blade outline in the weapon frame (z across the blade, y along it), thickness across X. */
-function blade(b: GeoBuilder, outline: P2[], thick: number, color: string, spine?: [number, number][]): void {
+export function blade(b: GeoBuilder, outline: P2[], thick: number, color: string, spine?: [number, number][]): void {
   slab(b, roundPoly(outline, 0.004), 0, thick, color, thick * 0.45);
   if (spine) slab(b, spine, 0, thick * 1.25, '#5a5e60', thick * 0.3);
 }
@@ -1169,7 +1171,7 @@ export function boathook(): ViewModel {
 }
 
 /** A bare gloved fist with its forearm (x = ±0.17 like the unarmed pose). */
-function fistArm(side: 1 | -1, bare = false): THREE.Group {
+export function fistArm(side: 1 | -1, bare = false): THREE.Group {
   const grp = new THREE.Group();
   attachHand(grp, 'fist', 0.013, { pos: [side * 0.17, -0.12, -0.05], rot: [0, 0, side * PI / 2], side, arm: [side * 0.12, -0.25, 1], bare, device: side < 0 ? [-0.2, 1, 0] : undefined });
   return grp;
@@ -1264,6 +1266,33 @@ export function muzzleFlash(): THREE.Group {
 }
 
 /**
+ * The kitbashed weapons (render/weapons) give every mod its own look; this
+ * procedural fallback only knows a few generic shapes.
+ */
+const LEGACY_VISUAL: Record<string, string> = {
+  calibratedReceiver: 'receiver',
+  hardenedReceiver: 'receiver',
+  autoReceiver: 'receiver',
+  highPressure: 'receiver',
+  overcharge: 'receiver',
+  capacitor: 'receiver',
+  portedBarrel: 'longBarrel',
+  longShaft: 'longBarrel',
+  focusBarrel: 'longBarrel',
+  rifledTube: 'longBarrel',
+  braceStock: 'stock',
+  paddedStock: 'stock',
+  fullStock: 'stock',
+  recoilStock: 'stock',
+  quickMag: 'bigMag',
+  repeater: 'bigMag',
+  choke: 'compensator',
+  serrated: 'barbs',
+  spikes: 'barbs',
+  overchargeHead: 'shock',
+};
+
+/**
  * Visual attachments for installed mods (ids from ModDef.visual). Built
  * around the viewmodel's muzzle so they work for every gun model; barrel
  * extensions move the muzzle forward.
@@ -1271,7 +1300,7 @@ export function muzzleFlash(): THREE.Group {
 export function attachMods(vm: ViewModel, visuals: string[]): void {
   const m = vm.muzzle.position;
   const z0 = m.z;
-  const set = new Set(visuals);
+  const set = new Set(visuals.map((v) => LEGACY_VISUAL[v] ?? v));
   const k = new Kit();
   const met = k.on('metal'),
     pnt = k.on('paint');

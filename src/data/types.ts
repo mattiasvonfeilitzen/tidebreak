@@ -10,6 +10,7 @@
  *   dlg.<dialogueId>.<nodeId>.text / dlg.<dialogueId>.<nodeId>.<optId>
  */
 import type { AttributeId } from '../state/GameState';
+import type { FaceGear, Goggles, Hat } from '../render/models/headgear';
 
 export type DamageType = 'ballistic' | 'energy' | 'toxin' | 'electric';
 export type Component =
@@ -514,7 +515,19 @@ export interface CompanionDef {
 export interface NpcDef {
   id: string;
   faction: string;
-  model: { body: string; skin: number; hair: number; hairColor: number; outfit: string; height?: number };
+  model: {
+    body: string;
+    skin: number;
+    hair: number;
+    hairColor: number;
+    outfit: string;
+    height?: number;
+    /** Face gear (see HumanOpts.mask); story characters mostly keep their faces bare or the mask off. */
+    mask?: boolean | FaceGear;
+    maskOff?: boolean;
+    hat?: Hat;
+    goggles?: Goggles;
+  };
   dialogue: string;
   /** Vendor inventory id. */
   vendor?: string;

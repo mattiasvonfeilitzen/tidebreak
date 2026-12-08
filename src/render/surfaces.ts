@@ -47,12 +47,12 @@ export const SURFACES = {
   plaster: S({ id: 'concrete_wall_008', tile: 3.2, chroma: 0.25, hue: 0.8, ref: 0.6, rough: 1, normal: 1 }),
   brick: S({ id: 'Bricks085', tile: 1.75, chroma: 1, hue: 0.25, ref: 0.6, rough: 1, normal: 1.1 }),
   concrete: S({ id: 'Concrete034', tile: 3, chroma: 0.6, hue: 0.5, ref: 0.5, rough: 1, normal: 1 }),
-  corrugated: S({ id: 'CorrugatedSteel007A', tile: 2.5, chroma: 0, hue: 1, ref: 0.5, rough: 0.9, normal: 1.4, metal: true }),
+  corrugated: S({ id: 'CorrugatedSteel007A', tile: 2.5, chroma: 0, hue: 1, ref: 0.5, rough: 0.9, normal: 1.4 }),
   rust: S({ id: 'Rust004', tile: 2, chroma: 1, hue: 0, ref: 0.5, rough: 1, normal: 1, metal: true }),
   asphalt: S({ id: 'Asphalt026C', tile: 4, chroma: 1, hue: 0.2, ref: 0.34, rough: 1, normal: 1 }),
-  silt: S({ id: 'Ground081', tile: 3, chroma: 0.85, hue: 0.3, ref: 0.3, rough: 0.95, normal: 1.1 }),
+  silt: S({ id: 'Ground081', tile: 3, chroma: 0.35, hue: 0.6, ref: 0.3, rough: 0.95, normal: 1.1 }),
   planks: S({ id: 'Planks037A', tile: 1.6, chroma: 0.85, hue: 0.4, ref: 0.45, rough: 1, normal: 1.2 }),
-  steel: S({ id: 'MetalPlates013', tile: 2, chroma: 1, hue: 0.35, ref: 0.45, rough: 1, normal: 1, metal: true }),
+  steel: S({ id: 'MetalPlates013', tile: 2, chroma: 0.7, hue: 0.6, ref: 0.45, rough: 1, normal: 1, metal: true }),
 } satisfies Record<string, SurfaceDef>;
 export type SurfaceName = keyof typeof SURFACES;
 
@@ -140,8 +140,11 @@ export const SURF_COLOR = /* glsl */ `
   #if defined(SURF_B) && !defined(SURF_LOW)
     vec2 sUvB = sUv * uSurfB.x;
     #if SURF_B == 1
-      // Silt and gravel wherever the tide reaches, ragged at the edge.
-      sMixB = smoothstep(uStainTop - 0.4, uStainTop - 2.2, vWorldY + (sMacro - 0.5) * 3.0);
+      // Drifts of silt and gravel wherever the tide reaches: patchy, thicker the deeper it floods.
+      float sDeep = smoothstep(uStainTop - 0.2, uStainTop - 4.0, vWorldY);
+      // Below the low-tide line (lake beds) it is all silt.
+      float sBed = smoothstep(uStainTop - 5.5, uStainTop - 8.0, vWorldY);
+      sMixB = smoothstep(0.62, 0.42, sMacro + texture2D(tMacro, sUv * 0.13).r * 0.3 - sDeep * 0.15 - sBed * 0.7) * step(0.01, sDeep);
     #else
       // Rust eating through paint: patches, heavier low down near the water.
       sMixB = smoothstep(0.52, 0.68, sMacro + texture2D(tMacro, sUv * 0.21).r * 0.25 + smoothstep(uStainTop + 3.0, uStainTop - 1.0, vWorldY) * 0.2 - 0.12);

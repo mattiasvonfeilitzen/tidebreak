@@ -53,18 +53,21 @@ interface WearDef {
 }
 
 const DEFS: Partial<Record<Wear, WearDef>> = {
-  cloth: { id: 'Fabric045', base: 'cloth', repeat: 0.55, normalScale: 0.9, contrast: 0.9 },
-  canvas: { id: 'Fabric045', base: 'cloth', repeat: 0.55, normalScale: 1, contrast: 1 },
-  twill: { id: 'Fabric062', base: 'cloth', repeat: 0.7, normalScale: 0.8, contrast: 0.8 },
-  denim: { id: 'denim_fabric_05', base: 'cloth', repeat: 0.6, normalScale: 1, contrast: 1.4 },
-  knit: { id: 'Fabric019', base: 'cloth', repeat: 0.9, normalScale: 1.4, contrast: 1.1 },
-  oilcloth: { id: 'Fabric045', base: 'plastic', repeat: 0.45, roughness: 0.42, normalScale: 0.55, contrast: 0.6 },
-  leather: { id: 'brown_leather', base: 'leather', repeat: 0.7, roughness: 0.85, normalScale: 1, contrast: 1 },
+  cloth: { id: 'Fabric045', base: 'cloth', repeat: 1.6, normalScale: 0.8, contrast: 0.6 },
+  canvas: { id: 'Fabric045', base: 'cloth', repeat: 1.6, normalScale: 0.9, contrast: 0.65 },
+  twill: { id: 'Fabric062', base: 'cloth', repeat: 1.8, normalScale: 0.8, contrast: 0.6 },
+  denim: { id: 'denim_fabric_05', base: 'cloth', repeat: 1.4, normalScale: 1, contrast: 1.1 },
+  knit: { id: 'Fabric019', base: 'cloth', repeat: 1.6, normalScale: 1.2, contrast: 0.9 },
+  oilcloth: { id: 'Fabric045', base: 'plastic', repeat: 1.4, roughness: 0.48, normalScale: 0.35, contrast: 0.35 },
+  leather: { id: 'brown_leather', base: 'leather', repeat: 1.2, roughness: 0.85, normalScale: 1, contrast: 1 },
   rubber: { id: 'Rubber004', base: 'rubber', repeat: 1.2, roughness: 0.9, normalScale: 0.5, contrast: 0.5 },
   neoprene: { id: 'scuba_suede', base: 'rubber', repeat: 0.8, roughness: 0.95, normalScale: 0.9, contrast: 0.8 },
   plastic: { id: 'Plastic013B', base: 'plastic', repeat: 0.35, roughness: 0.75, normalScale: 0.6, contrast: 0.7 },
   rust: { id: 'Rust004', base: 'metal', repeat: 0.5, normalScale: 1, contrast: 0.9, chroma: 0.85, metalness: 0.7 },
 };
+
+/** Asset ids the clothing materials load (manifest materials, group core). */
+export const WEAR_ASSETS: readonly string[] = [...new Set(Object.values(DEFS).flatMap((d) => (d?.id ? [d.id] : [])))];
 
 const cache = new Map<string, THREE.Material>();
 
@@ -114,7 +117,7 @@ function detailPatch(m: THREE.MeshStandardMaterial, chroma: number, contrast: nu
 function skinMaterial(): THREE.MeshStandardMaterial {
   const m = modelMaterial('skin').clone();
   m.name = 'wear-skin';
-  m.roughness = 0.58;
+  m.roughness = 0.66;
   m.onBeforeCompile = (shader) => {
     // Soft wrap lighting with a red tint: a cheap stand-in for light scattering under the skin.
     const chunk = THREE.ShaderChunk.lights_physical_pars_fragment.replace(

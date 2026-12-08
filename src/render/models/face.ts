@@ -384,8 +384,9 @@ export function buildHead(k: Kit, f: FaceLook): HeadFit {
   const m = marks(f);
   const sdf = field(f, m);
   const detail = GeoBuilder.detail;
-  const N = detail ? GeoBuilder.seg(44, 26) : 18,
-    M = detail ? GeoBuilder.seg(33, 20) : 14;
+  // A mask hides most of the face, so a masked head gets a coarser grid.
+  const N = detail ? GeoBuilder.seg(f.mask ? 34 : 40, 26) : 16,
+    M = detail ? GeoBuilder.seg(f.mask ? 26 : 30, 20) : 12;
   const rnd = rng(f.seed ^ 0x5bd1e995);
 
   // Grid directions: denser around the face (front, mid latitudes).
@@ -660,14 +661,15 @@ function eyes(k: Kit, S: Acc, f: FaceLook, m: Marks): void {
   const crease = new THREE.Color(shade(f.skin, 0.8));
   for (const s of [-1, 1]) {
     const ox = s * ex;
-    E.sphere(ox, EY, EZ, R, white, {}, detail ? 12 : 8);
+    E.sphere(ox, EY, EZ, R, white, {}, detail ? 10 : 6);
     // Iris and pupil as caps on the eyeball, looking slightly inward.
     const look: [number, number, number] = [Math.PI / 2 + 0.02, 0, 0];
     const yaw = -s * 0.04;
     const dir = (r: number): V3 => [ox + Math.sin(yaw) * r, EY - 0.02 * r, EZ + Math.cos(yaw) * r];
     const ip = dir(0);
-    k.cap('eye', ip[0], ip[1], ip[2], R * 1.004, 0.52, iris, { rot: [look[0], yaw, 0] }, detail ? 14 : 8);
-    k.cap('eye', ip[0], ip[1], ip[2], R * 1.008, 0.22, '#0a0808', { rot: [look[0], yaw, 0] }, detail ? 10 : 6);
+    // At low detail the iris is a darker cap without a separate pupil.
+    k.cap('eye', ip[0], ip[1], ip[2], R * 1.004, 0.52, detail ? iris : shade(iris, 0.6), { rot: [look[0], yaw, 0] }, detail ? 12 : 6);
+    if (detail) k.cap('eye', ip[0], ip[1], ip[2], R * 1.008, 0.22, '#0a0808', { rot: [look[0], yaw, 0] }, 8);
     // Lid ring around an almond-shaped opening: rows step out from the lid
     // margin over the eyeball and sink under the surrounding skin.
     const rows: [number, number][] = [
@@ -871,7 +873,7 @@ function hair(H: Acc, f: FaceLook, P: Float32Array, NN: Float32Array, count: num
     }
   } else if (st === 'long') {
     // Clumps from the crown over the sides and back, falling to the shoulders.
-    const n = detail ? 18 : 10;
+    const n = detail ? 18 : 8;
     for (let i = 0; i < n; i++) {
       const a = -2.25 + (i / (n - 1)) * 4.5;
       const phi = a > 0 ? Math.PI - (Math.PI - 0.95) * (1 - a / 2.25) : -(Math.PI - (Math.PI - 0.95) * (1 + a / 2.25));

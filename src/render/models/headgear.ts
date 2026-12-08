@@ -30,8 +30,10 @@ export interface Gear {
   goggles: Goggles;
   /** Face gear worn off the face: masks pushed up onto the forehead, respirators hanging under the chin, wraps pulled down round the neck. */
   off: boolean;
-  /** Moulded parts: mask frames, helmet shells, respirator bodies. */
+  /** Moulded mask parts: frames, respirator bodies, gas-mask rubber. */
   color: string;
+  /** Helmet shells and officer caps. */
+  shell: string;
   /** Filter caps, stripes, trim. */
   accent: string;
   /** Hoods, cowls and wraps. */
@@ -86,6 +88,20 @@ function ellT(d: V3, c: V3, r: V3): number {
 }
 
 const at = (d: V3, t: number): V3 => [CX + d[0] * t, CY + d[1] * t, CZ + d[2] * t];
+
+/** Horizontal distance at height y from the axis (0, y, z0) out to the skin (plus hair), towards (sx, cz). */
+function levelR(fit: HeadFit, y: number, sx: number, cz: number, z0: number, hair = true): number {
+  let lo = 0,
+    hi = 0.2;
+  for (let i = 0; i < 14; i++) {
+    const r = (lo + hi) / 2;
+    const q: V3 = [sx * r - CX, y - CY, cz * r + z0 - CZ];
+    const l = Math.hypot(q[0], q[1], q[2]);
+    if (l < 1e-5 || l < skinT(fit, [q[0] / l, q[1] / l, q[2] / l], hair)) lo = r;
+    else hi = r;
+  }
+  return lo;
+}
 
 // ------------------------------------------------------------------ face patches
 
@@ -148,7 +164,7 @@ function patchNormal(fit: HeadFit, P: Patch, s: number, th: number): V3 {
 function patchRings(fit: HeadFit, P: Patch, s0: number, s1: number, rows: number, cols: number, extra = 0): V3[][] {
   const out: V3[][] = [];
   for (let i = 0; i <= rows; i++) {
-    const s = s0 + ((s1 - s0) * i) / rows;
+    const s = rows > 0 ? s0 + ((s1 - s0) * i) / rows : s0;
     const ring: V3[] = [];
     for (let j = 0; j < cols; j++) ring.push(patchAt(fit, P, s, (j / cols) * Math.PI * 2, extra));
     out.push(ring);
@@ -227,12 +243,18 @@ function filter(k: Kit, p: V3, axis: V3, r: number, len: number, body: string, s
     k.on('metal').tube(end[0], end[1], end[2], r * 0.8, r * 0.8, 0.003, '#2a2a28', { rot }, n);
     for (const f of [0.25, 0.5, 0.75]) {
       const q = add(p, axis, len * f);
-      k.on(surf).torus(q[0], q[1], q[2], r * 1.01, 0.0018, shade(body, 0.8), { rot: [rot[0] + Math.PI / 2, rot[1], rot[2]] }, n);
+      // Grip ribs: short tubes are far cheaper than tori.
+      k.on(surf).tube(q[0], q[1], q[2], r * 1.05, r * 1.05, 0.0025, shade(body, 0.8), { rot }, n);
     }
   }
 }
 
 // ------------------------------------------------------------------ masks
+
+/** A low domed rivet head facing out from the skull centre. */
+function rivet(k: Kit, p: V3, r: number, color: string): void {
+  k.on('metal').tube(p[0], p[1], p[2], r, r * 0.7, r * 0.6, color, { rot: alongRot(norm([p[0] - CX, p[1] - CY, p[2] - CZ])) }, 5);
+}
 
 /** Full-face diving mask: rubber skirt, coloured frame, curved visor, regulator and spider straps. */
 function diveMask(k: Kit, fit: HeadFit, g: Gear): void {
@@ -257,7 +279,7 @@ function diveMask(k: Kit, fit: HeadFit, g: Gear): void {
   V.grid(vis, (i) => col('#9ab4bc', 1 - i * 0.04), false, true);
   // Frame.
   const fr = patchRings(fit, P, 0.8, 0.8, 0, cols, 0.004)[0]!;
-  F.sweep(loop(fr), 0.0068, g.color, { sides: 6, flat: 0.75, up: fr.map((p) => norm([p[0] - CX, p[1] - CY, p[2] - CZ])) });
+  F.sweep(loop(fr), 0.0068, g.color, { sides: 6, flat: 0.75, up: loop(fr).map((p) => norm([p[0] - CX, p[1] - CY, p[2] - CZ])) });
   k.mesh('rubber', S);
   k.mesh('visor', V);
   k.mesh('plastic', F);
@@ -282,7 +304,8 @@ function diveMask(k: Kit, fit: HeadFit, g: Gear): void {
   const R = new Acc();
   const hub: V3 = [0, 0.15, -1];
   const ths = GeoBuilder.detail ? [0.35, -0.35, Math.PI - 0.35, Math.PI + 0.35, Math.PI / 2] : [0.1, Math.PI - 0.1];
-  for (const th of ths) strapTo(R, fit, patchAt(fit, P, 0.97, th, 0.002), th === Math.PI / 2 ? [0, 0.75, -0.6] : hub, 0.011, '#1c1e20');
+  // Pushed up on the forehead, the lower straps would cut across the face.
+  for (const th of ths.filter((t) => !g.off || Math.sin(t) > -0.05)) strapTo(R, fit, patchAt(fit, P, 0.97, th, 0.002), th === Math.PI / 2 ? [0, 0.75, -0.6] : hub, 0.011, '#1c1e20');
   if (GeoBuilder.detail) strapTo(R, fit, at(norm([0, 0.75, -0.6]), skinT(fit, norm([0, 0.75, -0.6])) + 0.004), hub, 0.011, '#1c1e20');
   const hp = at(norm(hub), skinT(fit, norm(hub)) + 0.005);
   k.on('rubber').sphere(hp[0], hp[1], hp[2], 0.026, '#1c1e20', { scale: [1, 1.2, 0.3] }, seg(10, 6));
@@ -300,7 +323,7 @@ function gasMask(k: Kit, fit: HeadFit, g: Gear): void {
     dome: { c: [0, 0.118, 0.018], r: [0.058 * W, 0.075, 0.13] },
     k: 0.016,
   };
-  const cols = seg(30, 14);
+  const cols = seg(26, 12);
   const A = new Acc();
   const rings = patchRings(fit, P, 0, 1, GeoBuilder.detail ? 7 : 3, cols);
   A.grid(rings, (i, j) => col(g.color, 0.94 + 0.06 * Math.sin(j * 1.3 + i)), false, true);
@@ -338,7 +361,7 @@ function gasMask(k: Kit, fit: HeadFit, g: Gear): void {
   // Head harness: five straps to a pad at the back.
   const R = new Acc();
   const hub: V3 = [0, 0.25, -1];
-  for (const th of GeoBuilder.detail ? [0.2, -0.45, Math.PI - 0.2, Math.PI + 0.45, Math.PI / 2] : [0.1, Math.PI - 0.1]) strapTo(R, fit, patchAt(fit, P, 0.98, th, 0.002), th === Math.PI / 2 ? [0, 0.9, -0.4] : hub, 0.012, shade(g.color, 0.75));
+  for (const th of (GeoBuilder.detail ? [0.2, -0.45, Math.PI - 0.2, Math.PI + 0.45, Math.PI / 2] : [0.1, Math.PI - 0.1]).filter((t) => !g.off || Math.sin(t) > -0.05)) strapTo(R, fit, patchAt(fit, P, 0.98, th, 0.002), th === Math.PI / 2 ? [0, 0.9, -0.4] : hub, 0.012, shade(g.color, 0.75));
   k.mesh('rubber', R);
 }
 
@@ -405,7 +428,7 @@ function rebreather(k: Kit, fit: HeadFit, g: Gear): void {
   S.grid(patchRings(fit, P, 0.78, 1, GeoBuilder.detail ? 2 : 1, cols), () => col('#1a1c1e'), false, true);
   V.grid(patchRings(fit, P, 0, 0.78, GeoBuilder.detail ? 4 : 2, cols, 0.002), () => col('#8aa4ac'), false, true);
   const fr = patchRings(fit, P, 0.78, 0.78, 0, cols, 0.004)[0]!;
-  F.sweep(loop(fr), 0.0058, g.color, { sides: 5, flat: 0.75, up: fr.map((p) => norm([p[0] - CX, p[1] - CY, p[2] - CZ])) });
+  F.sweep(loop(fr), 0.0058, g.color, { sides: 5, flat: 0.75, up: loop(fr).map((p) => norm([p[0] - CX, p[1] - CY, p[2] - CZ])) });
   k.mesh('rubber', S);
   k.mesh('visor', V);
   k.mesh('plastic', F);
@@ -470,10 +493,10 @@ function scrapMask(k: Kit, fit: HeadFit, g: Gear): void {
   if (GeoBuilder.detail)
     for (let i = 0; i < 10; i++) {
       const p = patchAt(fit, P, 0.9, (i / 10) * Math.PI * 2 + 0.3, 0.002);
-      k.on('metal').sphere(p[0], p[1], p[2], 0.004, '#8a8070', {}, 6);
+      rivet(k, p, 0.004, '#8a8070');
     }
   const R = new Acc();
-  for (const th of [0.2, Math.PI - 0.2, -0.3, Math.PI + 0.3]) strapTo(R, fit, patchAt(fit, P, 0.97, th, 0.002), th > 0 && th < Math.PI ? [0, 0.4, -1] : [0, -0.2, -1], 0.013, '#2e241c');
+  for (const th of [0.2, Math.PI - 0.2, -0.3, Math.PI + 0.3].filter((t) => !g.off || Math.sin(t) > -0.05)) strapTo(R, fit, patchAt(fit, P, 0.97, th, 0.002), th > 0 && th < Math.PI ? [0, 0.4, -1] : [0, -0.2, -1], 0.013, '#2e241c');
   k.mesh('leather', R);
 }
 
@@ -510,7 +533,7 @@ function jawPlate(k: Kit, fit: HeadFit, g: Gear): void {
 function wrap(k: Kit, fit: HeadFit, g: Gear): void {
   const W = fit.width;
   const rows = GeoBuilder.detail ? 7 : 3;
-  const cols = seg(30, 12);
+  const cols = seg(26, 12);
   const y0 = g.off ? -0.045 : 0.03,
     y1 = g.off ? 0.045 : 0.168;
   const dome = g.off ? { c: [0, 0.0, -0.012] as V3, r: [0.078 * W, 0.12, 0.082] as V3 } : { c: [0, 0.122, -0.01] as V3, r: [0.072 * W, 0.135, 0.128] as V3 };
@@ -529,7 +552,7 @@ function wrap(k: Kit, fit: HeadFit, g: Gear): void {
     rings.push(ring);
   }
   const A = new Acc();
-  A.grid(rings, (i, j) => col(g.cloth, 0.9 + 0.1 * Math.sin((j / cols) * Math.PI * 18 + i * 0.7)), false, true);
+  A.grid(rings, (i, j) => col(g.cloth, 0.9 + 0.1 * Math.sin((j / cols) * Math.PI * 18 + i * 0.7)), false, false);
   // Rolled top and bottom edges.
   for (const r of [rings[0]!, rings[rings.length - 1]!]) A.sweep(loop(r), 0.0045, shade(g.cloth, 0.85), { sides: 4 });
   // Knot and tails at the back.
@@ -543,14 +566,16 @@ function wrap(k: Kit, fit: HeadFit, g: Gear): void {
 }
 
 /** Goggles on the eyes: two cups (round metal ones for welding), a bridge and a strap. */
-function gogglesOn(k: Kit, fit: HeadFit, g: Gear): void {
+function gogglesOn(k: Kit, fit: HeadFit, g: Gear, up = false): void {
   const weld = g.weld;
   const cups: V3[] = [];
+  // Pushed up, they rest on the forehead (or the hair), tilted to the sky.
+  const ey = up ? fit.eye[1] + 0.066 : fit.eye[1];
   for (const sx of [-1, 1]) {
-    const e: V3 = [sx * fit.eye[0], fit.eye[1], fit.eye[2]];
+    const e: V3 = [sx * fit.eye[0] * (up ? 1.05 : 1), ey, fit.eye[2]];
     const d = norm([e[0] - CX, e[1] - CY + 0.004, 0.1 - CZ]);
-    const p = at(d, skinT(fit, d, false) + 0.012);
-    const ax = norm([sx * 0.22, 0.02, 1]);
+    const p = at(d, skinT(fit, d, up) + (up ? 0.016 : 0.012));
+    const ax = norm([sx * 0.22, up ? 0.75 : 0.02, 1]);
     const rot = alongRot(ax);
     const r = weld ? 0.021 : 0.023;
     k.on(weld ? 'metal' : 'rubber').tube(p[0], p[1], p[2], r, r * 1.05, 0.02, weld ? '#3a3a36' : '#1a1a1a', { rot }, seg(16, 8));
@@ -561,7 +586,7 @@ function gogglesOn(k: Kit, fit: HeadFit, g: Gear): void {
   }
   const B = new Acc();
   B.sweep([add(cups[0]!, [0.016, 0.002, 0.004]), [0, cups[0]![1] + 0.004, cups[0]![2] + 0.006], add(cups[1]!, [-0.016, 0.002, 0.004])], 0.004, '#2a2a28', { sides: 4 });
-  const band = rimLoop(fit, () => fit.eye[1] + 0.006, 0.004, seg(24, 12)).filter((p) => p[2] < 0.05);
+  const band = rimLoop(fit, () => ey + 0.006, 0.004, seg(24, 12)).filter((p) => p[2] < 0.05);
   B.sweep(band, 0.008, '#1e1e1c', { sides: 4, flat: 0.35, up: radial(band, -0.012) });
   k.mesh('rubber', B);
 }
@@ -575,8 +600,8 @@ function gogglesOn(k: Kit, fit: HeadFit, g: Gear): void {
  */
 function hood(k: Kit, fit: HeadFit, g: Gear, cowl: boolean, neo: boolean): void {
   const W = fit.width;
-  const rows = GeoBuilder.detail ? (cowl ? 16 : 13) : 7;
-  const cols = seg(26, 12);
+  const rows = GeoBuilder.detail ? (cowl ? 13 : 10) : 5;
+  const cols = seg(22, 10);
   const yBot = neo ? -0.035 : cowl ? -0.11 : -0.075;
   const lift = neo ? 0.003 : cowl ? 0.03 : 0.02;
   // Face opening: half-angle by height (0 = closed), centred on the face.
@@ -610,9 +635,7 @@ function hood(k: Kit, fit: HeadFit, g: Gear, cowl: boolean, neo: boolean): void 
         ring.push([0, y, -0.015]);
         continue;
       }
-      const d = norm([sx * 0.1, y - CY, cz * 0.1 - 0.008 - CZ]);
-      const p = at(d, skinT(fit, d, !neo));
-      let r = Math.hypot(p[0], p[2] + 0.008) + lift;
+      let r = levelR(fit, y, sx, cz, -0.008, !neo) + lift;
       // Gathered volume at the back of the head; folds below.
       if (!neo) r += 0.012 * sstep(0.2, -0.6, cz) * sstep(0.05, 0.2, y) + (GeoBuilder.detail ? 0.003 * Math.sin(a * 7 + y * 30) * sstep(0.12, yBot, y) : 0);
       if (y < 0.12) r = smax(r, drape(y), 0.02);
@@ -627,7 +650,7 @@ function hood(k: Kit, fit: HeadFit, g: Gear, cowl: boolean, neo: boolean): void 
   const cc = (i: number, j: number) => col(g.cloth, (0.9 + 0.08 * Math.sin((j / cols) * 30 + i)) * (1 - 0.18 * sstep(0.3, 0, ys[i]! - yBot)));
   A.grid(rings, cc, true, false);
   // Inside: darker, seen through the opening.
-  A.grid(rings, (i) => col(g.cloth, 0.38 + 0.1 * (i / rows)), true, true);
+  if (GeoBuilder.detail || cowl) A.grid(rings, (i) => col(g.cloth, 0.38 + 0.1 * (i / rows)), true, true);
   // Rolled edge round the face opening and along the hem.
   const edge: V3[] = [];
   for (const r of rings) edge.push(r[0]!);
@@ -685,8 +708,8 @@ function skullShell(fit: HeadFit, edge: (a: number) => number, lift: number, dom
 /** Sealed Consortium helmet: white shell, smoked wrap-round visor, breathing module, neck seal. */
 function sealedHelmet(k: Kit, fit: HeadFit, g: Gear): void {
   const W = fit.width;
-  const rows = GeoBuilder.detail ? 12 : 5;
-  const cols = seg(32, 14);
+  const rows = GeoBuilder.detail ? 10 : 5;
+  const cols = seg(28, 12);
   const dome = { c: [0, 0.178, -0.004] as V3, r: [0.122 * W, 0.15, 0.138] as V3 };
   const edge = (a: number) => 0.05 + 0.03 * sstep(0.5, -0.9, Math.cos(a));
   const { rings } = skullShell(fit, edge, 0.024, dome, rows, cols, 0.02);
@@ -700,7 +723,7 @@ function sealedHelmet(k: Kit, fit: HeadFit, g: Gear): void {
   };
   const A = new Acc();
   const base = A.count;
-  for (const r of rings) for (const p of r) A.vert(p[0], p[1], p[2], 0, 0, 0, col(g.color));
+  for (const r of rings) for (const p of r) A.vert(p[0], p[1], p[2], 0, 0, 0, col(g.shell));
   for (let i = 0; i < rings.length - 1; i++)
     for (let j = 0; j < cols; j++) {
       const jj = (j + 1) % cols;
@@ -709,7 +732,7 @@ function sealedHelmet(k: Kit, fit: HeadFit, g: Gear): void {
         b = base + i * cols + jj,
         c = base + (i + 1) * cols + jj,
         d = base + (i + 1) * cols + j;
-      A.quad(a, b, c, d);
+      A.quad(a, d, c, b);
     }
   A.smooth(base);
   k.mesh('plastic', A);
@@ -738,7 +761,7 @@ function sealedHelmet(k: Kit, fit: HeadFit, g: Gear): void {
   k.mesh('smoked', V);
   const F = new Acc();
   const fr = vRings[vRings.length - 1]!;
-  F.sweep(loop(fr), 0.007, '#3a3e42', { sides: 5, flat: 0.7, up: fr.map((p) => norm([p[0] - CX, p[1] - CY, p[2] - CZ])) });
+  F.sweep(loop(fr), 0.007, '#3a3e42', { sides: 5, flat: 0.7, up: loop(fr).map((p) => norm([p[0] - CX, p[1] - CY, p[2] - CZ])) });
   // Neck seal down into the collar.
   const bottom = rings[rings.length - 1]!;
   const seal: V3[][] = [bottom, bottom.map((p) => [p[0] * 0.72, -0.035, p[2] * 0.72 - 0.01] as V3), bottom.map((p) => [p[0] * 0.66, -0.07, p[2] * 0.66 - 0.012] as V3)];
@@ -772,8 +795,8 @@ function sealedHelmet(k: Kit, fit: HeadFit, g: Gear): void {
 /** Open helmet over the skull: a ballistic helmet (Tidewatch) or a welded scrap helmet (raiders). */
 function openHelmet(k: Kit, fit: HeadFit, g: Gear, scrap: boolean): void {
   const W = fit.width;
-  const rows = GeoBuilder.detail ? 9 : 4;
-  const cols = seg(28, 12);
+  const rows = GeoBuilder.detail ? 7 : 4;
+  const cols = seg(24, 12);
   // Low at the back, above the ears at the sides, a brow line at the front.
   const edge = (a: number) => {
     const c = Math.cos(a);
@@ -782,10 +805,10 @@ function openHelmet(k: Kit, fit: HeadFit, g: Gear, scrap: boolean): void {
   const dome = { c: [0, 0.19, -0.008] as V3, r: [0.118 * W, 0.126, 0.128] as V3 };
   const { rings } = skullShell(fit, edge, scrap ? 0.014 : 0.018, dome, rows, cols, 0.014);
   const A = new Acc();
-  A.grid(rings, (i, j) => col(g.color, scrap ? 0.82 + 0.18 * Math.sin(j * 1.9 + i * 2.3) : 0.96 + 0.04 * Math.sin(j)), false, true);
+  A.grid(rings, (i, j) => col(g.shell, scrap ? 0.82 + 0.18 * Math.sin(j * 1.9 + i * 2.3) : 0.96 + 0.04 * Math.sin(j)), false, true);
   // Inner face of the rim so the edge has thickness.
   const rim = rings[rings.length - 1]!;
-  A.sweep(loop(rim), 0.006, scrap ? shade(g.color, 0.7) : '#1e2022', { sides: 5 });
+  A.sweep(loop(rim), 0.006, scrap ? shade(g.shell, 0.7) : '#1e2022', { sides: 5 });
   k.mesh(scrap ? 'rust' : 'paint', A);
   // Chin strap.
   const S = new Acc();
@@ -800,17 +823,17 @@ function openHelmet(k: Kit, fit: HeadFit, g: Gear, scrap: boolean): void {
     if (GeoBuilder.detail)
       for (let i = 0; i < 12; i++) {
         const p = rings[Math.round(rows * 0.6)]![Math.round((i / 12) * cols) % cols]!;
-        k.on('metal').sphere(p[0], p[1], p[2], 0.0045, '#7a7060', {}, 6);
+        rivet(k, p, 0.0045, '#7a7060');
       }
     const crest: V3[] = [];
     for (let i = 0; i <= 6; i++) crest.push(rings[Math.min(rows, Math.round(i * 0.5 * (rows / 3)))]![0]!);
     const top = rings[0]![0]!;
-    k.cone('rust', [top[0], top[1] - 0.01, top[2] + 0.05], [top[0], top[1] + 0.035, top[2] - 0.01], 0.012, 0.002, shade(g.color, 0.9), {}, 5);
-    k.cone('rust', [top[0], top[1] - 0.01, top[2] - 0.04], [top[0], top[1] + 0.045, top[2] - 0.08], 0.012, 0.002, shade(g.color, 0.85), {}, 5);
+    k.cone('rust', [top[0], top[1] - 0.01, top[2] + 0.05], [top[0], top[1] + 0.035, top[2] - 0.01], 0.012, 0.002, shade(g.shell, 0.9), {}, 5);
+    k.cone('rust', [top[0], top[1] - 0.01, top[2] - 0.04], [top[0], top[1] + 0.045, top[2] - 0.08], 0.012, 0.002, shade(g.shell, 0.85), {}, 5);
   } else if (GeoBuilder.detail) {
     // Front mount plate, side rails and a cover band.
     const f = rings[Math.round(rows * 0.7)]![0]!;
-    k.on('paint').rbox(f[0], f[1], f[2] + 0.004, 0.04, 0.026, 0.01, 0.004, shade(g.color, 0.7), { rot: [-0.5, 0, 0] }, 1);
+    k.on('paint').rbox(f[0], f[1], f[2] + 0.004, 0.04, 0.026, 0.01, 0.004, shade(g.shell, 0.7), { rot: [-0.5, 0, 0] }, 1);
     for (const sx of [-1, 1]) {
       const p = rings[Math.round(rows * 0.8)]![Math.round(((sx > 0 ? 0.25 : 0.75) * cols)) % cols]!;
       k.on('paint').rbox(p[0] + sx * 0.004, p[1], p[2], 0.008, 0.014, 0.07, 0.003, '#2a2e30', {}, 1);
@@ -853,11 +876,11 @@ function hat(k: Kit, fit: HeadFit, g: Gear, coat: string): void {
     A.sweep(lp, 0.015, (i) => new THREE.Color(c0).multiplyScalar(0.85 + 0.1 * (i % 2)), { sides: 6, flat: 0.8, up: radial(lp, -0.012) });
   } else if (g.hat === 'souwester') {
     surf = 'oilcloth';
-    const c0 = ['#c8a040', '#d8b030', '#2a3a30', '#c85a20'][g.seed % 4]!;
+    const c0 = ['#c8a040', '#d8b030', '#c85a20', '#d0c48a'][g.seed % 4]!;
     fit.cover(A, line(0.212), () => 0.009, () => new THREE.Color(c0));
     const lp = rimLoop(fit, lineY(0.222), 0.009, n);
     // Short brim at the front, long at the back to shed the rain.
-    brim(A, lp, (a) => 0.035 + 0.045 * (1 - Math.cos(a)) * 0.5, (a) => 0.012 + 0.035 * (1 - Math.cos(a)) * 0.5, c0, shade(c0, 0.7));
+    brim(A, lp, (a) => 0.03 + 0.055 * (1 - Math.cos(a)) * 0.5, (a) => -0.004 + 0.052 * ((1 - Math.cos(a)) * 0.5) ** 0.8, c0, shade(c0, 0.7));
     for (const s of [-1, 1]) k.limb('leather', lp[Math.round(n * (s > 0 ? 0.25 : 0.75))]!, [s * 0.035, 0.075, 0.062], 0.003, '#3a2a1e', {}, 4);
   } else if (g.hat === 'straw') {
     surf = 'canvas';
@@ -873,12 +896,12 @@ function hat(k: Kit, fit: HeadFit, g: Gear, coat: string): void {
   } else if (g.hat === 'cap' || g.hat === 'peaked') {
     surf = 'twill';
     const peaked = g.hat === 'peaked';
-    const c0 = peaked ? g.color : shade(coat, 0.8);
+    const c0 = peaked ? g.shell : shade(coat, 0.8);
     const lp = rimLoop(fit, lineY(0.226), 0.007, n);
     if (peaked) {
       // Officer's cap: a band, a wide flat crown and a black peak with a badge.
-      const crown = lp.map((p) => [p[0] * 1.14, fit.top + 0.012, (p[2] + 0.012) * 1.2 - 0.01] as V3);
-      const lid = lp.map(() => [0, fit.top + 0.018, -0.006] as V3);
+      const crown = lp.map((p) => [p[0] * 1.3, fit.top - 0.028 + 0.012 * Math.max(0, p[2]) * 10, (p[2] + 0.012) * 1.36 - 0.004] as V3);
+      const lid = lp.map(() => [0, fit.top - 0.016, 0.0] as V3);
       A.grid([lp, crown], (i) => col(c0, 1 - i * 0.05), true, false);
       A.grid([crown, lid], () => col(c0, 1.05), true, false);
       A.sweep(lp.map((p) => [p[0] * 1.01, p[1] + 0.012, (p[2] + 0.012) * 1.01 - 0.012] as V3), 0.012, g.accent, { sides: 4, flat: 0.3, up: radial(lp, -0.012) });
@@ -931,7 +954,7 @@ export function headgear(k: Kit, fit: HeadFit, g: Gear, coat: string): void {
   // Head first, so masks' straps can sit over hoods where both are worn.
   if (g.hat === 'hood' || g.hat === 'cowl' || g.hat === 'neohood') hood(k, fit, g, g.hat === 'cowl', g.hat === 'neohood');
   else if (g.hat === 'helmet') sealedHelmet(k, fit, g);
-  else if (g.hat === 'combat' || g.hat === 'scrap') openHelmet(k, fit, { ...g, color: g.hat === 'scrap' ? '#7a5a42' : g.color }, g.hat === 'scrap');
+  else if (g.hat === 'combat' || g.hat === 'scrap') openHelmet(k, fit, g, g.hat === 'scrap');
   else if (g.hat !== 'none') hat(k, fit, g, coat);
   const f = g.face;
   if (f !== 'none' && f !== 'visor') {
@@ -939,12 +962,12 @@ export function headgear(k: Kit, fit: HeadFit, g: Gear, coat: string): void {
     if (!g.off) build(k, fit, g);
     else if (f === 'wrap') build(k, fit, g);
     // Respirators and jaw plates hang under the chin; masks are pushed up onto the forehead.
-    else if (f === 'half' || f === 'jaw') moved(k, (t) => build(t, fit, g), 1.2, [0, 0.13, -0.012], 1.04);
+    else if (f === 'half' || f === 'jaw') moved(k, (t) => build(t, fit, g), 0.95, [0, 0.11, -0.03], 1.06);
     else moved(k, (t) => build(t, fit, g), -1.12, [0, 0.168, -0.01], 1.07);
   }
   const goggles = g.goggles !== 'none' && g.hat !== 'helmet' && f !== 'dive' && f !== 'gas' && f !== 'rebreather' && (f !== 'scrap' || g.off);
   if (goggles) {
     if (g.goggles === 'eyes') gogglesOn(k, fit, g);
-    else moved(k, (t) => gogglesOn(t, fit, g), -0.72, [0, 0.168, -0.012], 1.1);
+    else gogglesOn(k, fit, g, true);
   }
 }
