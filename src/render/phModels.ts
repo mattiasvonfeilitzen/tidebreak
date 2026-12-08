@@ -21,8 +21,8 @@ interface Rule {
   model: string;
   /** 'height': uniform scale to the procedural height; 'box': stretch to the procedural box. */
   fit: 'height' | 'box';
-  /** Colour multiplier: weathers clean scans to the drowned city's grime. */
-  tint?: number;
+  /** Colour multiplier (linear RGB): weathers clean scans to the drowned city's grime. */
+  tint?: [number, number, number];
   /** Only on High (models much heavier than the procedural ones that are common). */
   highOnly?: boolean;
 }
@@ -31,8 +31,8 @@ const RULES: Rule[] = [
   { match: /^c:barrel#/, model: 'Barrel_01', fit: 'height', highOnly: true },
   { match: /^tyres\(1\)#/, model: 'old_tyre', fit: 'height', highOnly: true },
   { match: /^table\([\d.,]+,wood\)#/, model: 'painted_wooden_table', fit: 'box' },
-  { match: /^chair\(wood,false\)#/, model: 'painted_wooden_chair_01', fit: 'height', tint: 0.55 },
-  { match: /^chair\(plastic,false\)#/, model: 'plastic_monobloc_chair_01', fit: 'height', tint: 0.7 },
+  { match: /^chair\(wood,false\)#/, model: 'painted_wooden_chair_01', fit: 'height', tint: [0.4, 0.38, 0.34] },
+  { match: /^chair\(plastic,false\)#/, model: 'plastic_monobloc_chair_01', fit: 'height', tint: [0.34, 0.33, 0.3] },
 ];
 
 /** Procedural parts drawn on top of a downloaded model (none: the model replaces it all). */
@@ -62,7 +62,7 @@ function weathered(mat: THREE.Material, rule: Rule): THREE.Material {
   let m = tinted.get(mat);
   if (!m) {
     m = mat.clone();
-    (m as THREE.MeshStandardMaterial).color?.multiplyScalar(rule.tint);
+    (m as THREE.MeshStandardMaterial).color?.multiply(new THREE.Color(...rule.tint));
     tinted.set(mat, m);
   }
   return m;

@@ -493,36 +493,30 @@
     "Barrel_01": {
       "group": "core",
       "files": {
-        "hi": "models/Barrel_01.glb",
-        "lo": "models/Barrel_01.lo.glb"
+        "hi": "models/Barrel_01.glb"
       },
       "bytes": {
-        "hi": 130996,
-        "lo": 125664
+        "hi": 130996
       },
       "tris": {
-        "hi": 1742,
-        "lo": 1160
+        "hi": 1742
       },
       "size": [
         0.563,
-        0.879,
+        0.88,
         0.563
       ]
     },
     "old_tyre": {
       "group": "core",
       "files": {
-        "hi": "models/old_tyre.glb",
-        "lo": "models/old_tyre.lo.glb"
+        "hi": "models/old_tyre.glb"
       },
       "bytes": {
-        "hi": 127652,
-        "lo": 113736
+        "hi": 127652
       },
       "tris": {
-        "hi": 2450,
-        "lo": 1174
+        "hi": 2450
       },
       "size": [
         0.6,
@@ -533,19 +527,16 @@
     "painted_wooden_table": {
       "group": "core",
       "files": {
-        "hi": "models/painted_wooden_table.glb",
-        "lo": "models/painted_wooden_table.lo.glb"
+        "hi": "models/painted_wooden_table.glb"
       },
       "bytes": {
-        "hi": 92768,
-        "lo": 89940
+        "hi": 92768
       },
       "tris": {
-        "hi": 600,
-        "lo": 300
+        "hi": 600
       },
       "size": [
-        2.405,
+        2.406,
         0.959,
         1.137
       ]
@@ -553,36 +544,30 @@
     "painted_wooden_chair_01": {
       "group": "core",
       "files": {
-        "hi": "models/painted_wooden_chair_01.glb",
-        "lo": "models/painted_wooden_chair_01.lo.glb"
+        "hi": "models/painted_wooden_chair_01.glb"
       },
       "bytes": {
-        "hi": 103448,
-        "lo": 100068
+        "hi": 103448
       },
       "tris": {
-        "hi": 724,
-        "lo": 404
+        "hi": 724
       },
       "size": [
-        0.426,
+        0.432,
         0.956,
-        0.538
+        0.54
       ]
     },
     "plastic_monobloc_chair_01": {
       "group": "core",
       "files": {
-        "hi": "models/plastic_monobloc_chair_01.glb",
-        "lo": "models/plastic_monobloc_chair_01.lo.glb"
+        "hi": "models/plastic_monobloc_chair_01.glb"
       },
       "bytes": {
-        "hi": 138884,
-        "lo": 126736
+        "hi": 138884
       },
       "tris": {
-        "hi": 2012,
-        "lo": 1036
+        "hi": 2012
       },
       "size": [
         0.642,
@@ -594,12 +579,12 @@
   "groups": {
     "core": {
       "hi": 17126913,
-      "lo": 7402727
+      "lo": 6846583
     }
   },
   "total": {
     "hi": 17126913,
-    "lo": 7402727
+    "lo": 6846583
   },
   "weapons": {
     "fp": {

@@ -34,6 +34,7 @@ interface FileEntry extends Entry {
 export interface AssetIndex {
   materials?: Record<string, MaterialEntry>;
   hdris?: Record<string, FileEntry>;
+  /** Downloaded models; an entry without a `lo` file is not loaded on Low (manifest `variants: ["hi"]`). */
   models?: Record<string, FileEntry & { tris: Record<Variant, number>; size: [number, number, number] }>;
   /** Weapon part libraries per LOD (scripts/assets/weapons.mjs); `alias` entries reuse another LOD's file. */
   weapons?: Record<string, FileEntry & { alias?: string; tris?: Record<Variant, number> }>;
@@ -161,7 +162,7 @@ export class Assets {
     for (const [id, e] of Object.entries(ix.hdris ?? {}))
       if (e.group === group && !this.hdris.has(id)) jobs.push({ bytes: e.bytes[v], run: () => this.loadHdri(id, e) });
     for (const [id, e] of Object.entries(ix.models ?? {}))
-      if (e.group === group && !this.models.has(id)) jobs.push({ bytes: e.bytes[v], run: () => this.loadModel(id, e.files[v]) });
+      if (e.group === group && !this.models.has(id) && e.files[v]) jobs.push({ bytes: e.bytes[v], run: () => this.loadModel(id, e.files[v]) });
     for (const [id, e] of Object.entries(ix.weapons ?? {}))
       if (e.group === group && !e.alias && !this.models.has(`weapons:${id}`)) jobs.push({ bytes: e.bytes[v], run: () => this.loadModel(`weapons:${id}`, e.files[v]) });
     for (const [id, e] of Object.entries(ix.baked ?? {}))

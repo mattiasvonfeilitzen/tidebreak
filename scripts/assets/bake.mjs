@@ -45,12 +45,21 @@ const argv = process.argv.slice(2);
 const QUICK = argv.includes('--quick');
 const ONLY = argv.includes('--page') ? argv[argv.indexOf('--page') + 1] : null;
 
-/** Atlas pages: hi page size (lo is half); pieces by frequency rank [from, to). */
+/**
+ * Atlas pages: hi page size (lo is half). Container models (seen up close
+ * while looting) get a page of their own; the other pieces by frequency
+ * rank [from, to) among the non-containers.
+ */
 const PAGES = [
   { id: 'items', size: 1024, kind: 'items' },
+  { id: 'containers', size: 2048, kind: 'containers' },
   { id: 'props', size: 2048, kind: 'pieces', from: 0, to: 110 },
   { id: 'props2', size: 1024, kind: 'pieces', from: 110, to: 230 },
 ];
+/** Large soft props whose procedural cloth look a low-density bake loses: they stay procedural. */
+const SOFT = new Set(['sandbags', 'trashBags', 'bedroll', 'laundry', 'tent', 'c:bag', 'netHeap', 'mattress']);
+const kindOf = (id) => id.split('#')[0].split('(')[0];
+const isContainer = (id) => id.startsWith('c:');
 /** Procedural parts that stay procedural (transparent or emissive). */
 const KEEP = new Set(['glass', 'glow', 'glowWarm', 'glowRed', 'glowCyan']);
 /** Prototypes seen at least this often per scanned chunk are drawn with region-wide instancing. */
@@ -78,7 +87,7 @@ console.log('collecting prototypes …');
 const hiWorld = src.collectPieces('high');
 const loWorld = src.collectPieces('low');
 const loPieces = new Map(loWorld.protos.map((p) => [p.id, p]));
-const byCount = hiWorld.protos.filter((p) => p.parts.some((q) => !KEEP.has(q.key))).sort((a, b) => b.count - a.count || a.id.localeCompare(b.id));
+const byCount = hiWorld.protos.filter((p) => p.parts.some((q) => !KEEP.has(q.key)) && !SOFT.has(kindOf(p.id))).sort((a, b) => b.count - a.count || a.id.localeCompare(b.id));
 const itemIds = src.itemIds();
 src.resetItems();
 const hiItems = itemIds.map((id) => src.collectItem(id, 'high'));
@@ -1013,7 +1022,7 @@ for (const page of PAGES) {
   const chosen =
     page.kind === 'items'
       ? hiItems.filter((p) => p.parts.some((q) => !KEEP.has(q.key))).map((p) => ({ ...p, count: itemCount(p.id), lo: loItems.get(p.id), prefix: 'i.' }))
-      : byCount.slice(page.from, page.to).map((p) => ({ ...p, lo: loPieces.get(p.id), prefix: '' }));
+      : (page.kind === 'containers' ? byCount.filter((p) => isContainer(p.id)).slice(0, 100) : byCount.filter((p) => !isContainer(p.id)).slice(page.from, page.to)).map((p) => ({ ...p, lo: loPieces.get(p.id), prefix: '' }));
   const entry = { group: 'core', files: {}, bytes: {}, tris: {}, protos: {}, inst: [] };
   for (const variant of ['hi', 'lo']) {
     const size = (QUICK ? 0.5 : 1) * (variant === 'hi' ? page.size : page.size / 2);

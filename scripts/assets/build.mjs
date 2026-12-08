@@ -127,7 +127,8 @@ for (const e of manifest.models) {
     continue;
   }
   const entry = { group: e.group, files: {}, bytes: {}, tris: {} };
-  for (const v of VARIANTS) {
+  // `variants: ["hi"]`: a model only Medium/High use is not built (nor downloaded) for Low.
+  for (const v of e.variants ?? VARIANTS) {
     const out = path.join(ensureDir(path.join(OUT, 'models')), v === 'hi' ? `${e.id}.glb` : `${e.id}.${v}.glb`);
     const doc = await io.read(src);
     await doc.transform(dedup(), weld());
@@ -154,7 +155,7 @@ for (const e of manifest.models) {
     entry.size = s.max.map((x, i) => +(x - s.min[i]).toFixed(3));
   }
   index.models[e.id] = entry;
-  console.log(`model ${e.id.padEnd(28)} hi ${MB(entry.bytes.hi)} MB / ${entry.tris.hi} tris  lo ${MB(entry.bytes.lo)} MB / ${entry.tris.lo} tris`);
+  console.log(`model ${e.id.padEnd(28)} hi ${MB(entry.bytes.hi ?? 0)} MB / ${entry.tris.hi} tris  lo ${MB(entry.bytes.lo ?? 0)} MB / ${entry.tris.lo ?? '-'} tris`);
 }
 
 finalizeIndex(index);
