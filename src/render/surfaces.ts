@@ -134,12 +134,19 @@ export const SURF_COLOR = /* glsl */ `
   vec3 sN0 = normalize(vSurfN);
   vec2 sUv = surfUv(vSurfP, sN0);
   vec2 sUvA = sUv * uSurfA.x;
-  // Two octaves of large-scale variation hide the repeat.
-  float sMacro = texture2D(tMacro, (vSurfP.xz + vSurfP.yy * vec2(0.71, -0.53)) * 0.011).r * 0.6 + texture2D(tMacro, sUv * 0.043 + 0.37).r * 0.4;
   vec3 sAlb = surfAlbedo(tSurfAC, sUvA, uSurfA, diffuseColor.rgb);
-  vec3 sOrm = texture2D(tSurfAO, sUvA).rgb;
-  sOrm.g *= uSurfA2.x;
-  sOrm.b *= uSurfA2.z;
+  #ifndef SURF_LOW
+    // Two octaves of large-scale variation hide the repeat.
+    float sMacro = texture2D(tMacro, (vSurfP.xz + vSurfP.yy * vec2(0.71, -0.53)) * 0.011).r * 0.6 + texture2D(tMacro, sUv * 0.043 + 0.37).r * 0.4;
+    vec3 sOrm = texture2D(tSurfAO, sUvA).rgb;
+    sOrm.g *= uSurfA2.x;
+    sOrm.b *= uSurfA2.z;
+  #else
+    // Low (mobile): one noise octave and no ORM fetch – the set's typical
+    // roughness and metalness as constants. Two texture reads fewer per pixel.
+    float sMacro = texture2D(tMacro, (vSurfP.xz + vSurfP.yy * vec2(0.71, -0.53)) * 0.011).r;
+    vec3 sOrm = vec3(1.0, 0.75 * uSurfA2.x, 0.8 * uSurfA2.z);
+  #endif
   float sMixB = 0.0;
   #if defined(SURF_B) && !defined(SURF_LOW)
     vec2 sUvB = sUv * uSurfB.x;
