@@ -1,5 +1,5 @@
 /**
- * Baked prop/item atlas pages (scripts/assets/bake.mjs, D121): the index
+ * Baked prop/item atlas pages (scripts/assets/bake.mjs, D134): the index
  * section exists, every listed prototype is in its page's mesh, item pages
  * only name items the game knows, and the pages stay within their share of
  * the core download.
@@ -8,6 +8,7 @@ import { describe, expect, it } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
 import { ITEM } from '../src/data';
+import { MODEL_RULES } from '../src/render/phModels';
 
 const ROOT = path.resolve(__dirname, '..');
 const OUT = path.join(ROOT, 'public/assets');
@@ -19,7 +20,8 @@ interface Page {
   protos: Record<Variant, string[]>;
   inst: string[];
 }
-const index = JSON.parse(fs.readFileSync(path.join(OUT, 'index.json'), 'utf8')) as { baked?: Record<string, Page> };
+const index = JSON.parse(fs.readFileSync(path.join(OUT, 'index.json'), 'utf8')) as { baked?: Record<string, Page>; models?: Record<string, { group: string }> };
+const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, 'assets/manifest.json'), 'utf8')) as { models: { id: string; source: string; group: string }[] };
 const MB = 1048576;
 
 /** The JSON chunk of a .glb. */
@@ -30,7 +32,8 @@ function glbJson(file: string): { nodes: { extras?: { ranges?: Record<string, nu
 }
 
 describe('baked atlas pages', () => {
-  const pages = Object.entries(index.baked ?? {});
+  // The photo-detail atlas is an entry of its own (desktop only), not a page.
+  const pages = Object.entries(index.baked ?? {}).filter(([id]) => id !== 'detail');
 
   it('has an item page and furniture pages in core', () => {
     expect(pages.map(([id]) => id)).toEqual(expect.arrayContaining(['items', 'props']));
@@ -66,8 +69,27 @@ describe('baked atlas pages', () => {
   });
 
   it('stays within its share of the core budget', () => {
-    const sum = (v: Variant) => pages.reduce((a, [, p]) => a + p.bytes[v], 0) / MB;
+    const sum = (v: Variant) => Object.values(index.baked ?? {}).reduce((a, p) => a + (p.bytes[v] ?? 0), 0) / MB;
     expect(sum('hi')).toBeLessThan(3.5);
     expect(sum('lo')).toBeLessThan(2);
+  });
+
+  it('has the photo-detail atlas for desktop', () => {
+    const d = index.baked?.detail as unknown as { files: { hi: Record<string, string> }; bytes: { lo: number } } | undefined;
+    expect(d).toBeDefined();
+    for (const f of Object.values(d!.files.hi)) expect(fs.existsSync(path.join(OUT, f)), f).toBe(true);
+    expect(d!.bytes.lo).toBe(0);
+  });
+});
+
+describe('downloaded furniture', () => {
+  it('every model a prototype rule uses is a core Poly Haven model in the index', () => {
+    for (const r of MODEL_RULES) {
+      const m = manifest.models.find((x) => x.id === r.model);
+      expect(m, r.model).toBeDefined();
+      expect(m!.source).toBe('polyhaven');
+      expect(m!.group).toBe('core');
+      expect(index.models?.[r.model], r.model).toBeDefined();
+    }
   });
 });

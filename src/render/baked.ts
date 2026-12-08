@@ -1,5 +1,5 @@
 /**
- * Baked prop and item models (D121): once an atlas page of the asset index has
+ * Baked prop and item models (D134): once an atlas page of the asset index has
  * loaded (scripts/assets/bake.mjs), furniture, container models and loose
  * items whose prototype is on the page are drawn with the page's simplified
  * mesh and its baked colour / normal / ORM textures instead of the procedural

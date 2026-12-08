@@ -501,7 +501,7 @@ export class ChunkManager {
       mesh.updateMatrix();
       group.add(mesh);
     }
-    // Props: prototype pieces plus the unsigned clutter, batched per material (D119).
+    // Props: prototype pieces plus the unsigned clutter, batched per material (D132).
     const extra: [string, THREE.BufferGeometry][] = [];
     for (const [k, gb] of ctx.pb) if (!gb.empty) extra.push([k, gb.build()]);
     chunk.propSrc = { pieces: ctx.pieces.filter((p) => !p.proto.empty), extra };

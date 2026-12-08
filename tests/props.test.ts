@@ -1,5 +1,5 @@
 /**
- * Prototype instancing of furniture, containers and loose items (D119–D120):
+ * Prototype instancing of furniture, containers and loose items (D132–D133):
  * ids and placement never depend on the quality level, and a prototype's
  * geometry never depends on where its instance stands (it is recorded once).
  */

@@ -1,5 +1,5 @@
 /**
- * Bake detail into textures on simpler meshes (Fas 10b, D121).
+ * Bake detail into textures on simpler meshes (Fas 10b, D134).
  *
  *   node scripts/assets/bake.mjs              bake everything (≈ a few minutes)
  *   node scripts/assets/bake.mjs --quick      small pages, few rays (look-dev)

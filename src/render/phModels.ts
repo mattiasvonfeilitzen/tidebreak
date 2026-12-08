@@ -1,6 +1,6 @@
 /**
  * Downloaded CC0 models (Poly Haven, assets/manifest.json `models`) in place
- * of procedural furniture (D122): when a model has loaded, prototypes it
+ * of procedural furniture (D135): when a model has loaded, prototypes it
  * matches are drawn with it, fitted into the procedural model's bounding box
  * (so placement, colliders and interaction volumes stay exactly as before)
  * and standing on the same ground. They keep their own photo materials and

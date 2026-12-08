@@ -497,8 +497,8 @@
         "lo": "models/Barrel_01.lo.glb"
       },
       "bytes": {
-        "hi": 1173616,
-        "lo": 358304
+        "hi": 138208,
+        "lo": 127648
       },
       "tris": {
         "hi": 2682,
@@ -509,17 +509,97 @@
         0.879,
         0.563
       ]
+    },
+    "old_tyre": {
+      "group": "core",
+      "files": {
+        "hi": "models/old_tyre.glb",
+        "lo": "models/old_tyre.lo.glb"
+      },
+      "bytes": {
+        "hi": 130772,
+        "lo": 116480
+      },
+      "tris": {
+        "hi": 2880,
+        "lo": 1440
+      },
+      "size": [
+        0.6,
+        0.6,
+        0.165
+      ]
+    },
+    "painted_wooden_table": {
+      "group": "core",
+      "files": {
+        "hi": "models/painted_wooden_table.glb",
+        "lo": "models/painted_wooden_table.lo.glb"
+      },
+      "bytes": {
+        "hi": 92768,
+        "lo": 89940
+      },
+      "tris": {
+        "hi": 600,
+        "lo": 300
+      },
+      "size": [
+        2.405,
+        0.959,
+        1.137
+      ]
+    },
+    "painted_wooden_chair_01": {
+      "group": "core",
+      "files": {
+        "hi": "models/painted_wooden_chair_01.glb",
+        "lo": "models/painted_wooden_chair_01.lo.glb"
+      },
+      "bytes": {
+        "hi": 103448,
+        "lo": 100068
+      },
+      "tris": {
+        "hi": 724,
+        "lo": 404
+      },
+      "size": [
+        0.426,
+        0.956,
+        0.538
+      ]
+    },
+    "plastic_monobloc_chair_01": {
+      "group": "core",
+      "files": {
+        "hi": "models/plastic_monobloc_chair_01.glb",
+        "lo": "models/plastic_monobloc_chair_01.lo.glb"
+      },
+      "bytes": {
+        "hi": 139064,
+        "lo": 126632
+      },
+      "tris": {
+        "hi": 2022,
+        "lo": 1028
+      },
+      "size": [
+        0.642,
+        0.88,
+        0.628
+      ]
     }
   },
   "groups": {
     "core": {
-      "hi": 16793976,
-      "lo": 7187139
+      "hi": 17137425,
+      "lo": 7407351
     }
   },
   "total": {
-    "hi": 16793976,
-    "lo": 7187139
+    "hi": 17137425,
+    "lo": 7407351
   },
   "weapons": {
     "fp": {
@@ -583,11 +663,11 @@
         }
       },
       "bytes": {
-        "hi": 1141102,
-        "lo": 686567
+        "hi": 1003845,
+        "lo": 634805
       },
       "tris": {
-        "hi": 47836,
+        "hi": 50542,
         "lo": 50550
       },
       "protos": {
@@ -1098,11 +1178,11 @@
         }
       },
       "bytes": {
-        "hi": 738699,
-        "lo": 149859
+        "hi": 1244308,
+        "lo": 276840
       },
       "tris": {
-        "hi": 15562,
+        "hi": 16430,
         "lo": 732
       },
       "protos": {
@@ -1278,11 +1358,11 @@
         }
       },
       "bytes": {
-        "hi": 808407,
-        "lo": 200872
+        "hi": 655302,
+        "lo": 143401
       },
       "tris": {
-        "hi": 23674,
+        "hi": 24208,
         "lo": 1828
       },
       "protos": {
@@ -1495,6 +1575,53 @@
         ]
       },
       "inst": []
+    },
+    "detail": {
+      "group": "core",
+      "files": {
+        "hi": {
+          "detail": "baked/detail/detail.ktx2",
+          "detailNormal": "baked/detail/detailNormal.ktx2"
+        }
+      },
+      "bytes": {
+        "hi": 697558,
+        "lo": 0
+      },
+      "sets": [
+        {
+          "id": "Planks037A",
+          "tile": 1.6
+        },
+        {
+          "id": "MetalPlates013",
+          "tile": 2
+        },
+        {
+          "id": "CorrugatedSteel007A",
+          "tile": 2.5
+        },
+        {
+          "id": "Concrete034",
+          "tile": 3
+        },
+        {
+          "id": "rough_wood",
+          "tile": 0.45
+        },
+        {
+          "id": "Metal038",
+          "tile": 0.3
+        },
+        {
+          "id": "Fabric019",
+          "tile": 0.5
+        },
+        {
+          "id": "Plastic013B",
+          "tile": 0.35
+        }
+      ]
     }
   }
 }

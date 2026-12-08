@@ -280,6 +280,46 @@ export const ASSET_CREDITS: AssetCredit[] = [
     "license": "CC0-1.0"
   },
   {
+    "id": "old_tyre",
+    "title": "Old Tyre",
+    "authors": [
+      "MP"
+    ],
+    "source": "Poly Haven",
+    "url": "https://polyhaven.com/a/old_tyre",
+    "license": "CC0-1.0"
+  },
+  {
+    "id": "painted_wooden_chair_01",
+    "title": "Painted Wooden Chair 01",
+    "authors": [
+      "Kuutti Siitonen"
+    ],
+    "source": "Poly Haven",
+    "url": "https://polyhaven.com/a/painted_wooden_chair_01",
+    "license": "CC0-1.0"
+  },
+  {
+    "id": "painted_wooden_table",
+    "title": "Painted Wooden Table",
+    "authors": [
+      "Kirill Sannikov"
+    ],
+    "source": "Poly Haven",
+    "url": "https://polyhaven.com/a/painted_wooden_table",
+    "license": "CC0-1.0"
+  },
+  {
+    "id": "plastic_monobloc_chair_01",
+    "title": "Plastic Monobloc Chair 01",
+    "authors": [
+      "Kuutti Siitonen"
+    ],
+    "source": "Poly Haven",
+    "url": "https://polyhaven.com/a/plastic_monobloc_chair_01",
+    "license": "CC0-1.0"
+  },
+  {
     "id": "ar181",
     "title": "AR-181",
     "authors": [
