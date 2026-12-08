@@ -66,6 +66,37 @@ Samma platser och mätmetod som fas 8 (alla pass, 30 bildrutor, spelet startat p
 - **NPC-modeller** byggs på 22–50 ms första gången per utseende (300 ms för den allra första,
   inklusive uppvärmning) och cachas sedan.
 
+## Efter fas 10 (realistisk grafik)
+
+Fas 9 (main) och fas 10 byggdes och mättes med samma skript och vy: samma fyra platser
+som tidigare, alla pass, medel över 30–60 bildrutor, spelet startat på respektive kvalitet.
+Låg mättes två gånger med alla 97 chunks laddade; Medel och Hög en gång.
+
+| Plats | Låg fas 9 | Låg fas 10 | Medel fas 9 | Medel fas 10 | Hög fas 9 | Hög fas 10 |
+|---|---|---|---|---|---|---|
+| Takbyn | 191 / 70 k | 192 / 67 k | 443 / 359 k | 469 / 340 k | 876 / 992 k | 507 / 508 k |
+| Gamla stan | 201 / 82 k | 205 / 80 k | 312 / 465 k | 317 / 411 k | 841 / 1 619 k | 483 / 843 k |
+| Glasrevet | 86 / 34 k | 85 / 34 k | 176 / 153 k | 173 / 137 k | 321 / 390 k | 197 / 205 k |
+| Rostkrokarna | 107 / 48 k | 108 / 49 k | 177 / 273 k | 194 / 261 k | 375 / 801 k | 235 / 412 k |
+
+(draw calls / trianglar)
+
+- **Hög** har 40 % färre draw calls och ungefär hälften så många trianglar. Möbler och
+  föremål är prototyper som batchas per chunk med bakade detaljer (D132–D134), och SSAO
+  ritar inte längre om scenen för normaler (D130).
+- **Medel** ligger inom ±10 % i draw calls och har 4–12 % färre trianglar.
+- **Låg** har samma draw calls och trianglar som fas 9. Fotoytorna kostar däremot per pixel:
+  i mjukvaru-GL tog en bildruta först 10–37 % längre tid än i fas 9. Efter att Låg slutade
+  läsa ORM-kartan och en brusoktav (D136) är skillnaden 0–16 % (Takbyn 655 → 674 ms,
+  Gamla stan 249 → 276, Glasrevet 280 → 329, Rostkrokarna 257 → 258; mjukvaru-GL, så bara
+  förhållandet säger något). Två texturläsningar per pixel (färg och brus) plus en 1×1-mip
+  är billigt på en mobil-GPU, och bildtakten är fortfarande låst till 30 på mobil (D118).
+- **Nedladdning:** `core` (allt som behövs före första scenen) är 18,1 MB på Hög och 7,2 MB
+  på Låg; JavaScript, CSS och Basis-avkodaren är 3,2 MB. Totalt 21,3 MB på Hög, under 25 MB.
+  Inga zongrupper används ännu, så totalen är densamma (budget 200 MB).
+- **Låg hämtar bara det Låg använder:** Poly Haven-möblerna (bara Medel/Hög) och
+  fotodetaljatlasen hoppas över, och texturerna är högst 1024 px.
+
 ## Vad som ändrades (fas 6)
 
 - **Vattenytans rutnät byggs om när kvaliteten ändras.** Tidigare låg Hög-rutnätet
