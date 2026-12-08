@@ -240,15 +240,24 @@ export function woodStock(b: Bench, at: V3, drop = 0): void {
   clamp(b, [at[0], at[1] - 0.04 + drop, at[2] + 0.012], [0, 0, 1], 0.018, { housing: [1, 0, 0] });
 }
 
-/** Spring-damped recoil stock: tubes, a spring and the scanned butt pad. */
+/**
+ * Spring-damped recoil stock: a buffer block bolted to the back of the
+ * receiver, two guide tubes and a top spine running into the scanned butt pad,
+ * and a spring on a centre rod. `at` is the rear face of the receiver at the bore line.
+ */
 export function recoilStock(b: Bench, at: V3): void {
   const met = b.on('metal');
-  for (const y of [0, -0.05]) zrod(met, at[0], at[1] + y, at[2], at[2] + 0.2, 0.0065, 0.0065, '#4a4d4f', b.n(10));
-  zrod(met, at[0], at[1] - 0.025, at[2] + 0.02, at[2] + 0.17, 0.0085, 0.0085, '#3a3c3e', b.n(12));
-  if (b.fp) sweep(met, helix([at[0], at[1] - 0.025, at[2] + 0.08], [0, 0, 1], 0.012, 0.08, 7, 8), 0.0018, '#b8b8b0', 5, 1);
+  const L = 0.11; // buffer block to the front of the butt
+  // Buffer block: overlaps the receiver by a centimetre so the stock never floats.
+  met.rbox(at[0], at[1] - 0.025, at[2] + 0.012, 0.03, 0.072, 0.044, 0.004, '#3a3c3e', {}, 1);
+  for (const y of [0, -0.05]) zrod(met, at[0], at[1] + y, at[2] + 0.02, at[2] + L + 0.03, 0.0065, 0.0065, '#4a4d4f', b.n(10));
+  // Top spine from the block into the butt.
+  met.rbox(at[0], at[1] + 0.012, at[2] + (L + 0.03) / 2, 0.016, 0.012, L + 0.05, 0.003, '#2e302c', {}, 1);
+  zrod(met, at[0], at[1] - 0.025, at[2] + 0.03, at[2] + L + 0.02, 0.0085, 0.0085, '#3a3c3e', b.n(12));
+  if (b.fp) sweep(met, helix([at[0], at[1] - 0.025, at[2] + 0.036], [0, 0, 1], 0.012, L - 0.03, 5, 8), 0.0018, '#b8b8b0', 5, 1);
   // ar_butt spans z 0.291 … 0.469, y −0.056 … 0.117.
-  b.part('ar_butt', { at: [at[0], at[1] - 0.055, at[2] + 0.2 - 0.291], tint: '#2e302c' });
-  b.on('rubber').rbox(at[0], at[1] - 0.025, at[2] + 0.385, 0.05, 0.15, 0.014, 0.005, COL.rubber, {}, 1);
+  b.part('ar_butt', { at: [at[0], at[1] - 0.055, at[2] + L - 0.291], tint: '#2e302c' });
+  b.on('rubber').rbox(at[0], at[1] - 0.025, at[2] + L + 0.185, 0.05, 0.15, 0.014, 0.005, COL.rubber, {}, 1);
 }
 
 /** Brass shims, adjusting screws and a dial on a receiver side (calibrated). */

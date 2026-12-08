@@ -122,8 +122,13 @@ function pipePistol(b: Bench): void {
     tape(b, [-0.048, 0.0, -0.07], [0, 0, -1], 0.031, 0.012, COL.tapeRed);
   }
   if (b.has('braceStock')) {
-    for (const s of [-1, 1]) sweep(met, [P(s * 0.012, -0.12, 0.18), P(s * 0.014, -0.11, 0.26), P(s * 0.014, -0.085, 0.34)], 0.0035, '#3a3c3a', b.n(8), 8);
-    b.part('ar_butt', { at: [0, -0.114, 0.116], scale: 0.8, tint: '#2c2e2a' });
+    // Brace: the sci-fi butt pad (×0.8, z 0.233 … 0.375) hung behind the grip on a
+    // steel strap bolted into the frame and a strut from the grip heel.
+    b.part('ar_butt', { at: [0, -0.094, 0.007], scale: 0.8, tint: '#2c2e2a' });
+    met.rbox(0, -0.008, 0.195, 0.014, 0.012, 0.13, 0.003, '#3a3c3a', {}, 1);
+    for (const z of [0.15, 0.255]) screw(met, [0.0075, -0.008, z], [1, 0, 0], 0.0026);
+    rod(met, [0, -0.13, 0.2], [0, -0.115, 0.26], 0.0055, 0.0055, '#3a3c3a', b.n(8));
+    b.on('metal').rbox(0, -0.13, 0.203, 0.02, 0.014, 0.016, 0.003, '#4a4c48', {}, 1);
   }
   if (!sightMods(b, [0, R, -0.03])) b.sight = R + 0.011;
   triggerGroup(met, T, '#4a4a44', false);
@@ -177,7 +182,8 @@ function rivetPistol(b: Bench): void {
 function plasmaPistol(b: Bench): void {
   const pla = b.on('plastic'),
     met = b.on('metal');
-  const GP: V3 = [0, -0.09, 0.04];
+  // Grip top seated 5 mm into the shell's underside.
+  const GP: V3 = [0, -0.082, 0.04];
   const T = b.grip(GP, 0.28);
   slab(pla, roundPoly([[-0.13, -0.026], [-0.13, 0.024], [-0.05, 0.04, 0.03], [0.06, 0.036, 0.02], [0.08, 0.012], [0.07, -0.03], [0.0, -0.034]], 0.01), 0, 0.056, COL.white, 0.012);
   slabGrip(b, GP, 0.28, '#2c3236');
@@ -235,9 +241,11 @@ function longStock(b: Bench, wristY = 0, at = 0.149): { GP: V3; rake: number; pi
 function huntingRifle(b: Bench): void {
   b.fpShift = [0, 0, -0.13];
   const f = sawn(b);
-  b.part('sg_barrel', { scale: [1, 1, f] });
-  b.part('sg_forend', { scale: [1, 1, f] });
-  if (f < 1) tape(b, [0, 0, -0.625 * f + 0.02], [0, 0, -1], 0.0135, 0.016, COL.tapeRed);
+  // Sawn off at the muzzle: scale about the breech (z 0.031) so the barrel stays in the receiver.
+  const bz = 0.031 * (1 - f);
+  b.part('sg_barrel', { at: [0, 0, bz], scale: [1, 1, f] });
+  b.part('sg_forend', { at: [0, 0, bz], scale: [1, 1, f] });
+  if (f < 1) tape(b, [0, 0, -0.625 * f + bz + 0.02], [0, 0, -1], 0.0135, 0.016, COL.tapeRed);
   const met = b.on('metal'),
     pnt = b.on('paint');
   // Bolt action: a steel tube receiver bedded in a wood block where the lock was.
@@ -280,7 +288,7 @@ function huntingRifle(b: Bench): void {
     sweep(b.on('cloth'), [[0.02, -0.03, 0.16], [0.03, -0.07, 0.18], [0.028, -0.1, 0.2]], 0.0016, '#8a2a1e', 5, 6);
     b.on('plastic').sphere(0.028, -0.104, 0.2, 0.007, '#d8d0b8', { scale: [0.6, 1.4, 0.6] }, 8);
   }
-  muzzleMods(b, [0, 0, -0.625 * f], 0.0125);
+  muzzleMods(b, [0, 0, -0.625 * f + bz], 0.0125);
 }
 
 /**
@@ -292,15 +300,17 @@ function shotgun(b: Bench): void {
   b.fpShift = [0, 0, -0.12];
   const f = sawn(b, 0.55);
   const D = 0.031;
-  b.part('sg_barrel', { scale: [1, 1, f] });
-  b.part('sg_barrel', { at: [0, -D, 0], scale: [-1, 1, f] });
-  b.part('sg_forend', { at: [0, -D + 0.002, 0.0], scale: [1.25, 1.1, f * 0.75] });
+  // Sawn off at the muzzle: scale about the breech (z 0.031) so the barrels stay in the lock.
+  const bz = 0.031 * (1 - f);
+  b.part('sg_barrel', { at: [0, 0, bz], scale: [1, 1, f] });
+  b.part('sg_barrel', { at: [0, -D, bz], scale: [-1, 1, f] });
+  b.part('sg_forend', { at: [0, -D + 0.002, 0.031 * 0.75 * (1 - f)], scale: [1.25, 1.1, f * 0.75] });
   b.part('sg_lock', { at: [0, -0.004, 0] });
   const met = b.on('metal');
   // Solder rib between the barrels and bands round both.
   for (const s of [-1, 1]) met.rbox(s * 0.0085, -D / 2, -0.3 * f, 0.004, 0.012, 0.6 * f, 0.001, '#3a3c3a', {}, 1);
   for (const z of [-0.08, -0.52 * f]) ring(met, [0, -D / 2, z], [0, 0, 1], 0.017, 0.0022, b.unique ? COL.brass : '#7a7c76', b.n(18), [1.05, 1.95, 2.2]);
-  if (f < 1) tape(b, [0, -D / 2, -0.625 * f + 0.03], [0, 0, -1], 0.022, 0.02, COL.tapeRed);
+  if (f < 1) tape(b, [0, -D / 2, -0.625 * f + bz + 0.03], [0, 0, -1], 0.022, 0.02, COL.tapeRed);
   let GP: V3, rake: number;
   if (b.has('fullStock')) {
     const st = longStock(b, -0.004, 0.149);
@@ -333,7 +343,7 @@ function shotgun(b: Bench): void {
     tape(b, [0, -D / 2, -0.2 * f], [0, 0, -1], 0.024, 0.02, '#c8a020');
   }
   // Muzzle devices cover both bores.
-  const mz = -0.625 * f;
+  const mz = -0.625 * f + bz;
   if (b.has('longBarrel')) {
     for (const y of [0, -D]) zrod(met, 0, y, mz + 0.015, mz - 0.14, 0.012, 0.0115, COL.galv, b.n(14));
     clamp(b, [0, -D / 2, mz - 0.07], [0, 0, 1], 0.026);

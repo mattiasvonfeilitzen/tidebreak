@@ -24,6 +24,8 @@ export { RECIPES, HOLD };
 export interface BuiltWeapon extends ViewModel {
   /** Library parts used. */
   parts: string[];
+  /** Real bounds of every placed part, in the same space as the group. */
+  placed: { id: string; box: THREE.Box3 }[];
   /** Mod visuals the recipe handled. */
   handled: Set<string>;
 }
@@ -39,7 +41,7 @@ export function buildWeapon(model: string, visuals: readonly string[], o: { lod:
   } finally {
     vm = b.finish();
   }
-  return { ...vm, parts: b.parts, handled: b.handled };
+  return { ...vm, parts: b.parts, placed: b.placed, handled: b.handled };
 }
 
 /** True once the first-person part library is loaded. */

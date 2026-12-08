@@ -67,6 +67,8 @@ export class Bench {
   readonly extra: Record<string, THREE.Object3D> = {};
   /** Library parts placed (for budgets and tests). */
   readonly parts: string[] = [];
+  /** Where each placed part ended up: its real bounds in weapon space (tests check that nothing floats). */
+  readonly placed: { id: string; box: THREE.Box3 }[] = [];
   /** First-person offset of the whole build (guns whose grip sits far back). */
   fpShift: V3 | null = null;
   /** Mod visuals the recipe asked for and found. */
@@ -150,6 +152,9 @@ export class Bench {
     _m.compose(_p.set(...(o.at ?? [0, 0, 0])), _q.setFromEuler(_e.set(...(o.rot ?? [0, 0, 0]))), _s);
     const mirror = _m.determinant() < 0;
     const into = o.into ?? this.g;
+    const box = new THREE.Box3(new THREE.Vector3(...info.min), new THREE.Vector3(...info.max)).applyMatrix4(_m);
+    if (into !== this.g) box.translate(into.position);
+    this.placed.push({ id, box });
     const node = this.lib?.getObjectByName(id);
     if (node) {
       node.traverse((c) => {
@@ -193,6 +198,7 @@ export class Bench {
         c.position.add(d);
         (c.userData.rest as THREE.Vector3 | undefined)?.add(d);
       }
+      for (const p of this.placed) p.box.translate(d);
       this.muzzle = [this.muzzle[0] + d.x, this.muzzle[1] + d.y, this.muzzle[2] + d.z];
     }
     const muzzle = new THREE.Object3D();
