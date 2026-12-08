@@ -5,7 +5,14 @@
  *
  * The same shader (with ENV_MAP defined) renders into the image-based-lighting
  * cube map: there the ground below the horizon is a dark wet grey instead of
- * fog, so things are lit from above, not from a glowing floor.
+ * fog, so things are lit from above, not from a glowing floor. When the
+ * Poly Haven HDRIs have loaded, their radiance pattern (cloud banks, bright
+ * horizon, the glow around the sun, city light under a night overcast) is
+ * laid over the procedural sky: each photo is normalised to mean 1 and
+ * rotated so its sun sits where ours is, then multiplies the procedural
+ * colour – so time of day, storms and fog keep driving the overall light,
+ * and the photographs add the realistic distribution. Indoors and underwater
+ * the environment map becomes a dim room or the water column instead.
  */
 import * as THREE from 'three';
 
@@ -18,12 +25,40 @@ export type SkyUniforms = {
   uNight: { value: number };
   uStorm: { value: number };
   uTime: { value: number };
+  /** Equirect HDRIs: overcast day, dusk, night overcast, storm (null until loaded). */
+  uHdri0: { value: THREE.Texture | null };
+  uHdri1: { value: THREE.Texture | null };
+  uHdri2: { value: THREE.Texture | null };
+  uHdri3: { value: THREE.Texture | null };
+  /** Blend weight of each HDRI (sum ≤ 1; the rest stays purely procedural). */
+  uHdriW: { value: THREE.Vector4 };
+  /** 1 / mean upper-hemisphere luminance of each HDRI. */
+  uHdriNorm: { value: THREE.Vector4 };
+  /** Azimuth rotation (radians) that puts each HDRI's sun on ours. */
+  uHdriRot: { value: THREE.Vector4 };
+  /** Environment map mode: 0 outdoors, 1 indoors, 2 underwater. */
+  uEnvMode: { value: number };
+  /** Underwater: colour of the water column. */
+  uWaterCol: { value: THREE.Color };
 };
 
 const FRAG = /* glsl */ `
   uniform vec3 uZenith, uHorizon, uFog, uSunDir, uSunColor;
   uniform float uNight, uStorm, uTime;
   varying vec3 vDir;
+#ifdef ENV_MAP
+  uniform sampler2D uHdri0, uHdri1, uHdri2, uHdri3;
+  uniform vec4 uHdriW, uHdriNorm, uHdriRot;
+  uniform float uEnvMode;
+  uniform vec3 uWaterCol;
+  vec3 hdri(sampler2D t, vec3 d, float rot, float norm) {
+    float c = cos(rot), s = sin(rot);
+    d = vec3(c * d.x - s * d.z, d.y, s * d.x + c * d.z);
+    vec2 uv = vec2(atan(d.z, d.x) * 0.15915494 + 0.5, asin(clamp(d.y, -1.0, 1.0)) * 0.31830989 + 0.5);
+    // Clamp the photographed sun: the directional light already carries it.
+    return min(texture2D(t, uv).rgb * norm, vec3(6.0));
+  }
+#endif
   float hash(vec3 p){ p = fract(p*0.3183099+.1); p*=17.0; return fract(p.x*p.y*p.z*(p.x+p.y+p.z)); }
   float hash2(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
   float noise(vec2 p){
@@ -73,8 +108,30 @@ const FRAG = /* glsl */ `
     // horizon haze blends into fog colour
     col = mix(col, uFog, haze * 0.85);
 #ifdef ENV_MAP
+    float wsum = dot(uHdriW, vec4(1.0));
+    if (wsum > 0.001) {
+      // Photographed radiance pattern (mean 1) laid over the procedural colour.
+      vec3 dd = vec3(d.x, max(d.y, 0.02), d.z);
+      vec3 hp = vec3(0.0);
+      if (uHdriW.x > 0.0) hp += hdri(uHdri0, dd, uHdriRot.x, uHdriNorm.x) * uHdriW.x;
+      if (uHdriW.y > 0.0) hp += hdri(uHdri1, dd, uHdriRot.y, uHdriNorm.y) * uHdriW.y;
+      if (uHdriW.z > 0.0) hp += hdri(uHdri2, dd, uHdriRot.z, uHdriNorm.z) * uHdriW.z;
+      if (uHdriW.w > 0.0) hp += hdri(uHdri3, dd, uHdriRot.w, uHdriNorm.w) * uHdriW.w;
+      hp /= wsum;
+      float hl = max(dot(hp, vec3(0.2126, 0.7152, 0.0722)), 1e-3);
+      vec3 photo = col * hl * mix(vec3(1.0), hp / hl, 0.4);
+      col = mix(col, photo, min(wsum, 1.0));
+    }
     // wet street and black water below the horizon
     if (h < 0.0) col = mix(uFog * 0.45, uZenith * 0.2 + uFog * 0.15, smoothstep(0.0, -0.4, h));
+    if (uEnvMode > 1.5) {
+      // Underwater: Snell's window overhead, the murk all around, black below.
+      float up = smoothstep(-0.2, 1.0, d.y);
+      col = uWaterCol * (0.25 + 1.6 * up * up) + uSunColor * pow(max(d.y, 0.0), 12.0) * 0.4 * (1.0 - uNight);
+    } else if (uEnvMode > 0.5) {
+      // Indoors: a dim room – lighter ceiling and walls, dark floor.
+      col = vec3(0.07, 0.075, 0.075) * (0.6 + 0.6 * smoothstep(-0.6, 0.8, d.y));
+    }
 #else
     if (h < 0.0) col = uFog;
 #endif
@@ -96,6 +153,15 @@ export class Sky {
     uNight: { value: 0 },
     uStorm: { value: 0 },
     uTime: { value: 0 },
+    uHdri0: { value: null },
+    uHdri1: { value: null },
+    uHdri2: { value: null },
+    uHdri3: { value: null },
+    uHdriW: { value: new THREE.Vector4(0, 0, 0, 0) },
+    uHdriNorm: { value: new THREE.Vector4(1, 1, 1, 1) },
+    uHdriRot: { value: new THREE.Vector4(0, 0, 0, 0) },
+    uEnvMode: { value: 0 },
+    uWaterCol: { value: new THREE.Color('#0b2b2a') },
   };
 
   constructor() {

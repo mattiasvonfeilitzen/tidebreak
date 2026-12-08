@@ -1,14 +1,17 @@
 /**
  * Meshes for loose items and set-dressing goods (ChunkCtx.item / decor).
  * Each chunk, floater or interior gets one PickupLayer: the item models of
- * everything not yet taken, merged into one mesh per surface class. Taking an
- * item rebuilds the layer (a few hundred small models – well under a
- * millisecond for the merge).
+ * everything not yet taken, as prototype instances (render/instancing.ts) –
+ * merged into one mesh per material (one for all baked items), or, for items
+ * that repeat a lot, instances of a region-wide InstancedMesh. Taking an item
+ * rebuilds the layer (a few hundred small models – well under a millisecond).
  */
 import * as THREE from 'three';
-import { GeoBuilder } from '../render/GeoBuilder';
 import { modelMaterial } from '../render/materials';
 import type { PickupSpec } from './ChunkCtx';
+import { sourcedProto, type Proto } from '../render/protos';
+import { buildBatches, type Instance, type RegionInstances } from '../render/instancing';
+import { weaponGroundModel } from '../render/weapons';
 
 /** Item model provider: geometry per surface class in local item space (render/models/items.ts). */
 export type ItemPartsFn = (id: string) => ReadonlyMap<string, THREE.BufferGeometry>;
@@ -56,20 +59,29 @@ export function itemMaterial(kind: string): THREE.Material {
   return m;
 }
 
-const _m = new THREE.Matrix4();
-const _q = new THREE.Quaternion();
-const _p = new THREE.Vector3();
-const _s = new THREE.Vector3(1, 1, 1);
-const UP = new THREE.Vector3(0, 1, 0);
+/** Item prototype (geometry comes from the item model cache). */
+export function itemProto(item: string): Proto {
+  return sourcedProto(`item:${item}`, () => (partsFn ? partsFn(item) : EMPTY));
+}
+const EMPTY: ReadonlyMap<string, THREE.BufferGeometry> = new Map();
 
 export class PickupLayer {
   readonly group = new THREE.Group();
   private meshes: THREE.Mesh[] = [];
+  /** Ground weapon models (shared geometry; only the clones are removed). */
+  private models: THREE.Object3D[] = [];
 
+  /**
+   * @param region  shared instancer for items that repeat (static chunks only;
+   *                floaters and interiors batch everything under `parent`)
+   * @param owner   key of this layer in the region instancer
+   */
   constructor(
     parent: THREE.Object3D,
     readonly specs: PickupSpec[],
     private hidden: (id: string) => boolean,
+    private region?: RegionInstances,
+    private owner?: string,
   ) {
     this.group.name = 'pickups';
     parent.add(this.group);
@@ -80,30 +92,27 @@ export class PickupLayer {
   rebuild(): void {
     this.clearMeshes();
     if (!partsFn) return;
-    const builders = new Map<string, GeoBuilder>();
+    const list: Instance[] = [];
     for (const sp of this.specs) {
       if (!sp.decor && this.hidden(sp.id)) continue;
-      _q.setFromAxisAngle(UP, sp.yaw);
-      _p.set(sp.x, sp.y, sp.z);
-      _m.compose(_p, _q, _s);
-      for (const [kind, g] of partsFn(sp.item)) {
-        let b = builders.get(kind);
-        if (!b) builders.set(kind, (b = new GeoBuilder()));
-        b.append(g, _m);
+      // Weapons on the ground use the kitbashed part library once it has loaded.
+      const gun = weaponGroundModel(sp.item);
+      if (gun) {
+        gun.position.set(sp.x, sp.y, sp.z);
+        gun.rotation.y = sp.yaw;
+        this.group.add(gun);
+        this.models.push(gun);
+        continue;
       }
+      list.push({ proto: itemProto(sp.item), x: sp.x, y: sp.y, z: sp.z, yaw: sp.yaw, tint: 1, id: sp.decor ? undefined : sp.id });
     }
-    for (const [kind, b] of builders) {
-      if (b.empty) continue;
-      const mesh = new THREE.Mesh(b.build(), itemMaterial(kind));
-      mesh.matrixAutoUpdate = false;
-      mesh.receiveShadow = true;
-      mesh.renderOrder = kind === 'glass' ? 2 : 0;
-      this.group.add(mesh);
-      this.meshes.push(mesh);
-    }
+    this.meshes = buildBatches(list, { material: itemMaterial, castShadow: () => false, receiveShadow: true, region: this.region, owner: this.owner });
+    for (const m of this.meshes) this.group.add(m);
   }
 
   private clearMeshes(): void {
+    for (const m of this.models) this.group.remove(m);
+    this.models = [];
     for (const m of this.meshes) {
       m.geometry.dispose();
       this.group.remove(m);
@@ -113,6 +122,7 @@ export class PickupLayer {
 
   dispose(): void {
     this.clearMeshes();
+    if (this.owner) this.region?.remove(this.owner);
     this.group.removeFromParent();
   }
 }

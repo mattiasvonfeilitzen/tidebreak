@@ -8,13 +8,13 @@
  */
 import * as THREE from 'three';
 import { GeoBuilder, type Xform } from '../GeoBuilder';
-import type { ModelSurface } from '../materials';
-import { Acc, mix, shade, type Kit, type V3 } from './sculpt';
+import { Acc, Kit, mix, shade, type V3 } from './sculpt';
+import type { Wear } from './wear';
 
 /** How an outfit is cut: materials, coat length, sleeves, straps and kit. */
 export interface Style {
-  top: ModelSurface;
-  bottom: ModelSurface;
+  top: Wear;
+  bottom: Wear;
   /** Coat tails below the hips (m). */
   coat?: number;
   rolled?: boolean;
@@ -96,35 +96,90 @@ function rbox(B: GeoBuilder, x: number, y: number, z: number, w: number, h: numb
   B.geo(UNIT_BOX, x, y, z, color, { ...t, scale: [s[0] * w, s[1] * h, s[2] * d] });
 }
 
+// ------------------------------------------------------------ proportions
+
+/**
+ * Adult proportions (a man at body scale 1, about 1.78 m and 7.5 heads;
+ * women are the same frame at `FEMALE_SCALE` with their own widths):
+ * hip joints 0.95 m, shoulder joints 1.42 m and 0.37 m apart, elbows 1.11 m,
+ * wrists 0.86 m, fingertips 0.68 m, chin 1.54 m. Pivots: the torso and legs
+ * hang from the hip joints, the arms from the shoulder joints, the head from
+ * the base of the neck.
+ */
+export const HIP_Y = 0.95;
+/** Shoulder joint in the torso frame, by sex. */
+export const SHOULDER = { m: [0.185, 0.468], f: [0.167, 0.462] } as const;
+/** Neck joint (head pivot) in the torso frame. */
+export const NECK_Y = 0.522;
+/** Leg pivots off the centre line, by sex. */
+export const HIP_X = { m: 0.09, f: 0.097 } as const;
+/** Women: the whole frame scaled (≈ 1.65 m at height 1). */
+export const FEMALE_SCALE = 0.93;
+/** Arm length from the old short-armed rig to real proportions (elbow −0.315, wrist −0.56). */
+const AL = 1.087;
+/** Wrist in the arm frame. */
+export const WRIST_Y = -0.515 * AL;
+/** Hand scale about the wrist (hand 0.19 m from wrist to fingertip). */
+const HS = 1.14;
+/** Where the palm closes round a grip, in the arm frame. */
+export const GRIP_Y = WRIST_Y + (-0.575 + 0.515) * HS;
+
+/**
+ * Garments are drawn in a design frame (belt at 0.068, chest 0.43, shoulder
+ * line 0.5, collar 0.615); this maps its heights onto the torso, whose neck
+ * sits lower than the design frame's.
+ */
+const TY: [number, number][] = [
+  [-2, -2],
+  [0.14, 0.14],
+  [0.25, 0.24],
+  [0.35, 0.33],
+  [0.43, 0.4],
+  [0.5, 0.455],
+  [0.545, 0.495],
+  [0.582, 0.525],
+  [0.615, 0.552],
+  [0.8, 0.72],
+];
+export function ty(y: number): number {
+  if (y <= TY[0]![0]) return y;
+  for (let i = 0; i < TY.length - 1; i++) {
+    const [a, A] = TY[i]!,
+      [b, B] = TY[i + 1]!;
+    if (y <= b) return A + ((B - A) * (y - a)) / (b - a);
+  }
+  return TY[TY.length - 1]![1] + (y - TY[TY.length - 1]![0]);
+}
+
 // ------------------------------------------------------------------ torso
 
-/** Torso cross-sections: [y, half width, front depth, back depth, squareness]. */
+/** Torso cross-sections in the design frame: [y, half width, front depth, back depth, squareness]. */
 type Sec = [number, number, number, number, number];
 const MALE: Sec[] = [
-  [-0.15, 0.13, 0.08, 0.095, 2.2],
-  [-0.06, 0.168, 0.097, 0.115, 2.4],
-  [0.04, 0.164, 0.094, 0.1, 2.4],
-  [0.14, 0.154, 0.099, 0.09, 2.3],
-  [0.25, 0.167, 0.11, 0.094, 2.3],
-  [0.35, 0.182, 0.122, 0.1, 2.4],
-  [0.43, 0.191, 0.12, 0.105, 2.6],
-  [0.5, 0.196, 0.098, 0.1, 2.8],
-  [0.545, 0.152, 0.074, 0.084, 2.5],
-  [0.582, 0.096, 0.06, 0.068, 2.2],
-  [0.615, 0.062, 0.05, 0.054, 2],
+  [-0.15, 0.125, 0.08, 0.095, 2.2],
+  [-0.06, 0.163, 0.096, 0.112, 2.4],
+  [0.04, 0.156, 0.09, 0.098, 2.4],
+  [0.14, 0.144, 0.094, 0.088, 2.3],
+  [0.25, 0.152, 0.104, 0.09, 2.3],
+  [0.35, 0.162, 0.116, 0.097, 2.4],
+  [0.43, 0.168, 0.116, 0.102, 2.6],
+  [0.5, 0.172, 0.096, 0.1, 2.8],
+  [0.545, 0.13, 0.07, 0.086, 2.5],
+  [0.582, 0.083, 0.05, 0.076, 2.2],
+  [0.615, 0.057, 0.04, 0.064, 2],
 ];
 const FEMALE: Sec[] = [
-  [-0.15, 0.135, 0.08, 0.1, 2.2],
-  [-0.06, 0.178, 0.095, 0.122, 2.4],
-  [0.04, 0.168, 0.09, 0.1, 2.4],
-  [0.14, 0.14, 0.088, 0.085, 2.2],
-  [0.25, 0.152, 0.098, 0.088, 2.2],
-  [0.35, 0.167, 0.105, 0.094, 2.3],
-  [0.43, 0.175, 0.1, 0.098, 2.5],
-  [0.5, 0.18, 0.09, 0.094, 2.7],
-  [0.545, 0.14, 0.07, 0.078, 2.4],
-  [0.582, 0.09, 0.056, 0.062, 2.2],
-  [0.615, 0.056, 0.046, 0.05, 2],
+  [-0.15, 0.135, 0.082, 0.102, 2.2],
+  [-0.06, 0.186, 0.098, 0.124, 2.4],
+  [0.04, 0.168, 0.09, 0.102, 2.4],
+  [0.14, 0.132, 0.085, 0.082, 2.2],
+  [0.25, 0.142, 0.094, 0.085, 2.2],
+  [0.35, 0.152, 0.1, 0.09, 2.3],
+  [0.43, 0.156, 0.098, 0.094, 2.5],
+  [0.5, 0.158, 0.086, 0.092, 2.7],
+  [0.545, 0.12, 0.066, 0.078, 2.4],
+  [0.582, 0.076, 0.048, 0.066, 2.2],
+  [0.615, 0.051, 0.038, 0.058, 2],
 ];
 
 /** Catmull-Rom through the sections at height y. */
@@ -147,14 +202,15 @@ function section(secs: Sec[], y: number): [number, number, number, number] {
   return out;
 }
 
-/** Point and outward normal on the torso at height y and angle a (0 = front, +π/2 = +X), `out` metres off the body. */
+/** Point and outward normal on the torso at design height y and angle a (0 = front, +π/2 = +X), `out` metres off the body. */
 export function onBody(c: BodyCtx, y: number, a: number, out = 0): { p: V3; n: V3 } {
   const [hw0, zf0, zb0, n] = section(c.fem ? FEMALE : MALE, y);
   const b = c.build;
   const belly = b > 0 ? b * gauss(y - 0.17, 0.12) : 0;
-  const hw = hw0 * (1 + 0.06 * b + 0.05 * belly),
-    zf = zf0 * (1 + 0.05 * b + 0.22 * belly),
-    zb = zb0 * (1 + 0.04 * b);
+  // Heavier builds widen mostly at the waist and belly, slim ones everywhere a little.
+  const hw = hw0 * (1 + 0.07 * b + 0.07 * belly),
+    zf = zf0 * (1 + 0.05 * b + 0.26 * belly),
+    zb = zb0 * (1 + 0.05 * b);
   const s = Math.sin(a),
     co = Math.cos(a);
   const e = 2 / n;
@@ -183,7 +239,7 @@ export function onBody(c: BodyCtx, y: number, a: number, out = 0): { p: V3; n: V
   d += 0.012 * gauss(ax - 0.06, 0.05) * gauss(y + 0.07, 0.05) * back;
   x += nx * d;
   z += nz * d;
-  return { p: [x, y, z], n: [nx, 0, nz] };
+  return { p: [x, ty(y), z], n: [nx, 0, nz] };
 }
 
 /** Yaw that turns +Z onto a surface normal. */
@@ -192,7 +248,7 @@ const yawOf = (n: V3) => Math.atan2(n[0], n[2]);
 /** Garment loft over the torso from y0 to y1; `out` offset, `fold` adds wrinkles. */
 function torsoLoft(c: BodyCtx, ys: number[], out: (y: number, a: number) => number, color: (y: number, a: number, fold: number) => THREE.Color, fold = 1, closeBottom = false): Acc {
   const A = new Acc();
-  const around = GeoBuilder.seg(28, 14);
+  const around = GeoBuilder.seg(28, 12);
   const rings: V3[][] = [];
   const cols: THREE.Color[][] = [];
   for (const y of ys) {
@@ -223,7 +279,7 @@ function torsoLoft(c: BodyCtx, ys: number[], out: (y: number, a: number) => numb
 
 /** Evenly spaced heights with extra rows where the shape turns. */
 function heights(y0: number, y1: number, step: number, extra: number[] = []): number[] {
-  const s = GeoBuilder.detail ? step : step * 1.8;
+  const s = GeoBuilder.detail ? step : step * 2.2;
   const out: number[] = [];
   for (let y = y0; y < y1 - s * 0.4; y += s) out.push(y);
   out.push(y1);
@@ -253,6 +309,8 @@ function along(a0: [number, number], a1: [number, number], n: number): [number, 
 }
 
 const HEM = 0.0035;
+/** Woven garments (shirts tuck in, trousers hang over the boots). */
+const FABRIC: ReadonlySet<Wear> = new Set(['cloth', 'canvas', 'twill', 'denim', 'knit']);
 
 export function torsoParts(k: Kit, c: BodyCtx, outfit: string): void {
   const { fit, st } = c;
@@ -276,7 +334,7 @@ export function torsoParts(k: Kit, c: BodyCtx, outfit: string): void {
   );
   k.mesh(bot, pants);
   // Jacket or shirt: a shirt is tucked in at the belt, jackets cover the hips.
-  const tucked = !st.coat && !st.plate && top === 'cloth' && !st.apron;
+  const tucked = !st.coat && !st.plate && FABRIC.has(top) && !st.apron;
   const hem = tucked ? 0.055 : -0.06;
   const thick = (y: number) => 0.008 + Math.max(0, 0.04 - y) * 0.35;
   const shirt = torsoLoft(
@@ -371,7 +429,7 @@ export function torsoParts(k: Kit, c: BodyCtx, outfit: string): void {
       Array.from({ length: cols }, (_, j) => onBody(c, y, 0.95 - (j / (cols - 1)) * 1.9, thick(y) + 0.0045).p),
     );
     wc.grid(wcRings, (_i, j) => col(shade(fit.acc, 0.7), 1 + 0.05 * Math.sin(j * 2.1)), true, true);
-    k.mesh('cloth', wc);
+    k.mesh('twill', wc);
     for (let y = 0.42; y > 0.06; y -= 0.06) {
       const { p, n } = onBody(c, y, 0, thick(y) + 0.008);
       k.on('metal').tube(p[0], p[1], p[2], 0.0055, 0.0055, 0.003, '#c8a860', { rot: [Math.PI / 2, yawOf(n), 0] }, 8);
@@ -432,21 +490,23 @@ export function torsoParts(k: Kit, c: BodyCtx, outfit: string): void {
 function collar(k: Kit, T: Acc, c: BodyCtx): void {
   const { st, fit } = c;
   const n = GeoBuilder.seg(28, 12);
-  const neckR = c.fem ? 0.056 : 0.064;
+  const neckR = (c.fem ? 0.053 : 0.06) * (1 + 0.06 * c.build);
+  // The neck leans forward from the shoulders: its centre sits behind the chest's.
+  const NZ = -0.012;
   if (st.collar === 'high' || st.hood === 'up') {
     // Stand collar with a little opening at the front.
     const A = new Acc();
     const gap = 0.22;
     const rows: [number, number][] = [
-      [0.575, neckR + 0.012],
-      [0.61, neckR + 0.006],
-      [0.645, neckR + 0.003],
-      [0.652, neckR - 0.002],
-      [0.64, neckR - 0.004],
+      [0.575, neckR + 0.014],
+      [0.61, neckR + 0.008],
+      [0.645, neckR + 0.005],
+      [0.652, neckR],
+      [0.64, neckR - 0.002],
     ];
     const rings = rows.map(([y, r]) => Array.from({ length: n }, (_, j) => {
       const a = gap + (j / (n - 1)) * (Math.PI * 2 - gap * 2);
-      return [Math.sin(a) * r * 1.08, y, Math.cos(a) * r - 0.006] as V3;
+      return [Math.sin(a) * r * 1.08, ty(y), Math.cos(a) * r + NZ] as V3;
     }));
     A.grid(rings, (i) => col(fit.top, i >= 3 ? 0.8 : 0.95), true, false);
     k.mesh(st.top, A);
@@ -466,10 +526,10 @@ function collar(k: Kit, T: Acc, c: BodyCtx): void {
       const r0 = neckR + 0.006,
         r1 = neckR + 0.012,
         r2 = neckR + 0.035 + front * 0.02;
-      rings[0]!.push([s * r0 * 1.1, 0.58, co * r0 - 0.004]);
-      rings[1]!.push([s * r1 * 1.1, 0.628 - front * 0.02, co * r1 - 0.004]);
-      rings[2]!.push([s * (r1 + 0.006) * 1.12, 0.625 - front * 0.024, co * (r1 + 0.006) - 0.002]);
-      rings[3]!.push([s * r2 * 1.15, 0.588 - front * 0.06, co * r2 + front * 0.012]);
+      rings[0]!.push([s * r0 * 1.1, ty(0.58), co * r0 + NZ]);
+      rings[1]!.push([s * r1 * 1.1, ty(0.628 - front * 0.02), co * r1 + NZ]);
+      rings[2]!.push([s * (r1 + 0.006) * 1.12, ty(0.625 - front * 0.024), co * (r1 + 0.006) + NZ + 0.002]);
+      rings[3]!.push([s * r2 * 1.15, ty(0.588 - front * 0.06), co * r2 + front * 0.012 + NZ + 0.004]);
     }
     A.grid(rings, (i) => col(fit.top, i === 3 ? 0.9 : 1.04), true, true);
     A.grid(rings, (i) => col(fit.top, i === 3 ? 0.6 : 0.75), true, false);
@@ -478,7 +538,7 @@ function collar(k: Kit, T: Acc, c: BodyCtx): void {
     // Simple round neckline rib.
     const pts = Array.from({ length: n + 1 }, (_, j) => {
       const a = (j / n) * Math.PI * 2;
-      return [Math.sin(a) * (neckR + 0.004) * 1.1, 0.598, Math.cos(a) * (neckR + 0.004) - 0.004] as V3;
+      return [Math.sin(a) * (neckR + 0.008) * 1.1, ty(0.598), Math.cos(a) * (neckR + 0.008) + NZ] as V3;
     });
     T.sweep(pts, 0.006, shade(fit.top, 0.85), { sides: 5 });
   }
@@ -569,7 +629,7 @@ function scrapArmour(k: Kit, c: BodyCtx): void {
     for (let i = 0; i < 4; i++)
       for (const a of [-0.45, 0, 0.45]) {
         const { p, n: nn } = onBody(c, 0.27 + i * 0.055, a, 0.03);
-        rbox(k.on('rubber'), p[0], p[1], p[2], 0.04, 0.02, 0.012, 0.004, '#242424', { rot: [0, yawOf(nn), 0.3] });
+        rbox(k.on('rubber'), p[0], p[1], p[2], 0.04, 0.02, 0.012, 0.003, '#242424', { rot: [0, yawOf(nn), 0.3] });
       }
   k.mesh('rubber', A);
   // A bent road sign on the back.
@@ -705,14 +765,20 @@ function scarf(k: Kit, c: BodyCtx): void {
   const { fit } = c;
   const A = new Acc();
   const n = GeoBuilder.seg(24, 10);
-  const r = c.fem ? 0.066 : 0.074;
-  const ring = Array.from({ length: n + 1 }, (_, j) => {
-    const a = (j / n) * Math.PI * 2;
-    return [Math.sin(a) * r * 1.12, 0.585 + Math.cos(a) * 0.006, Math.cos(a) * r + 0.004] as V3;
-  });
-  A.sweep(ring, 0.022, (i) => col(fit.acc, 0.92 + 0.12 * Math.sin(i * 1.7)), { sides: 7, flat: 0.55, up: radialUp(ring, 0.004) });
+  const r = (c.fem ? 0.068 : 0.074) * (1 + 0.06 * c.build);
+  // Two turns round the neck, the lower one looser.
+  for (const [y, g, tilt] of [
+    [0.578, 1.12, 0.01],
+    [0.6, 1.0, 0.006],
+  ] as const) {
+    const ring = Array.from({ length: n + 1 }, (_, j) => {
+      const a = (j / n) * Math.PI * 2;
+      return [Math.sin(a) * r * g * 1.06, ty(y) + Math.cos(a) * tilt, Math.cos(a) * r * g - 0.006] as V3;
+    });
+    A.sweep(ring, 0.016, (i) => col(fit.acc, 0.9 + 0.12 * Math.sin(i * 1.7 + y * 50)), { sides: 6, flat: 0.8, up: radialUp(ring, -0.006) });
+  }
   // Knot and two loose ends.
-  const knot: V3 = [0.03, 0.565, r + 0.016];
+  const knot: V3 = [0.03, ty(0.565), r + 0.006];
   A.sweep([knot, [knot[0] + 0.006, knot[1] - 0.008, knot[2] + 0.004]], 0.017, shade(fit.acc, 0.95), { sides: 7 });
   for (const [dx, len] of [
     [0.012, 0.1],
@@ -721,12 +787,13 @@ function scarf(k: Kit, c: BodyCtx): void {
     const ps: V3[] = [];
     for (let i = 0; i < 5; i++) {
       const t = i / 4;
-      const y = knot[1] - 0.01 - t * len;
-      ps.push([knot[0] + dx * t, y, onBody(c, Math.min(0.55, y), 0.1 + dx * 2, 0.02).p[2] + 0.006]);
+      const y = 0.555 - t * len;
+      const q = onBody(c, Math.min(0.55, y), 0.1 + dx * 2, 0.02).p;
+      ps.push([knot[0] + dx * t, q[1], q[2] + 0.006]);
     }
     A.sweep(ps, ps.map((_, i) => 0.019 + i * 0.001), shade(fit.acc, 0.88), { sides: 6, flat: 0.2, up: [0, 0, 1] });
   }
-  k.mesh('cloth', A);
+  k.mesh('knit', A);
 }
 
 function hoodDown(k: Kit, c: BodyCtx): void {
@@ -817,7 +884,7 @@ function shells(k: Kit, c: BodyCtx): void {
 
 function satchel(k: Kit, c: BodyCtx, cross: boolean): void {
   const s = c.st.strap === 'sash' ? 1 : -1;
-  const x = s * 0.205;
+  const x = s * (onBody(c, 0, s * Math.PI * 0.5, 0.03).p[0] * s + 0.035);
   const L = k.on('leather');
   const bag = cross ? '#e0dcd0' : '#5a4632';
   rbox(L, x, 0.0, 0.035, 0.07, 0.16, 0.2, 0.03, bag, { rot: [0, 0, s * 0.06] });
@@ -876,7 +943,7 @@ function armLoft(side: number, y0: number, y1: number, out: number, color: (y: n
       // Biceps in front, forearm muscle on the outside, elbow crease.
       r += muscle * (0.005 * gauss(y + 0.17, 0.06) * Math.max(0, cz) + 0.004 * gauss(y + 0.37, 0.04) * Math.max(0, sx * side) + 0.002 * gauss(y + 0.37, 0.05));
       if (out > 0) r += 0.0018 * Math.sin(a * 5 + y * 60) * gauss(y + 0.29, 0.03);
-      return [sx * r * 0.94, y, fz + cz * r * 1.04] as V3;
+      return [sx * r * 0.94, y * AL, fz + cz * r * 1.04] as V3;
     });
   });
   A.grid(rings, (i, j) => color(ys[i]!, -(j / n) * Math.PI * 2));
@@ -885,7 +952,7 @@ function armLoft(side: number, y0: number, y1: number, out: number, color: (y: n
 
 export function armParts(k: Kit, side: number, c: BodyCtx): void {
   const { fit, st } = c;
-  const R = c.fem ? 0.88 : 1 + 0.05 * c.build;
+  const R = (c.fem ? 0.9 : 1) + 0.05 * c.build;
   const top = st.top;
   const topC = new THREE.Color(fit.top);
   const detail = GeoBuilder.detail;
@@ -900,7 +967,7 @@ export function armParts(k: Kit, side: number, c: BodyCtx): void {
   const ring = (y: number, r: number, fz: number) =>
     Array.from({ length: GeoBuilder.seg(19, 9) }, (_, j) => {
       const a = (j / GeoBuilder.seg(18, 8)) * Math.PI * 2;
-      return [Math.sin(a) * r * 0.94, y, fz + Math.cos(a) * r * 1.04] as V3;
+      return [Math.sin(a) * r * 0.94, y * AL, fz + Math.cos(a) * r * 1.04] as V3;
     });
   if (st.rolled) {
     S.sweep(ring(-0.29, 0.044 * R + 0.009, 0), 0.011, shade(fit.top, 1.06), { sides: 6 });
@@ -911,7 +978,7 @@ export function armParts(k: Kit, side: number, c: BodyCtx): void {
   } else S.sweep(ring(-0.49, 0.034 * R + 0.008, 0.011), 0.007, shade(fit.top, 0.82), { sides: 5 });
   // Elbow patches.
   if (st.patches && !st.rolled) {
-    const p: V3 = [0, -0.29, -0.045 * R - 0.004];
+    const p: V3 = [0, -0.29 * AL, -0.045 * R - 0.004];
     k.on(top).sphere(p[0], p[1], p[2], 0.032, shade(fit.top, 0.75), { scale: [1, 1.3, 0.22] }, 10);
   }
   // Epaulettes with fringe.
@@ -928,25 +995,31 @@ export function armParts(k: Kit, side: number, c: BodyCtx): void {
     const band = ring(-0.12, 0.05 * R + 0.006, 0);
     S.sweep(band, 0.016, st.armband, { sides: 4, flat: 0.25, up: radialUp(band) });
     if (st.armband === '#e8e4dc') {
-      rbox(k.on('paint'), side * 0.057 * R, -0.12, 0, 0.004, 0.022, 0.008, 0.001, '#c83a2a', {});
-      rbox(k.on('paint'), side * 0.057 * R, -0.12, 0, 0.004, 0.008, 0.022, 0.001, '#c83a2a', {});
+      rbox(k.on('paint'), side * 0.057 * R, -0.12 * AL, 0, 0.004, 0.022, 0.008, 0.001, '#c83a2a', {});
+      rbox(k.on('paint'), side * 0.057 * R, -0.12 * AL, 0, 0.004, 0.008, 0.022, 0.001, '#c83a2a', {});
     }
   }
   // Shoulder patch / insignia.
   if (st.patch) {
-    k.on('cloth').sphere(side * 0.056 * R, -0.08, 0.004, 0.024, st.patch, { scale: [0.2, 1.1, 0.9] }, 10);
-    if (detail) k.on('metal').sphere(side * 0.06 * R, -0.08, 0.004, 0.009, '#d8c070', { scale: [0.3, 1, 1] }, 6);
+    k.on('cloth').sphere(side * 0.056 * R, -0.08 * AL, 0.004, 0.024, st.patch, { scale: [0.2, 1.1, 0.9] }, 10);
+    if (detail) k.on('metal').sphere(side * 0.06 * R, -0.08 * AL, 0.004, 0.009, '#d8c070', { scale: [0.3, 1, 1] }, 6);
   }
   if (S.count) k.mesh(top, S);
-  hand(k, side, c, R);
+  // The hand is modelled on the old short rig (wrist at −0.515) and placed and scaled about the real wrist.
+  const hk = new Kit();
+  hand(hk, side, c, R);
+  hk.transferTo(k, HAND_M);
 }
+
+const HAND_M = new THREE.Matrix4().makeTranslation(0, WRIST_Y, 0).multiply(new THREE.Matrix4().makeScale(HS, HS, HS)).multiply(new THREE.Matrix4().makeTranslation(0, 0.515, 0));
 
 /** Hand at the wrist: palm, four curled fingers, thumb; gloved per style. Mitten on Low. */
 function hand(k: Kit, side: number, c: BodyCtx, R: number): void {
   const { st } = c;
   const glove = !!st.gloves;
-  const surf: ModelSurface = glove ? (st.top === 'rubber' ? 'rubber' : 'leather') : 'skin';
-  const hc = glove ? (st.top === 'rubber' ? '#1e2224' : st.top === 'plastic' && st.plate ? '#3a3e42' : '#2a2622') : c.skin;
+  const wet = st.top === 'rubber' || st.top === 'neoprene';
+  const surf: Wear = glove ? (wet ? 'rubber' : 'leather') : 'skin';
+  const hc = glove ? (wet ? '#1e2224' : st.top === 'plastic' && st.plate ? '#3a3e42' : '#2a2622') : c.skin;
   const H = k.on(surf);
   const w = R * (c.fem ? 0.92 : 1);
   // Palm faces the thigh (−X on the right side), thumb forward (+Z).
@@ -997,9 +1070,9 @@ function hand(k: Kit, side: number, c: BodyCtx, R: number): void {
 // ------------------------------------------------------------------ legs
 
 const LEG: [number, number, number][] = [
-  [0.05, 0.072, 0],
-  [0.0, 0.088, 0],
-  [-0.1, 0.084, 0.002],
+  [0.05, 0.07, 0],
+  [0.0, 0.085, 0],
+  [-0.1, 0.081, 0.002],
   [-0.2, 0.077, 0.003],
   [-0.32, 0.067, 0.004],
   [-0.42, 0.058, 0.008],
@@ -1031,7 +1104,7 @@ export function legParts(k: Kit, side: number, c: BodyCtx): void {
   const W = (c.fem ? 1.02 : 1) * (1 + 0.06 * c.build);
   const bootTop = st.tallBoots ? -0.6 : -0.76;
   // Trousers over or into the boots.
-  const over = !st.tallBoots && st.bottom === 'cloth' && !st.laces;
+  const over = !st.tallBoots && FABRIC.has(st.bottom) && !st.laces;
   const yEnd = over ? -0.87 : bootTop + 0.02;
   const n = GeoBuilder.seg(18, 8);
   const ys = LEG.map((l) => l[0]).filter((y, i) => y > yEnd && (detail || i % 2 === 0));
@@ -1098,7 +1171,7 @@ function boot(k: Kit, side: number, c: BodyCtx, top: number, over: boolean): voi
   const { st } = c;
   const detail = GeoBuilder.detail;
   const bc = st.boots ?? '#2a2420';
-  const bs: ModelSurface = st.top === 'rubber' || st.boots === '#2e3530' ? 'rubber' : 'leather';
+  const bs: Wear = st.top === 'rubber' || st.top === 'neoprene' || st.top === 'oilcloth' || st.boots === '#2e3530' ? 'rubber' : 'leather';
   const n = GeoBuilder.seg(16, 8);
   const shaft = new Acc();
   // Shaft from the ankle up, a little wider at the top; the trouser is tucked in (or covers it).

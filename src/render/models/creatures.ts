@@ -7,7 +7,9 @@
 import * as THREE from 'three';
 import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { glow } from './util';
-import { humanoid, giveWeapon, quadFrame, rotor, HEAD_DROP, type CharModel } from './characters';
+import { humanoid, armWith, quadFrame, rotor, type CharModel, type Hat } from './characters';
+import { ty } from './body';
+import { wearMaterial, WEAR_UV } from './wear';
 import { Kit, sculpt, mix, shade, lerp3, type Tone, type V3 } from './sculpt';
 import { kelpSerpent } from './boat';
 
@@ -790,34 +792,26 @@ export function consortiumMech(): CharModel {
   return { root, pivots: { body, torso, gunL, gunR, pod, legL, legR, eye, muzzle, pod_muzzle: podMuzzle }, height: 4.2 };
 }
 
+/** The helmet each faction wears when `armedHuman` is asked for one. */
+const HELMET: Record<string, Hat> = { consortium: 'helmet', tidewatch: 'combat', captain: 'peaked' };
+
 /** Humanoid enemy dressed per faction, with a gun in the right hand (muzzle pivot). */
 export function armedHuman(outfit: string, opts: { variant?: number; mask?: boolean; height?: number; weapon?: 'rifle' | 'shotgun' | 'club' | 'none'; helmet?: string; pack?: string } = {}): CharModel {
   const v = opts.variant ?? 0;
-  const m = humanoid({ outfit, skin: v % 5, hair: v % 3, hairColor: (v * 3) % 6, mask: opts.mask, height: opts.height });
+  // `mask: false` only means "no particular mask": the faction still picks its gear from the seed.
+  const m = humanoid({
+    outfit,
+    skin: v % 5,
+    hair: v % 3,
+    hairColor: (v * 3) % 6,
+    mask: opts.mask ? true : undefined,
+    height: opts.height,
+    hat: opts.helmet ? (HELMET[outfit] ?? 'scrap') : undefined,
+    gearColor: opts.helmet,
+  });
   const P = m.pivots;
   const wep = opts.weapon ?? 'rifle';
-  if (wep !== 'none') giveWeapon(m, wep);
-  if (opts.helmet) {
-    const col = opts.helmet;
-    const g = sculpt(
-      0,
-      HEAD_DROP,
-      0,
-      (k) => {
-        k.cap('paint', 0, 0.212, -0.012, 0.124, 1.72, col, { rot: [-0.22, 0, 0], scale: [0.95, 0.95, 1.06], jitter: 0.05 }, 16);
-        k.on('paint').torus(0, 0.17, -0.03, 0.118, 0.012, shade(col, 0.8), { rot: [Math.PI / 2 + 0.22, 0, 0], scale: [0.95, 1.08, 1] }, 16);
-        k.on('paint').rbox(0, 0.272, 0.105, 0.16, 0.03, 0.05, 0.012, shade(col, 0.9), { rot: [-0.5, 0, 0] }, 1);
-        for (const s of [-1, 1]) {
-          k.on('metal').sphere(s * 0.112, 0.2, 0.0, 0.016, '#6a6e70', {}, 8);
-          k.limb('leather', [s * 0.1, 0.18, 0.02], [s * 0.07, 0.08, 0.05], 0.007, '#2a2622', {}, 5);
-        }
-        if (opts.mask) k.cap('plastic', 0, 0.165, 0.0, 0.135, 0.95, '#141c22', { rot: [1.5, 0, 0], scale: [1, 1, 0.95] }, 14);
-      },
-      { ao: 0.3, grime: 0.12, freq: 14, uv: 0.2 },
-      `helmet|${col}|${!!opts.mask}`,
-    );
-    P.head!.add(g);
-  }
+  if (wep !== 'none') armWith(m, wep);
   if (opts.pack) {
     const col = opts.pack;
     P.torso!.add(
@@ -826,14 +820,15 @@ export function armedHuman(outfit: string, opts: { variant?: number; mask?: bool
         0,
         0,
         (k) => {
-          k.on('cloth').rbox(0, 0.32, -0.2, 0.32, 0.38, 0.15, 0.05, col, { jitter: 0.08 }, 1);
-          k.on('cloth').rbox(0, 0.42, -0.27, 0.3, 0.14, 0.04, 0.02, shade(col, 0.85), { rot: [0.2, 0, 0] }, 1);
-          k.on('cloth').capsule(0, 0.55, -0.2, 0.06, 0.26, '#5a5446', { rot: [0, 0, Math.PI / 2] }, 10);
-          k.on('metal').tube(0.19, 0.25, -0.2, 0.04, 0.04, 0.2, '#4a5a4a', {}, 10);
-          for (const s of [-1, 1]) k.chain('leather', [[s * 0.1, 0.5, -0.13], [s * 0.11, 0.585, 0], [s * 0.1, 0.45, 0.13]], 0.014, 0.014, '#2a2420', {}, 5);
+          k.on('canvas').rbox(0, ty(0.32), -0.18, 0.3, 0.34, 0.14, 0.05, col, { jitter: 0.08 }, 1);
+          k.on('canvas').rbox(0, ty(0.42), -0.245, 0.28, 0.13, 0.04, 0.02, shade(col, 0.85), { rot: [0.2, 0, 0] }, 1);
+          k.on('canvas').capsule(0, ty(0.52), -0.18, 0.055, 0.24, '#5a5446', { rot: [0, 0, Math.PI / 2] }, 10);
+          k.on('metal').tube(0.175, ty(0.25), -0.18, 0.036, 0.036, 0.18, '#4a5a4a', {}, 10);
+          for (const s of [-1, 1]) k.chain('leather', [[s * 0.095, ty(0.5), -0.12], [s * 0.1, ty(0.588), -0.005], [s * 0.095, ty(0.45), 0.12]], 0.013, 0.013, '#2a2420', {}, 5);
         },
-        { ao: 0.4, grime: 0.2, freq: 12, uv: 0.22 },
+        { ao: 0.4, grime: 0.2, freq: 12, uv: WEAR_UV },
         `pack|${col}`,
+        wearMaterial,
       ),
     );
   }

@@ -1,11 +1,66 @@
 /**
  * Atmosphere: sun/moon light, ambient, fog and sky colours keyed by time of
  * day, plus storm blending. One place to tune the look of the world.
+ *
+ * Image-based lighting: the sky is re-rendered into a prefiltered cube map
+ * every few seconds. Once the Poly Haven HDRIs (group core) have loaded,
+ * their photographed radiance is blended in by time of day – overcast day,
+ * dusk, a night overcast lit from below by the city – and by storm (see
+ * Sky.ts). Indoors and underwater the map is a dim room or the water column.
  */
 import * as THREE from 'three';
 import { Sky } from './Sky';
 import type { Water } from './Water';
 import { hourOf } from '../game/time';
+import { assets } from './assets';
+import type { FogState } from './VolumetricFog';
+
+/** HDRI per slot of the sky shader: day, dusk, night, storm. */
+export const ENV_HDRIS = ['overcast_soil_puresky', 'industrial_sunset_puresky', 'kloppenheim_07_puresky', 'mud_road_puresky'] as const;
+/** How much of the environment the photographs set (the rest stays procedural). */
+const HDRI_STRENGTH = 0.9;
+
+interface HdriInfo {
+  /** 1 / mean luminance of the upper hemisphere (solid-angle weighted). */
+  norm: number;
+  /** Azimuth of the brightest region (radians, three.js equirect convention). */
+  sunAz: number;
+}
+
+/** Normalisation and sun azimuth of an equirect HDRI (HalfFloat or Float RGBA data). */
+export function analyseHdri(tex: THREE.DataTexture): HdriInfo {
+  const { data, width: w, height: h } = tex.image as { data: Uint16Array | Float32Array; width: number; height: number };
+  const half = data instanceof Uint16Array;
+  const at = (i: number) => (half ? THREE.DataUtils.fromHalfFloat(data[i]!) : data[i]!);
+  const cols = new Float64Array(w);
+  let sum = 0,
+    wsum = 0;
+  // Data row 0 is the top of the image (zenith); the upper hemisphere is the first half.
+  for (let y = 0; y < h / 2; y += 2) {
+    const lat = (0.5 - (y + 0.5) / h) * Math.PI;
+    const cw = Math.cos(lat);
+    for (let x = 0; x < w; x += 2) {
+      const i = (y * w + x) * 4;
+      const l = 0.2126 * at(i) + 0.7152 * at(i + 1) + 0.0722 * at(i + 2);
+      sum += l * cw;
+      wsum += cw;
+      cols[x] += l * l * cw;
+    }
+  }
+  let best = 0,
+    bestV = -1;
+  for (let x = 0; x < w; x += 2) {
+    // Tent-filter over ±16 columns so a single hot pixel does not win.
+    let v = 0;
+    for (let k = -16; k <= 16; k += 2) v += cols[(x + k + w) % w]! * (17 - Math.abs(k));
+    if (v > bestV) {
+      bestV = v;
+      best = x;
+    }
+  }
+  const mean = sum / Math.max(1, wsum);
+  return { norm: mean > 0 ? 1 / mean : 1, sunAz: ((best + 0.5) / w - 0.5) * Math.PI * 2 };
+}
 
 interface Key {
   h: number;
@@ -67,6 +122,9 @@ export class Environment {
   private envRT: THREE.WebGLRenderTarget | null = null;
   private envAt = -1e9;
   private envState = '';
+  private hdris: (HdriInfo | null)[] = ENV_HDRIS.map(() => null);
+  /** Read by the renderer's volumetric fog pass (scene.userData.fogState). */
+  readonly fogState: FogState = { sunDir: this.sunDir, sunColor: new THREE.Color(), sunIntensity: 0, fogColor: this.fogColor, fogDensity: 0, storm: 0, night: 0, waterY: 0, underwater: false, indoor: false, time: 0 };
 
   constructor(private scene: THREE.Scene) {
     this.sun = new THREE.DirectionalLight('#ffe0b0', 2.4);
@@ -80,10 +138,45 @@ export class Environment {
     this.hemi = new THREE.HemisphereLight('#8aa0a8', '#2a3a30', 0.7);
     this.fog = new THREE.FogExp2('#8f9e9a', this.fogBase);
     scene.fog = this.fog;
+    scene.userData.fogState = this.fogState;
     scene.add(this.sun, this.sun.target, this.hemi, this.sky.mesh);
     const dome = Sky.dome(this.sky.uniforms, true);
     dome.scale.setScalar(50);
     this.envScene.add(dome);
+    this.bindHdris();
+    assets.onLoaded(() => this.bindHdris());
+  }
+
+  /** Put whichever HDRIs have loaded into the sky shader's slots. */
+  private bindHdris(): void {
+    const u = this.sky.uniforms;
+    const slots = [u.uHdri0, u.uHdri1, u.uHdri2, u.uHdri3];
+    ENV_HDRIS.forEach((id, i) => {
+      if (this.hdris[i]) return;
+      const t = assets.hdri(id);
+      if (!t) return;
+      const info = analyseHdri(t);
+      this.hdris[i] = info;
+      slots[i]!.value = t;
+      u.uHdriNorm.value.setComponent(i, info.norm);
+      this.envAt = -1e9;
+    });
+  }
+
+  /** Blend weights of the four HDRIs for this hour and storm (0 where one is missing). */
+  private hdriWeights(h: number): void {
+    const u = this.sky.uniforms;
+    const bell = (x: number, c: number, w: number) => Math.exp(-(((x - c) / w) ** 2));
+    const dusk = Math.min(1, bell(h, 6.4, 1.2) + bell(h, 19.2, 1.2));
+    const n = this.nightFactor;
+    const st = this.storm;
+    const w = [(1 - dusk) * (1 - n), dusk * (1 - n), n, 0].map((x) => x * (1 - st));
+    w[3] = st;
+    for (let i = 0; i < 4; i++) if (!this.hdris[i]) w[i] = 0;
+    u.uHdriW.value.set(w[0]!, w[1]!, w[2]!, w[3]!).multiplyScalar(HDRI_STRENGTH);
+    // Turn each photo so its brightest region sits under our sun (or moon).
+    const az = Math.atan2(this.sunDir.z, this.sunDir.x);
+    for (let i = 0; i < 4; i++) u.uHdriRot.value.setComponent(i, (this.hdris[i]?.sunAz ?? 0) - az);
   }
 
   /**
@@ -93,6 +186,8 @@ export class Environment {
    */
   refreshEnv(gl: THREE.WebGLRenderer, realTime: number, every: number): void {
     const state = `${this.indoor}|${this.underwater}`;
+    const u = this.sky.uniforms;
+    u.uEnvMode.value = this.indoor ? 1 : this.underwater ? 2 : 0;
     if (realTime - this.envAt < every && state === this.envState) return;
     this.envAt = realTime;
     this.envState = state;
@@ -159,6 +254,8 @@ export class Environment {
     }
     this.fog.color.copy(this.fogColor);
     this.scene.background = this.fogColor;
+    this.hdriWeights(h);
+    if (this.underwater) u.uWaterCol.value.copy(this.fogColor);
     u.uFog.value.copy(this.fogColor);
     u.uSunDir.value.copy(this.sunDir);
     u.uSunColor.value.copy(this.sun.color);
@@ -166,12 +263,22 @@ export class Environment {
     u.uStorm.value = st;
     u.uTime.value = realTime;
     this.sun.intensity = sunI;
+    const fs = this.fogState;
+    fs.sunColor.copy(this.sun.color);
+    fs.sunIntensity = sunI;
+    fs.fogDensity = this.fog.density;
+    fs.storm = st;
+    fs.night = this.nightFactor;
+    fs.underwater = this.underwater;
+    fs.indoor = this.indoor;
+    fs.time = realTime;
     // Hemisphere light carries the shaded sides; the sky's environment map
     // adds direction and reflections on top. Tuned for physical light units.
     const env = !!this.scene.environment;
     // Indoors and underwater the sky map is dimmed, so ambient keeps its old weight.
     this.hemi.intensity = ambI * (env && !this.indoor && !this.underwater ? 1.25 : 2.2);
-    this.scene.environmentIntensity = this.indoor ? 0.45 : this.underwater ? 0.35 : 1.4 * (1 - st * 0.3);
+    // Indoors and underwater the cube map is already a dim room / the water column.
+    this.scene.environmentIntensity = this.indoor ? 1 : this.underwater ? 1 : 1.4 * (1 - st * 0.3);
     this.hemi.groundColor.set('#4f5c55');
 
     // Shadow camera follows the player.
@@ -192,6 +299,7 @@ export class Environment {
       wu.uTime!.value = realTime;
       wu.uNight!.value = this.nightFactor;
       wu.uWaveScale!.value = this.indoor ? 0.15 : 1 + st * 1.6;
+      wu.uDepthOn!.value = this.indoor ? 0 : 1;
       wu.uLight!.value = this.indoor ? 0.45 : 1;
       wu.uFoamAmt!.value = this.indoor ? 0.12 : 1;
       if (this.indoor) {

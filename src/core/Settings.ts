@@ -41,6 +41,8 @@ export interface Settings {
   tips: boolean;
   /** Screen shake strength (0 = none). */
   shake: number;
+  /** Frame-rate cap while playing (0 = the display's own rate). Menus and panels draw at most 30. */
+  fpsCap: number;
 }
 
 export function defaultSettings(mobile: boolean): Settings {
@@ -66,6 +68,7 @@ export function defaultSettings(mobile: boolean): Settings {
     touchLayout: {},
     tips: true,
     shake: 1,
+    fpsCap: mobile ? 30 : 60,
   };
 }
 

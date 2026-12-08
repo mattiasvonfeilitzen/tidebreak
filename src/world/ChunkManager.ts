@@ -14,6 +14,9 @@ import * as THREE from 'three';
 import { salvageInChunk, type SalvageSite } from './salvage';
 import { ChunkCtx, type ContainerSpec, type FloaterSpec, type LightSpec, type NpcSpawn, type MatKey, type MarkerSpec, type PickupSpec } from './ChunkCtx';
 import { PickupLayer } from './pickups';
+import { buildBatches, onReplacementsChanged, RegionInstances, type Instance } from '../render/instancing';
+import { installBaked } from '../render/baked';
+import { installModels } from '../render/phModels';
 import { containerModel } from './clutter';
 import { blockBuildings, blockBridges, blockExists, groundY, locY, zoneAt, SEED } from './City';
 import { buildBuilding, buildBridge, streetProps, kelp } from './buildings';
@@ -95,8 +98,12 @@ interface Chunk {
   lightSpecs: LightSpec[];
   pickups?: PickupLayer;
   pickupIds?: string[];
-  /** Furniture and clutter meshes (ChunkCtx.pb), drawn only within `propRange`. */
+  /** Furniture and clutter meshes (ChunkCtx.pb and prototype pieces), drawn only within `propRange`. */
   props?: THREE.Group;
+  /** What the props are built from (kept to rebuild them when baked or downloaded models arrive). */
+  propSrc?: { pieces: Instance[]; extra: [string, THREE.BufferGeometry][] };
+  /** Owner key in the region instancer (static chunks only). */
+  key?: string;
 }
 
 /** A floating object (raft, dock, debris pallet) that rides the tide and waves. */
@@ -152,6 +159,11 @@ export class ChunkManager {
   frameMs = 6;
   /** Generated chunk count since start (debug overlay). */
   generated = 0;
+  /** Region-wide InstancedMeshes for props and items that repeat (render/instancing.ts). */
+  readonly region: RegionInstances;
+  /** Chunks whose prop batches must be rebuilt (replacement models arrived). */
+  private propsDirty = new Set<Chunk>();
+  private offReplacements: () => void;
 
   constructor(
     private world: CollisionWorld,
@@ -161,6 +173,17 @@ export class ChunkManager {
     this.root.name = 'world';
     this.root.add(this.outside);
     this.outside.add(this.buildSkyline());
+    installModels();
+    installBaked();
+    this.region = new RegionInstances(castShadows, (id) => hooks.pickupHidden(id));
+    this.outside.add(this.region.group);
+    this.offReplacements = onReplacementsChanged(() => {
+      for (const ch of this.chunks.values()) if (ch.propSrc) this.propsDirty.add(ch);
+      if (this.interior?.propSrc) this.propsDirty.add(this.interior);
+      for (const ch of this.chunks.values()) ch.pickups?.rebuild();
+      this.interior?.pickups?.rebuild();
+      this.region.invalidate();
+    });
   }
 
   setRadii(full: number, drawDistance: number): void {
@@ -182,6 +205,50 @@ export class ChunkManager {
       const d = Math.hypot(dx, dz);
       if (ch.props) ch.props.visible = d < this.propRange;
       if (ch.pickups) ch.pickups.group.visible = d < this.pickupRange;
+      if (ch.key) {
+        this.region.show(`p:${ch.key}`, d < this.propRange);
+        this.region.show(`i:${ch.key}`, d < this.pickupRange);
+      }
+    }
+    this.region.update();
+  }
+
+  /** Rebuild a couple of chunks' prop batches per frame after new models arrived. */
+  private rebuildDirtyProps(): void {
+    let n = 0;
+    for (const ch of this.propsDirty) {
+      this.propsDirty.delete(ch);
+      if (ch.propSrc) this.buildProps(ch);
+      if (++n >= 2) break;
+    }
+  }
+
+  /** (Re)build a chunk's prop meshes from its prototype pieces and unsigned clutter. */
+  private buildProps(chunk: Chunk): void {
+    const src = chunk.propSrc!;
+    if (chunk.props) {
+      for (const m of [...chunk.props.children]) {
+        (m as THREE.Mesh).geometry?.dispose();
+        chunk.props.remove(m);
+      }
+    }
+    const meshes = buildBatches(src.pieces, {
+      material: (k) => materialFor(k as MatKey),
+      castShadow: (k) => this.castShadows && !k.startsWith('glow'),
+      receiveShadow: this.castShadows,
+      extra: src.extra,
+      region: chunk.key ? this.region : undefined,
+      owner: chunk.key ? `p:${chunk.key}` : undefined,
+    });
+    if (!meshes.length) return;
+    if (!chunk.props) {
+      chunk.props = new THREE.Group();
+      chunk.props.name = 'props';
+      chunk.group.add(chunk.props);
+    }
+    for (const m of meshes) {
+      if (m.name.startsWith('batch glow')) m.receiveShadow = false;
+      chunk.props.add(m);
     }
   }
 
@@ -255,6 +322,7 @@ export class ChunkManager {
       n += q.level === 'full' ? 1 : 0.34;
       if (performance.now() - t0 > this.frameMs) break;
     }
+    this.rebuildDirtyProps();
     this.cullDetail(x, z);
     this.updateLights(x, z);
   }
@@ -262,12 +330,13 @@ export class ChunkManager {
   /** Redraw the layer holding a pickup (after it was taken). */
   refreshPickup(id: string): void {
     this.pickupLayers.get(id)?.rebuild();
+    this.region.invalidate();
   }
 
   /** Item meshes for a context: one merged layer under `parent`, plus interactables for takeable items. */
-  private realizePickups(specs: PickupSpec[], parent: THREE.Object3D, anchored: boolean): { layer?: PickupLayer; ids: string[] } {
+  private realizePickups(specs: PickupSpec[], parent: THREE.Object3D, anchored: boolean, key?: string): { layer?: PickupLayer; ids: string[] } {
     if (!specs.length) return { ids: [] };
-    const layer = new PickupLayer(parent, specs, (id) => this.hooks.pickupHidden(id));
+    const layer = new PickupLayer(parent, specs, (id) => this.hooks.pickupHidden(id), key ? this.region : undefined, key ? `i:${key}` : undefined);
     const ids: string[] = [];
     for (const sp of specs) {
       if (sp.decor || this.hooks.pickupHidden(sp.id)) continue;
@@ -397,7 +466,7 @@ export class ChunkManager {
     const ctx = this.generate(cx, cz);
     const group = new THREE.Group();
     group.name = `chunk ${key} ${level}`;
-    const chunk: Chunk = { cx, cz, level, group, colliders: [], containers: [], interactables: [], npcs: [], lights: [], lightSpecs: [] };
+    const chunk: Chunk = { cx, cz, level, group, colliders: [], containers: [], interactables: [], npcs: [], lights: [], lightSpecs: [], key };
     if (level === 'full') {
       this.realize(ctx, chunk);
     } else {
@@ -432,20 +501,11 @@ export class ChunkManager {
       mesh.updateMatrix();
       group.add(mesh);
     }
-    for (const [k, gb] of ctx.pb) {
-      if (gb.empty) continue;
-      const mesh = new THREE.Mesh(gb.build(), materialFor(k));
-      mesh.castShadow = this.castShadows && !k.startsWith('glow');
-      mesh.receiveShadow = this.castShadows && !k.startsWith('glow');
-      mesh.matrixAutoUpdate = false;
-      mesh.updateMatrix();
-      if (!chunk.props) {
-        chunk.props = new THREE.Group();
-        chunk.props.name = 'props';
-        group.add(chunk.props);
-      }
-      chunk.props.add(mesh);
-    }
+    // Props: prototype pieces plus the unsigned clutter, batched per material (D132).
+    const extra: [string, THREE.BufferGeometry][] = [];
+    for (const [k, gb] of ctx.pb) if (!gb.empty) extra.push([k, gb.build()]);
+    chunk.propSrc = { pieces: ctx.pieces.filter((p) => !p.proto.empty), extra };
+    this.buildProps(chunk);
     for (const c of ctx.colliders) chunk.colliders.push(this.world.add(c.box, { material: c.material }));
     for (const c of ctx.containers) {
       this.hooks.addContainer(c, null);
@@ -460,7 +520,7 @@ export class ChunkManager {
       chunk.npcs.push(n.id);
     }
     for (const m of ctx.markers) this.hooks.marker(m, null);
-    const pk = this.realizePickups(ctx.pickups, group, false);
+    const pk = this.realizePickups(ctx.pickups, group, false, chunk.key);
     chunk.pickups = pk.layer;
     chunk.pickupIds = pk.ids;
     chunk.lightSpecs = ctx.lights;
@@ -473,12 +533,18 @@ export class ChunkManager {
     const ctx = new ChunkCtx();
     spec.build(ctx);
     for (const c of ctx.containers) containerModel(ctx, c);
-    for (const [k, gb] of ctx.builders()) {
+    for (const [k, gb] of ctx.b) {
       if (gb.empty) continue;
       const m = new THREE.Mesh(gb.build(), materialFor(k));
       m.castShadow = m.receiveShadow = this.castShadows;
       f.group.add(m);
     }
+    // Furniture on rafts rides with them: batched under the floater group (never region-instanced).
+    const extra: [string, THREE.BufferGeometry][] = [];
+    for (const [k, gb] of ctx.pb) if (!gb.empty) extra.push([k, gb.build()]);
+    const props = buildBatches(ctx.pieces, { material: (k) => materialFor(k as MatKey), castShadow: () => this.castShadows, receiveShadow: this.castShadows, extra });
+    for (const m of props) f.group.add(m);
+    for (const [, g] of extra) g.dispose();
     for (const c of ctx.containers) {
       const anchor = new THREE.Object3D();
       anchor.position.set(c.x, c.y, c.z);
@@ -540,6 +606,12 @@ export class ChunkManager {
 
   private disposeChunk(ch: Chunk): void {
     ch.group.traverse((o) => (o as THREE.Mesh).geometry?.dispose());
+    for (const [, g] of ch.propSrc?.extra ?? []) g.dispose();
+    this.propsDirty.delete(ch);
+    if (ch.key) {
+      this.region.remove(`p:${ch.key}`);
+      this.region.remove(`i:${ch.key}`);
+    }
     for (const c of ch.colliders) this.world.remove(c);
     for (const id of ch.containers) this.hooks.removeContainer(id);
     for (const id of ch.interactables) this.hooks.removeInteractable(id);
@@ -614,6 +686,8 @@ export class ChunkManager {
   }
 
   dispose(): void {
+    this.offReplacements();
+    this.region.dispose();
     this.exitInterior();
     for (const k of [...this.chunks.keys()]) this.unload(k);
     for (const f of this.floaters.values()) for (const c of f.colliders) this.world.remove(c.c);

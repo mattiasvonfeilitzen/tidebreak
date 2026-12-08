@@ -2,11 +2,11 @@
 import type { NpcDef } from './types';
 
 export const NPCS: NpcDef[] = [
-  { id: 'ilse', faction: 'player', model: { body: 'f', skin: 1, hair: 2, hairColor: 2, outfit: 'diver' }, dialogue: 'ilse_prologue', essential: true },
+  { id: 'ilse', faction: 'player', model: { body: 'f', skin: 1, hair: 2, hairColor: 2, outfit: 'diver', mask: 'dive', maskOff: true, hat: 'none' }, dialogue: 'ilse_prologue', essential: true },
   {
     id: 'hedda',
     faction: 'flottan',
-    model: { body: 'f', skin: 3, hair: 3, hairColor: 4, outfit: 'flottan', height: 1.02 },
+    model: { body: 'f', skin: 3, hair: 3, hairColor: 4, outfit: 'flottan', height: 1.02, mask: false, hat: 'none' },
     dialogue: 'hedda',
     essential: true,
     shelter: 'post',
@@ -21,7 +21,7 @@ export const NPCS: NpcDef[] = [
   {
     id: 'tomas',
     faction: 'flottan',
-    model: { body: 'm', skin: 0, hair: 1, hairColor: 1, outfit: 'fisher', height: 1.05 },
+    model: { body: 'm', skin: 0, hair: 1, hairColor: 1, outfit: 'fisher', height: 1.05, mask: false, hat: 'souwester' },
     dialogue: 'tomas',
     // A fisher: he fishes off the edge when the water is up, mends nets when it is down.
     shelter: 'home',
@@ -37,7 +37,7 @@ export const NPCS: NpcDef[] = [
   {
     id: 'bosse',
     faction: 'flottan',
-    model: { body: 'm', skin: 2, hair: 2, hairColor: 0, outfit: 'fisher', height: 1.08 },
+    model: { body: 'm', skin: 2, hair: 2, hairColor: 0, outfit: 'fisher', height: 1.08, mask: 'wrap', maskOff: true, hat: 'knit' },
     dialogue: 'bosse',
     vendor: 'bosse',
     shelter: 'home',
@@ -49,14 +49,14 @@ export const NPCS: NpcDef[] = [
     ],
   },
   // Companions (data/companions.ts drives their behaviour).
-  { id: 'rost', faction: 'flottan', model: { body: 'm', skin: 1, hair: 0, hairColor: 4, outfit: 'rost', height: 1.08 }, dialogue: 'rost', essential: true },
-  { id: 'vera', faction: 'flottan', model: { body: 'f', skin: 4, hair: 2, hairColor: 0, outfit: 'broker', height: 1.0 }, dialogue: 'vera', essential: true },
+  { id: 'rost', faction: 'flottan', model: { body: 'm', skin: 1, hair: 0, hairColor: 4, outfit: 'rost', height: 1.08, mask: 'half', maskOff: true, goggles: 'up' }, dialogue: 'rost', essential: true },
+  { id: 'vera', faction: 'flottan', model: { body: 'f', skin: 4, hair: 2, hairColor: 0, outfit: 'broker', height: 1.0, mask: false, hat: 'none' }, dialogue: 'vera', essential: true },
   { id: 'orca', faction: 'flottan', model: { body: 'drone', skin: 0, hair: 0, hairColor: 0, outfit: 'orca' }, dialogue: 'orca', essential: true },
-  { id: 'maren', faction: 'flottan', model: { body: 'f', skin: 0, hair: 3, hairColor: 3, outfit: 'medic', height: 0.98 }, dialogue: 'maren', essential: true },
+  { id: 'maren', faction: 'flottan', model: { body: 'f', skin: 0, hair: 3, hairColor: 3, outfit: 'medic', height: 0.98, mask: 'half', maskOff: true, hat: 'none' }, dialogue: 'maren', essential: true },
   {
     id: 'nell',
     faction: 'flottan',
-    model: { body: 'f', skin: 2, hair: 0, hairColor: 3, outfit: 'farmer', height: 0.92 },
+    model: { body: 'f', skin: 2, hair: 0, hairColor: 3, outfit: 'farmer', height: 0.92, mask: false, hat: 'straw' },
     dialogue: 'nell',
     shelter: 'home',
     schedule: [

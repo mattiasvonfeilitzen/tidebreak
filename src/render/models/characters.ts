@@ -2,15 +2,26 @@
  * Procedural characters: humanoids (NPCs, raiders), mud crabs and drones.
  * Every model exposes named pivots so simple procedural animation (walk
  * cycles, claw snaps, rotor spin) can drive them without skeletons.
- * Heads are sculpted in face.ts, bodies and clothing in body.ts; models face +Z.
+ * Heads are sculpted in face.ts, headgear in headgear.ts, bodies and
+ * clothing in body.ts, their materials in wear.ts; models face +Z.
+ *
+ * People have adult proportions (body.ts) and most of them cover their
+ * faces: the outfit picks diving masks, respirators, gas masks, scrap
+ * plates, wraps, hoods and helmets from the character's seed unless the
+ * options say otherwise. Story NPCs set their gear in data/npcs.ts.
  */
 import * as THREE from 'three';
 import { glow } from './util';
 import { Acc, Kit, sculpt, mix, mid, shade, type Tone, type V3 } from './sculpt';
-import { buildHead, rng, type BeardStyle, type FaceLook, type HairStyle, type HeadFit } from './face';
-import { armParts, legParts, radialUp, torsoParts, type BodyCtx, type Fit, type Style } from './body';
+import { buildHead, rng, type BeardStyle, type FaceLook, type HairStyle } from './face';
+import { armParts, legParts, onBody, torsoParts, ty, FEMALE_SCALE, GRIP_Y, HIP_X, HIP_Y, NECK_Y, SHOULDER, type BodyCtx, type Fit, type Style } from './body';
+import { headgear, COVERS_HAIR, FLATTENS_HAIR, type FaceGear, type Gear, type Goggles, type Hat } from './headgear';
+import { wearMaterial, WEAR_UV, type Wear } from './wear';
 import { GeoBuilder } from '../GeoBuilder';
-import type { ModelSurface } from '../materials';
+import { assets } from '../assets';
+import { heldWeaponModel, HELD_MODEL } from '../weapons';
+
+export type { FaceGear, Goggles, Hat } from './headgear';
 
 export interface CharModel {
   root: THREE.Group;
@@ -25,10 +36,10 @@ export const HAIR = ['#1a1410', '#4a3020', '#8a6a3a', '#c8b080', '#7a7a78', '#8a
 export const EYES = ['#3a2616', '#5a3a1e', '#6a5a3a', '#4a6070', '#3a5a7a', '#4a5a3a'];
 const OUTFITS: Record<string, Fit> = {
   diver: { top: '#24404a', bottom: '#1c2a30', acc: '#e0a030' },
-  flottan: { top: '#2a4a7a', bottom: '#3a3a36', acc: '#d8d0c0' },
-  fisher: { top: '#c8a040', bottom: '#2f3a40', acc: '#6a4a2a' },
+  flottan: { top: '#2a4a7a', bottom: '#3a4250', acc: '#d8d0c0' },
+  fisher: { top: '#c8a040', bottom: '#2f3a48', acc: '#6a4a2a' },
   farmer: { top: '#5a7a3a', bottom: '#5a4a3a', acc: '#c8b890' },
-  raider: { top: '#5a3a2a', bottom: '#2a2620', acc: '#8a2a1a' },
+  raider: { top: '#5a3a2a', bottom: '#2e3038', acc: '#8a2a1a' },
   player: { top: '#3a4a4a', bottom: '#2a2a2a', acc: '#e0a030' },
   brute: { top: '#4a2a22', bottom: '#2a2420', acc: '#6a6a64' },
   bomber: { top: '#6a5a3a', bottom: '#2a2620', acc: '#c8a030' },
@@ -36,35 +47,34 @@ const OUTFITS: Record<string, Fit> = {
   tidewatch: { top: '#3a4a5a', bottom: '#2a3038', acc: '#b8c0c8' },
   consortium: { top: '#e2e6e8', bottom: '#b8c0c4', acc: '#c83a2a' },
   deepchild: { top: '#2a4a44', bottom: '#1e2e2a', acc: '#8ac0a0' },
-  rost: { top: '#6a4a32', bottom: '#2e2a26', acc: '#c86a2a' },
+  rost: { top: '#6a4a32', bottom: '#30384a', acc: '#c86a2a' },
   broker: { top: '#2a2a30', bottom: '#1e1e24', acc: '#a08a5a' },
   medic: { top: '#d8d4c8', bottom: '#3a4a48', acc: '#3a8a6a' },
 };
 
 const STYLE: Record<string, Style> = {
-  diver: { top: 'rubber', bottom: 'rubber', collar: 'high', strap: 'harness', gloves: true, goggles: true, tallBoots: true, pockets: true, boots: '#1a1e20', close: 'zip', pads: true, plate: '#2a3a40' },
-  flottan: { top: 'cloth', bottom: 'cloth', coat: 0.24, collar: 'turn', scarf: true, close: 'buttons', patches: true },
-  fisher: { top: 'plastic', bottom: 'cloth', coat: 0.16, hood: 'down', tallBoots: true, boots: '#2e3530', close: 'toggles' },
-  farmer: { top: 'cloth', bottom: 'cloth', rolled: true, strap: 'sash', bag: true, collar: 'turn', boots: '#3a2e24', close: 'buttons', patches: true, laces: true },
-  raider: { top: 'leather', bottom: 'cloth', gloves: true, strap: 'bandolier', pads: true, pockets: true, collar: 'turn', scrap: true, laces: true, patches: true, close: 'zip' },
-  player: { top: 'cloth', bottom: 'cloth', collar: 'high', gloves: true, pockets: true, strap: 'harness', close: 'zip', laces: true },
-  brute: { top: 'leather', bottom: 'cloth', rolled: true, gloves: true, plate: '#6a6a64', pads: true, laces: true },
-  bomber: { top: 'cloth', bottom: 'cloth', strap: 'bandolier', canisters: true, gloves: true, pockets: true, close: 'zip', laces: true },
-  captain: { top: 'cloth', bottom: 'cloth', coat: 0.46, collar: 'high', epaulettes: true, gloves: true, tallBoots: true, boots: '#141416', close: 'double' },
-  tidewatch: { top: 'cloth', bottom: 'cloth', plate: '#56646e', collar: 'high', pads: true, pockets: true, gloves: true, patch: '#2a3a6a', laces: true },
-  consortium: { top: 'plastic', bottom: 'cloth', plate: '#eef0f0', collar: 'high', gloves: true, pads: true, boots: '#3a3e42', panels: true },
-  deepchild: { top: 'cloth', bottom: 'cloth', coat: 0.52, hood: 'up', strap: 'sash', shells: true, close: 'toggles' },
-  rost: { top: 'cloth', bottom: 'cloth', rolled: true, apron: true, pockets: true, collar: 'turn', goggles: true, close: 'buttons', laces: true },
-  broker: { top: 'cloth', bottom: 'cloth', coat: 0.44, collar: 'turn', scarf: true, boots: '#1a1614', waistcoat: true, watch: true, rings: true, lapels: true, close: 'buttons' },
-  medic: { top: 'cloth', bottom: 'cloth', coat: 0.3, collar: 'turn', bag: true, strap: 'sash', armband: '#e8e4dc', close: 'buttons' },
+  diver: { top: 'neoprene', bottom: 'neoprene', collar: 'high', strap: 'harness', gloves: true, tallBoots: true, pockets: true, boots: '#1a1e20', close: 'zip', pads: true, plate: '#2a3a40' },
+  flottan: { top: 'canvas', bottom: 'denim', coat: 0.24, collar: 'turn', scarf: true, close: 'buttons', patches: true },
+  fisher: { top: 'oilcloth', bottom: 'denim', coat: 0.16, hood: 'down', tallBoots: true, boots: '#2e3530', close: 'toggles' },
+  farmer: { top: 'twill', bottom: 'canvas', rolled: true, strap: 'sash', bag: true, collar: 'turn', boots: '#3a2e24', close: 'buttons', patches: true, laces: true },
+  raider: { top: 'leather', bottom: 'denim', gloves: true, strap: 'bandolier', pads: true, pockets: true, collar: 'turn', scrap: true, laces: true, patches: true, close: 'zip' },
+  player: { top: 'canvas', bottom: 'twill', collar: 'high', gloves: true, pockets: true, strap: 'harness', close: 'zip', laces: true },
+  brute: { top: 'leather', bottom: 'canvas', rolled: true, gloves: true, plate: '#6a6a64', pads: true, laces: true },
+  bomber: { top: 'canvas', bottom: 'canvas', strap: 'bandolier', canisters: true, gloves: true, pockets: true, close: 'zip', laces: true },
+  captain: { top: 'canvas', bottom: 'twill', coat: 0.46, collar: 'high', epaulettes: true, gloves: true, tallBoots: true, boots: '#141416', close: 'double' },
+  tidewatch: { top: 'twill', bottom: 'twill', plate: '#56646e', collar: 'high', pads: true, pockets: true, gloves: true, patch: '#2a3a6a', laces: true },
+  consortium: { top: 'plastic', bottom: 'twill', plate: '#eef0f0', collar: 'high', gloves: true, pads: true, boots: '#3a3e42', panels: true },
+  deepchild: { top: 'canvas', bottom: 'canvas', coat: 0.52, hood: 'up', strap: 'sash', shells: true, close: 'toggles' },
+  rost: { top: 'twill', bottom: 'denim', rolled: true, apron: true, pockets: true, collar: 'turn', close: 'buttons', laces: true },
+  broker: { top: 'twill', bottom: 'twill', coat: 0.44, collar: 'turn', scarf: true, boots: '#1a1614', waistcoat: true, watch: true, rings: true, lapels: true, close: 'buttons' },
+  medic: { top: 'twill', bottom: 'twill', coat: 0.3, collar: 'turn', bag: true, strap: 'sash', armband: '#e8e4dc', close: 'buttons' },
 };
 
 /** Named hair styles for `HumanOpts.hair` values 4 and up. */
+const SHELL_HATS: ReadonlySet<Hat> = new Set(['helmet', 'combat', 'scrap', 'peaked']);
 const MILITARY = new Set(['consortium', 'tidewatch', 'captain', 'bomber', 'brute']);
 const NAMED_HAIR: HairStyle[] = ['side', 'buzz', 'ponytail', 'braid', 'mohawk', 'curly', 'receding', 'bald', 'crop', 'long', 'shaved', 'bun'];
 const BEARDS: BeardStyle[] = ['none', 'moustache', 'full', 'goatee', 'stubble'];
-
-export type Hat = 'none' | 'knit' | 'souwester' | 'straw' | 'cap';
 
 export interface HumanOpts {
   skin?: number;
@@ -73,12 +83,25 @@ export interface HumanOpts {
   hairColor?: number;
   outfit?: string;
   height?: number;
-  mask?: boolean;
-  /** Build: 'f' narrower shoulders and waist, wider hips. */
+  /**
+   * Face gear. Left out: the outfit picks one from the seed (most people
+   * wear something). `true`: the outfit's usual mask even if the seed would
+   * leave the face bare; `false`: bare face; or name the gear.
+   */
+  mask?: boolean | FaceGear;
+  /** Wear the face gear off the face: masks pushed up on the forehead, respirators hanging under the chin, wraps round the neck. */
+  maskOff?: boolean;
+  /** Headwear (hats, hoods, cowls, helmets); the outfit picks one from the seed when left out. */
+  hat?: Hat;
+  /** Goggles on the eyes or pushed up; picked from the seed when left out. */
+  goggles?: Goggles;
+  /** Colour of moulded gear (helmet shell, mask frame). */
+  gearColor?: string;
+  /** Build: 'f' narrower shoulders and waist, wider hips, the whole frame smaller. */
   body?: string;
   /** 0 clean-shaven, 1 moustache, 2 full beard, 3 goatee, 4 stubble. Derived from the other options when left out. */
   beard?: number;
-  /** 0 young adult … 1 elderly (wrinkles, grey hair, receding hairline). Derived when left out. */
+  /** 0 young adult … 1 elderly (wrinkles, grey hair, receding hairline, a slight stoop). Derived when left out. */
   age?: number;
   /** Seed for face proportions and other per-character variety. Derived when left out. */
   face?: number;
@@ -88,8 +111,6 @@ export interface HumanOpts {
   beardStyle?: BeardStyle;
   /** −1 slim … 1 heavy. Derived when left out. */
   build?: number;
-  /** Headwear; outfits pick one now and then when left out. */
-  hat?: Hat;
   /** Iris colour index into EYES. */
   eyeColor?: number;
 }
@@ -97,21 +118,162 @@ export interface HumanOpts {
 /** Everything the part builders share. */
 interface Ctx extends BodyCtx {
   hair: string;
-  mask: boolean;
   face: FaceLook;
-  hat: Hat;
+  gear: Gear;
   outfit: string;
+  age: number;
 }
 
 /** The head is modelled a little below its pivot (the neck joint). */
 export const HEAD_DROP = -0.025;
-const TONE_CLOTH: Tone = { ao: 0.36, grime: 0.12, freq: 11, uv: 0.18 };
-const TONE_HEAD: Tone = { ao: 0.2, grime: 0.03, freq: 24, uv: 0.06 };
+/** Vertical scale of the sculpted head (and its gear) about eye level. */
+const HEAD_SQUASH = 0.985,
+  HEAD_WIDEN = 1.02;
+const EYE_Y = 0.188;
+const TONE_CLOTH: Tone = { ao: 0.36, grime: 0.12, freq: 11, uv: WEAR_UV };
+const TONE_HEAD: Tone = { ao: 0.2, grime: 0.03, freq: 24, uv: WEAR_UV };
 
 function hashOpts(o: HumanOpts): number {
   let h = 2166136261;
   for (const c of `${o.skin}|${o.hair}|${o.hairColor}|${o.outfit}|${o.height}|${o.body}|${o.face ?? ''}`) h = Math.imul(h ^ c.charCodeAt(0), 16777619);
   return h >>> 0;
+}
+
+const pick = <T>(r: () => number, ...opts: [number, T][]): T => {
+  const x = r();
+  let acc = 0;
+  for (const [w, v] of opts) {
+    acc += w;
+    if (x < acc) return v;
+  }
+  return opts[opts.length - 1]![1];
+};
+
+/** The mask an outfit reaches for when asked to wear one. */
+const USUAL_MASK: Record<string, FaceGear> = {
+  diver: 'dive',
+  flottan: 'half',
+  fisher: 'wrap',
+  farmer: 'wrap',
+  raider: 'scrap',
+  player: 'half',
+  brute: 'scrap',
+  bomber: 'gas',
+  captain: 'half',
+  tidewatch: 'half',
+  consortium: 'visor',
+  deepchild: 'wrap',
+  rost: 'half',
+  broker: 'wrap',
+  medic: 'half',
+};
+
+/**
+ * Headgear by outfit, from the seed: what people in that line of work
+ * wear against salt spray, toxic fog and black water.
+ */
+function outfitGear(outfit: string, r: () => number, fit: Fit, longish: boolean): Omit<Gear, 'off' | 'seed'> {
+  const any = <T>(xs: readonly T[]) => xs[Math.floor(r() * xs.length)]!;
+  const filters = ['#a83a6a', '#c8a030', '#4a5a3a', '#3a4a6a'] as const;
+  const rubber = any(['#26282a', '#3a3c3e', '#2e3430'] as const);
+  const wrapC = any(['#8a7a5a', '#5a4a3a', '#3a4a4a', '#7a3a2a', '#b8a888', '#4a5a6a'] as const);
+  const g: Omit<Gear, 'off' | 'seed'> = { face: 'none', hat: 'none', goggles: 'none', color: rubber, shell: '#7a5a42', accent: any(filters), cloth: wrapC, clothSurf: 'canvas', weld: false };
+  const hood = (surf: Wear = 'canvas', c = shade(fit.top, 0.92)) => {
+    g.clothSurf = surf;
+    g.cloth = c;
+    return 'hood' as const;
+  };
+  switch (outfit) {
+    case 'diver':
+      g.face = pick<FaceGear>(r, [0.5, 'dive'], [0.25, 'rebreather'], [0.15, 'half'], [0.1, 'none']);
+      g.color = any(['#d8a020', '#c85a1a', '#3a4044', '#d8d4c8'] as const);
+      g.hat = g.face === 'dive' || g.face === 'rebreather' ? (r() < 0.8 ? 'neohood' : 'none') : r() < 0.3 ? 'knit' : 'none';
+      if (g.hat === 'neohood') {
+        g.cloth = '#1e2628';
+        g.clothSurf = 'neoprene';
+      }
+      if (g.face === 'half' || g.face === 'none') g.goggles = r() < 0.6 ? 'up' : 'none';
+      break;
+    case 'flottan':
+      g.face = pick<FaceGear>(r, [0.42, 'half'], [0.26, 'wrap'], [0.32, 'none']);
+      g.hat = pick<Hat>(r, [0.35, 'knit'], [0.25, hood()], [0.15, 'cap'], [0.25, 'none']);
+      if (g.face === 'wrap') g.cloth = fit.acc;
+      g.goggles = r() < 0.15 ? 'up' : 'none';
+      break;
+    case 'fisher':
+      g.hat = pick<Hat>(r, [0.45, 'souwester'], [0.3, hood('oilcloth', fit.top)], [0.25, 'knit']);
+      g.face = pick<FaceGear>(r, [0.35, 'wrap'], [0.3, 'half'], [0.35, 'none']);
+      if (g.face === 'wrap') g.clothSurf = g.hat === 'hood' ? 'oilcloth' : 'knit';
+      if (g.face === 'wrap' && g.hat === 'hood') g.cloth = shade(fit.top, 0.9);
+      break;
+    case 'farmer':
+      g.hat = pick<Hat>(r, [0.45, 'straw'], [0.25, hood()], [0.3, 'none']);
+      g.face = pick<FaceGear>(r, [0.45, 'wrap'], [0.2, 'half'], [0.35, 'none']);
+      break;
+    case 'raider':
+    case 'brute':
+      g.color = any(['#7a5a42', '#6a4a36', '#8a6a4a'] as const);
+      g.shell = any(['#7a5a42', '#6a5040', '#5a5048'] as const);
+      g.face = outfit === 'brute' ? pick<FaceGear>(r, [0.7, 'scrap'], [0.3, 'jaw']) : pick<FaceGear>(r, [0.3, 'scrap'], [0.25, 'gas'], [0.2, 'jaw'], [0.15, 'wrap'], [0.1, 'none']);
+      if (g.face === 'gas') g.color = '#2e2c28';
+      if (g.face === 'wrap') g.cloth = any(['#5a2a1e', '#3a3028', '#6a5a40'] as const);
+      g.hat = longish ? 'none' : pick<Hat>(r, [0.35, 'scrap'], [0.3, hood('leather', '#3a2a20')], [0.35, 'none']);
+      if (g.hat === 'hood') g.clothSurf = 'canvas';
+      if (g.face === 'jaw' || g.face === 'wrap' || g.face === 'none') g.goggles = r() < 0.75 ? 'eyes' : 'up';
+      else if (g.hat === 'none') g.goggles = r() < 0.3 ? 'up' : 'none';
+      break;
+    case 'bomber':
+      g.face = pick<FaceGear>(r, [0.8, 'gas'], [0.2, 'half']);
+      g.color = '#2e3430';
+      g.accent = '#5a6040';
+      g.hat = pick<Hat>(r, [0.4, hood('canvas', '#4a4232')], [0.6, 'none']);
+      break;
+    case 'captain':
+      g.hat = 'peaked';
+      g.shell = '#1e1e26';
+      g.accent = '#c8a040';
+      g.face = pick<FaceGear>(r, [0.6, 'half'], [0.4, 'none']);
+      break;
+    case 'tidewatch':
+      g.hat = 'combat';
+      g.shell = '#4a5a6a';
+      g.accent = '#3a4030';
+      g.face = pick<FaceGear>(r, [0.5, 'half'], [0.3, 'gas'], [0.2, 'none']);
+      g.goggles = g.face !== 'gas' && r() < 0.5 ? 'up' : 'none';
+      break;
+    case 'consortium':
+      g.hat = 'helmet';
+      g.face = 'visor';
+      g.shell = '#e2e6e8';
+      g.accent = '#c83a2a';
+      break;
+    case 'deepchild':
+      g.hat = 'cowl';
+      g.cloth = shade(fit.top, 0.85);
+      g.face = pick<FaceGear>(r, [0.5, 'wrap'], [0.2, 'gas'], [0.3, 'none']);
+      if (g.face === 'wrap') g.cloth = any(['#2e4a3a', '#3a5040', '#2a3e3a'] as const);
+      if (g.face === 'gas') g.color = '#3a4038';
+      break;
+    case 'rost':
+      g.face = 'half';
+      g.goggles = 'up';
+      g.weld = true;
+      break;
+    case 'broker':
+      g.face = pick<FaceGear>(r, [0.32, 'wrap'], [0.3, 'half'], [0.38, 'none']);
+      if (g.face === 'wrap') g.cloth = fit.acc;
+      g.hat = pick<Hat>(r, [0.4, hood('canvas', shade(fit.top, 1.2))], [0.6, 'none']);
+      break;
+    case 'medic':
+      g.face = pick<FaceGear>(r, [0.68, 'half'], [0.32, 'none']);
+      g.color = '#d8d8d0';
+      g.accent = '#3a8a6a';
+      g.hat = pick<Hat>(r, [0.3, hood('twill', shade(fit.top, 0.9))], [0.7, 'none']);
+      break;
+    default:
+      g.face = pick<FaceGear>(r, [0.5, 'half'], [0.5, 'none']);
+  }
+  return g;
 }
 
 /** Fill in everything the options leave open from a seed, so every character differs a little. */
@@ -121,7 +283,8 @@ function derive(o: HumanOpts, seed: number): Ctx {
   const fem = o.body === 'f';
   const skinI = o.skin ?? 1;
   const hairI = o.hairColor ?? 0;
-  const st = STYLE[outfit] ?? STYLE.player!;
+  const fit = OUTFITS[outfit] ?? OUTFITS.player!;
+  const st0 = STYLE[outfit] ?? STYLE.player!;
   const v = () => r() * 2 - 1;
   const age = o.age ?? Math.min(1, hairI === 4 ? 0.62 + r() * 0.35 : r() * (fem ? 0.5 : 0.7));
   const h = o.hair ?? 1;
@@ -143,26 +306,45 @@ function derive(o: HumanOpts, seed: number): Ctx {
   const hair = HAIR[hairI] ?? HAIR[0]!;
   const eye = EYES[o.eyeColor ?? (skinI >= 2 ? Math.floor(r() * 3) : Math.floor(r() * EYES.length))] ?? EYES[0]!;
   const longish = hairStyle === 'bun' || hairStyle === 'ponytail' || hairStyle === 'braid' || hairStyle === 'mohawk' || hairStyle === 'curly';
-  const hr = r();
-  const hat: Hat =
-    o.hat ??
-    (st.hood === 'up' || o.mask || longish
-      ? 'none'
-      : outfit === 'fisher'
-        ? hr < 0.4
-          ? 'souwester'
-          : hr < 0.75
-            ? 'knit'
-            : 'none'
-        : outfit === 'farmer'
-          ? hr < 0.5
-            ? 'straw'
-            : 'none'
-          : outfit === 'flottan' && hr < 0.3
-            ? 'cap'
-            : 'none');
+  // Gear draws from its own stream so the face stays what it was before people wore masks.
+  const rg = rng(seed ^ 0x2c1b3c6d);
+  const g0 = outfitGear(outfit, rg, fit, longish);
+  let face: FaceGear = g0.face;
+  if (o.mask === true) face = face === 'none' ? (USUAL_MASK[outfit] ?? 'half') : face;
+  else if (o.mask === false) face = 'none';
+  else if (typeof o.mask === 'string') face = o.mask;
+  let hatW: Hat = o.hat ?? g0.hat;
+  // A sealed visor needs its helmet, and the helmet seals the face.
+  if (face === 'visor' && hatW !== 'helmet') hatW = 'helmet';
+  if (hatW === 'helmet' && o.mask !== false) face = 'visor';
+  if (hatW === 'helmet' && face !== 'visor') hatW = 'combat';
+  const gear: Gear = {
+    ...g0,
+    face,
+    hat: hatW,
+    goggles: o.goggles ?? g0.goggles,
+    off: !!o.maskOff,
+    // A given gear colour paints the helmet when there is one, else the mask.
+    color: o.gearColor && !SHELL_HATS.has(o.hat ?? g0.hat) ? o.gearColor : g0.color,
+    shell: o.gearColor && SHELL_HATS.has(o.hat ?? g0.hat) ? o.gearColor : g0.shell,
+    seed,
+  };
+  if (gear.hat === 'neohood' && gear.clothSurf !== 'neoprene') {
+    gear.cloth = '#1e2628';
+    gear.clothSurf = 'neoprene';
+  }
+  // A hood asked for by the options is cut from the coat.
+  if (o.hat && o.hat !== g0.hat && (gear.hat === 'hood' || gear.hat === 'cowl')) {
+    gear.cloth = shade(fit.top, 0.9);
+    gear.clothSurf = 'canvas';
+  }
+  const hoodUp = gear.hat === 'hood' || gear.hat === 'cowl';
+  const wrapUp = gear.face === 'wrap' && !gear.off;
+  // The outfit adapts to the headgear: a raised hood is not also folded on the back, a wrap replaces the scarf.
+  const st: Style = { ...st0, hood: hoodUp ? 'up' : st0.hood === 'up' ? undefined : st0.hood, scarf: st0.scarf && !wrapUp && gear.face !== 'visor', goggles: false };
+  const covered = COVERS_HAIR.has(gear.hat);
   const freckles = skinI <= 1 && (hairI === 5 || hairI === 3 || r() < 0.2) ? 0.4 + r() * 0.6 : 0;
-  const face: FaceLook = {
+  const look: FaceLook = {
     fem,
     age,
     skin,
@@ -182,189 +364,115 @@ function derive(o: HumanOpts, seed: number): Ctx {
     heavy: build,
     freckles,
     scar: r() < (outfit === 'raider' || outfit === 'brute' ? 0.5 : 0.06),
-    mask: !!o.mask,
-    covered: st.hood === 'up',
-    hat: hat !== 'none',
+    mask: gear.face !== 'none' && !gear.off,
+    covered,
+    hat: FLATTENS_HAIR.has(gear.hat),
     seed,
   };
   // Round the floats so cache keys stay short and stable.
-  for (const k of ['age', 'width', 'jaw', 'chin', 'nose', 'noseW', 'brow', 'lips', 'cheek', 'eyes', 'heavy', 'freckles'] as const) face[k] = Math.round(face[k] * 100) / 100;
-  return { skin, hair, fit: OUTFITS[outfit] ?? OUTFITS.player!, st, fem, build: face.heavy, seed, mask: !!o.mask, face, hat, outfit };
-}
-
-/** A loop round the head at height y(a), `out` metres above skin and hair, for hat bands and brims. */
-function rimLoop(fit: HeadFit, y: (a: number) => number, out: number, n: number): V3[] {
-  const ps: V3[] = [];
-  for (let i = 0; i <= n; i++) {
-    const a = (i / n) * Math.PI * 2;
-    const p = fit.surf(Math.sin(a) * 0.1, y(a), Math.cos(a) * 0.1 - 0.012);
-    const h = fit.hairAt(p) + out;
-    const l = Math.hypot(p[0], p[2] + 0.012) || 1;
-    ps.push([p[0] + (p[0] / l) * h, p[1], p[2] + ((p[2] + 0.012) / l) * h]);
-  }
-  return ps;
-}
-
-/** A two-sided brim from a loop: width and droop per point (by angle from the front). */
-function brim(A: Acc, loop: V3[], width: (a: number) => number, drop: (a: number) => number, color: THREE.ColorRepresentation, under: THREE.ColorRepresentation): void {
-  const n = loop.length - 1;
-  const outer = loop.map((p, i) => {
-    const a = (i / n) * Math.PI * 2;
-    const l = Math.hypot(p[0], p[2] + 0.012) || 1;
-    const w = width(a);
-    return [p[0] + (p[0] / l) * w, p[1] - drop(a), p[2] + ((p[2] + 0.012) / l) * w] as V3;
-  });
-  A.grid([loop, outer], color, true, true);
-  A.grid([loop, outer], under, true, false);
-  A.sweep(outer, 0.003, color, { sides: 4 });
-}
-
-function hat(k: Kit, c: Ctx, fit: HeadFit): void {
-  const n = GeoBuilder.seg(28, 14);
-  const A = new Acc();
-  // Hat line: just above the brows at the front, lower at the back.
-  const line = (h: number) => (p: V3) => p[1] - (h - 0.022 * Math.max(0, -(p[2] - 0.0) / 0.1));
-  const lineY = (h: number) => (a: number) => h - 0.022 * Math.max(0, -Math.cos(a));
-  let surf: ModelSurface = 'cloth';
-  if (c.hat === 'knit') {
-    const col = ['#8a3a2a', '#3a4a5a', '#5a5a4a', '#c8b890'][c.seed % 4]!;
-    const cc = new THREE.Color(col);
-    fit.cover(A, line(0.222), (p) => 0.006 + 0.006 * Math.max(0, p[1] - 0.26) * 20, (p) => cc.clone().multiplyScalar(0.92 + 0.12 * Math.sin(Math.atan2(p[0], p[2]) * 40)));
-    const loop = rimLoop(fit, lineY(0.232), 0.01, n);
-    A.sweep(loop, 0.014, (i) => new THREE.Color(col).multiplyScalar(0.85 + 0.1 * (i % 2)), { sides: 6, flat: 0.8, up: radialUp(loop, -0.012) });
-  } else if (c.hat === 'souwester') {
-    surf = 'plastic';
-    const col = '#c8a040';
-    fit.cover(A, line(0.212), () => 0.008, () => new THREE.Color(col));
-    const loop = rimLoop(fit, lineY(0.222), 0.008, n);
-    // Short brim at the front, long at the back to shed the rain.
-    brim(A, loop, (a) => 0.035 + 0.045 * (1 - Math.cos(a)) * 0.5, (a) => 0.012 + 0.035 * (1 - Math.cos(a)) * 0.5, col, shade(col, 0.7));
-    for (const s of [-1, 1]) k.limb('leather', loop[Math.round(n * (s > 0 ? 0.25 : 0.75))]!, [s * 0.035, 0.075, 0.062], 0.003, '#3a2a1e', {}, 4);
-  } else if (c.hat === 'straw') {
-    const col = '#c8b070';
-    const loop = rimLoop(fit, lineY(0.225), 0.012, n);
-    // Straight crown rising from the band, a flat top, and a wide brim.
-    const crown = loop.map((p) => [p[0] * 0.95, fit.top + 0.022, (p[2] + 0.012) * 0.95 - 0.012] as V3);
-    const lid = loop.map(() => [0, fit.top + 0.03, -0.012] as V3);
-    A.grid([crown, loop], (i) => new THREE.Color(col).multiplyScalar(0.95 + i * 0.05), true, true);
-    A.grid([lid, crown], () => new THREE.Color(col), true, true);
-    A.sweep(loop.map((p) => [p[0] * 1.01, p[1] + 0.012, (p[2] + 0.012) * 1.01 - 0.012] as V3), 0.009, '#6a3a2a', { sides: 4, flat: 0.4, up: [1, 0, 0] });
-    brim(A, loop, () => 0.075, () => 0.012, shade(col, 0.95), shade(col, 0.75));
-  } else if (c.hat === 'cap') {
-    const col = shade(c.fit.top, 0.8);
-    fit.cover(A, line(0.218), () => 0.006, () => new THREE.Color(col));
-    const loop = rimLoop(fit, lineY(0.226), 0.006, n);
-    A.sweep(loop, 0.005, shade(col, 0.8), { sides: 4 });
-    const front = loop.filter((_, i) => Math.cos((i / n) * Math.PI * 2) > 0.55);
-    const vis = front.map((p) => [p[0] * 1.05, p[1] - 0.012, p[2] + 0.045] as V3);
-    A.grid([front, vis], shade(col, 0.75), true, true);
-    A.grid([front, vis], shade(col, 0.5), true, false);
-  }
-  k.mesh(surf, A);
+  for (const k of ['age', 'width', 'jaw', 'chin', 'nose', 'noseW', 'brow', 'lips', 'cheek', 'eyes', 'heavy', 'freckles'] as const) look[k] = Math.round(look[k] * 100) / 100;
+  return { skin, hair, fit, st, fem, build: look.heavy, seed, face: look, gear, outfit, age: look.age };
 }
 
 function headParts(k: Kit, c: Ctx): void {
   const fit = buildHead(k, c.face);
-  const { st } = c;
-  // Hood up: a two-sided cowl with a rolled rim framing the face.
-  if (st.hood === 'up') {
-    k.cap('cloth', 0, 0.2, -0.018, 0.133, 2.25, shade(c.fit.top, 0.9), { scale: [0.98, 1.08, 1.12] }, 18, 0.8, true);
-    k.on('cloth').torus(0, 0.18, 0.07, 0.1, 0.014, shade(c.fit.top, 0.8), { rot: [-0.3, 0, 0], scale: [0.95, 1.15, 1] }, 18, Math.PI * 1.15);
-    if (GeoBuilder.detail)
-      for (const s of [-1, 1]) k.blade('cloth', [s * 0.11, 0.18, -0.03], [s * 0.12, 0.02, -0.05], [0.05, 0.07, 0.06], shade(c.fit.top, 0.85), s * 1.3);
-  }
-  if (c.hat !== 'none') hat(k, c, fit);
-  // Goggles pushed up on the forehead: diving goggles, or welding goggles for Rost.
-  if (st.goggles && !c.mask && c.hat === 'none') {
-    const weld = c.outfit === 'rost';
-    const y = 0.248;
-    const ps: V3[] = [];
-    for (let i = 0; i <= 20; i++) {
-      const a = (i / 20) * Math.PI * 2;
-      const p = fit.surf(Math.sin(a) * 0.1, y + 0.008 * Math.cos(a), Math.cos(a) * 0.1 - 0.012);
-      const h = fit.hairAt(p);
-      const l = Math.hypot(p[0], p[2] + 0.012) || 1;
-      ps.push([p[0] + (p[0] / l) * (h + 0.004), p[1], p[2] + ((p[2] + 0.012) / l) * (h + 0.004)]);
-    }
-    const S = new Acc();
-    S.sweep(ps, 0.007, '#1a1a1a', { sides: 4, flat: 0.35, up: radialUp(ps, -0.012) });
-    k.mesh('rubber', S);
+  headgear(k, fit, c.gear, c.fit.top);
+}
+
+/** Back and chest kit that goes with the face gear: a dive cylinder, or a rebreather's counterlungs and scrubber. */
+function gearRig(k: Kit, c: Ctx): void {
+  const { gear } = c;
+  if (gear.off) return;
+  if (gear.face === 'dive') {
+    // Cylinder on the back with its valve and a hose over the right shoulder to the mask.
+    const b = onBody(c, 0.27, Math.PI, 0.078).p;
+    k.on('paint').capsule(b[0], b[1], b[2], 0.072, 0.42, gear.color === '#3a4044' ? '#c8c4b8' : gear.color, {}, 16);
+    const top: V3 = [b[0], b[1] + 0.29, b[2]];
+    k.on('metal').tube(top[0], top[1], top[2], 0.02, 0.022, 0.05, '#8a8a84', {}, 10);
+    k.on('metal').tube(top[0] + 0.03, top[1] + 0.01, top[2], 0.012, 0.012, 0.05, '#5a5a56', { rot: [0, 0, Math.PI / 2] }, 8);
+    for (const y of [0.15, -0.12]) k.on('leather').tube(b[0], b[1] + y, b[2], 0.076, 0.076, 0.016, '#1a1a1a', {}, GeoBuilder.seg(16, 8));
+    const H = new Acc();
+    H.sweep([[top[0] + 0.05, top[1] + 0.01, top[2]], [0.12, ty(0.6), -0.07], [0.13, ty(0.64), 0.0], [0.1, NECK_Y - 0.085, 0.03]], 0.0085, '#1a1c1e', { sides: GeoBuilder.detail ? 8 : 5 });
+    k.mesh('rubber', H);
+  } else if (gear.face === 'rebreather') {
     for (const s of [-1, 1]) {
-      const p = fit.surf(s * 0.032, y + 0.004, 0.1);
-      const h = fit.hairAt(p) + 0.006;
-      const tilt = -0.35;
-      k.on('metal').tube(p[0], p[1], p[2] + h + 0.008, weld ? 0.02 : 0.023, weld ? 0.02 : 0.021, 0.02, weld ? '#3a3a36' : '#5a5650', { rot: [Math.PI / 2 + tilt, s * 0.25, 0] }, 14);
-      k.on('plastic').sphere(p[0], p[1] + 0.003, p[2] + h + 0.018, weld ? 0.017 : 0.019, weld ? '#1a2a1a' : '#3a5a5a', { scale: [1, 1, 0.3], rot: [tilt, s * 0.25, 0] }, 12);
-      if (weld) k.on('metal').torus(p[0], p[1] + 0.003, p[2] + h + 0.019, 0.019, 0.003, '#6a6a60', { rot: [tilt, s * 0.25, 0] }, 12);
+      const p = onBody(c, 0.37, s * 0.42, 0.06).p;
+      k.on('rubber').rbox(p[0], p[1], p[2], 0.1, 0.15, 0.05, 0.022, '#2a2e30', { rot: [0, s * 0.3, 0] }, GeoBuilder.detail ? 2 : 1);
     }
-    k.on('metal').rbox(0, y + 0.004, fit.surf(0, y, 0.1)[2] + 0.02, 0.016, 0.008, 0.01, 0.003, '#4a4a44', {}, 1);
+    const b = onBody(c, 0.3, Math.PI, 0.075).p;
+    k.on('plastic').rbox(b[0], b[1], b[2], 0.24, 0.34, 0.12, 0.03, gear.color, {}, GeoBuilder.detail ? 2 : 1);
+    k.on('metal').tube(b[0] + 0.07, b[1] + 0.12, b[2] - 0.06, 0.03, 0.03, 0.1, '#6a6a64', {}, 10);
   }
-  // Rebreather: a moulded half-face shell over nose, mouth and chin, with filter
-  // canisters (a single flat valve on clean Consortium gear) and a head strap.
-  if (c.mask) {
-    const A = new Acc();
-    const rub = new THREE.Color('#34342f');
-    const inside = (p: V3) => (p[2] < 0.0 ? -1 : 1 - (p[0] / 0.062) ** 2 - ((p[1] - 0.126) / (p[1] > 0.126 ? 0.06 : 0.068)) ** 2);
-    const lift = (p: V3) => 0.005 + 0.016 * Math.exp(-((p[0] / 0.04) ** 2) - ((p[1] - 0.122) / 0.032) ** 2);
-    fit.cover(A, inside, lift, (p) => rub.clone().multiplyScalar(0.9 + 0.2 * Math.max(0, p[1] - 0.15) * 20));
-    k.mesh('rubber', A);
-    const at = (x: number, y: number, out: number): V3 => {
-      const p = fit.surf(x, y, 0.1);
-      const l = Math.hypot(p[0], p[2] + 0.012) || 1;
-      const h = fit.hairAt(p) + lift(p) + out;
-      return [p[0] + (p[0] / l) * h, p[1], p[2] + ((p[2] + 0.012) / l) * h];
-    };
-    if (c.outfit === 'consortium') {
-      const v = at(0, 0.118, 0.004);
-      k.on('plastic').tube(v[0], v[1], v[2], 0.02, 0.018, 0.012, '#c8ccd0', { rot: [Math.PI / 2, 0, 0] }, 14);
-      k.on('metal').tube(v[0], v[1], v[2] + 0.006, 0.012, 0.012, 0.004, '#3a3e42', { rot: [Math.PI / 2, 0, 0] }, 10);
-    } else {
-      for (const s of [-1, 1]) {
-        const f = at(s * 0.04, 0.112, 0.008);
-        k.on('metal').tube(f[0], f[1], f[2], 0.019, 0.021, 0.034, '#5a5a52', { rot: [Math.PI / 2 - 0.3, s * 0.55, 0] }, 12);
-        if (GeoBuilder.detail) k.on('metal').torus(f[0] + s * 0.009, f[1] - 0.005, f[2] + 0.014, 0.015, 0.0025, '#6a6a62', { rot: [-0.3, s * 0.55, 0] }, 10);
-      }
-      const v = at(0, 0.116, 0.002);
-      k.on('metal').tube(v[0], v[1], v[2], 0.012, 0.014, 0.014, '#6a6a62', { rot: [Math.PI / 2, 0, 0] }, 10);
-    }
-    // Strap round the back of the head.
-    const strap = new Acc();
-    const band = rimLoop(fit, (a) => 0.15 + 0.06 * Math.max(0, -Math.cos(a)), 0.004, GeoBuilder.seg(24, 12)).filter((p) => p[2] < 0.04);
-    strap.sweep(band, 0.006, '#22221e', { sides: 4, flat: 0.4, up: radialUp(band, -0.012) });
-    k.mesh('rubber', strap);
-  }
+}
+
+/** Torso key: what the torso builder reads besides the outfit. */
+function torsoKey(c: Ctx): string {
+  const g = c.gear;
+  return `${c.st.hood ?? ''}${c.st.scarf ? 's' : ''}|${g.off ? '' : g.face === 'dive' || g.face === 'rebreather' ? `${g.face}${g.color}` : ''}`;
+}
+
+/** The headgear a humanoid with these options wears (what `humanoid` builds). */
+export function humanGear(o: HumanOpts = {}): Readonly<Gear> {
+  return derive(o, hashOpts(o)).gear;
 }
 
 export function humanoid(o: HumanOpts = {}): CharModel {
   const outfit = o.outfit ?? 'player';
   const seed = hashOpts(o);
   const c = derive(o, seed);
-  const s = o.height ?? 1;
+  const s = (o.height ?? 1) * (c.fem ? FEMALE_SCALE : 1);
+  const sex = c.fem ? 'f' : 'm';
   const root = new THREE.Group();
   const body = new THREE.Group();
   body.scale.setScalar(s);
   root.add(body);
   const look = `${outfit}|${c.fem}|${c.build}`;
-  const torso = sculpt(0, 0.95, 0, (k) => torsoParts(k, c, outfit), TONE_CLOTH, `torso|${look}`);
+  const torso = sculpt(0, HIP_Y, 0, (k) => {
+    torsoParts(k, c, outfit);
+    gearRig(k, c);
+  }, TONE_CLOTH, `torso|${look}|${torsoKey(c)}`, wearMaterial);
   body.add(torso);
-  const head = sculpt(0, 0.6, 0, (k) => headParts(k, c), TONE_HEAD, `head|${outfit}|${c.hat}|${JSON.stringify(c.face)}`);
-  for (const m of head.children) m.position.y = HEAD_DROP;
+  // Older people stoop a little: the head sits forward and lower.
+  const stoop = Math.max(0, c.age - 0.5) * 2;
+  const head = sculpt(0, NECK_Y - 0.008 * stoop, 0.016 * stoop, (k) => headParts(k, c), TONE_HEAD, `head|${outfit}|${JSON.stringify(c.gear)}|${JSON.stringify(c.face)}`, wearMaterial);
+  // The sculpted head runs a little long; squash it about eye level (and
+  // widen it a touch) so the chin comes up while the eyes stay put.
+  for (const m of head.children) {
+    m.scale.set(HEAD_WIDEN, HEAD_SQUASH, HEAD_WIDEN);
+    m.position.y = HEAD_DROP + EYE_Y * (1 - HEAD_SQUASH);
+  }
   torso.add(head);
+  if (stoop > 0) torso.rotation.x = 0.04 * stoop;
+  const [sx, sy] = SHOULDER[sex];
   const arm = (side: number) => {
-    const p = sculpt(side * 0.238, 0.5, 0, (k) => armParts(k, side, c), TONE_CLOTH, `arm|${look}|${c.skin}|${side}`);
+    const p = sculpt(side * sx, sy, 0, (k) => armParts(k, side, c), TONE_CLOTH, `arm|${look}|${c.skin}|${side}`, wearMaterial);
     torso.add(p);
     return p;
   };
   const armL = arm(-1),
     armR = arm(1);
   const leg = (side: number) => {
-    const p = sculpt(side * 0.105, 0.95, 0, (k) => legParts(k, side, c), TONE_CLOTH, `leg|${look}|${side}`);
+    const p = sculpt(side * HIP_X[sex], HIP_Y, 0, (k) => legParts(k, side, c), TONE_CLOTH, `leg|${look}|${side}`, wearMaterial);
     body.add(p);
     return p;
   };
   const legL = leg(-1),
     legR = leg(1);
-  return { root, pivots: { body, torso, head, armL, armR, legL, legR }, height: 1.75 * s };
+  return { root, pivots: { body, torso, head, armL, armR, legL, legR }, height: 1.78 * s };
+}
+
+/**
+ * Where heldWeapon's models put the grip (arm frame): they were made for
+ * the old, shorter arms. `armWith` moves them down into the hand.
+ */
+const LEGACY_GRIP_Y = -0.575;
+
+/** Put a weapon in the right hand (giveWeapon) and slide it down the arm into the palm. */
+export function armWith(m: CharModel, kind: 'rifle' | 'shotgun' | 'club'): void {
+  const arm = m.pivots.armR!;
+  const before = new Set(arm.children);
+  giveWeapon(m, kind);
+  for (const ch of arm.children) if (!before.has(ch)) ch.position.y += GRIP_Y - LEGACY_GRIP_Y;
 }
 
 /**
@@ -372,7 +480,10 @@ export function humanoid(o: HumanOpts = {}): CharModel {
  * so the barrel runs along −Y (down at rest, forward once the arm is raised)
  * and the top of the gun faces +Z. Returns the mesh group and its muzzle point.
  */
-export function heldWeapon(kind: 'rifle' | 'shotgun' | 'club'): { group: THREE.Group; muzzle: V3 } {
+export function heldWeapon(kind: 'rifle' | 'shotgun' | 'club', model: string = HELD_MODEL[kind]): { group: THREE.Group; muzzle: V3 } {
+  // The kitbashed weapon (third-person LOD) once the part library has loaded; the sculpted one before.
+  const kb = heldWeaponModel(model);
+  if (kb) return kb;
   const muzzle: V3 = kind === 'club' ? [0, -1.1, 0.02] : kind === 'shotgun' ? [0, -1.04, 0.085] : [0, -1.19, 0.088];
   const group = sculpt(0, 0, 0, (k) => weaponParts(k, kind), { ao: 0.25, grime: 0.2, freq: 30 }, `weapon|${kind}`);
   return { group, muzzle };
@@ -419,18 +530,29 @@ function weaponParts(k: Kit, kind: 'rifle' | 'shotgun' | 'club'): void {
 }
 
 /** Put a weapon in the right hand and register its muzzle pivot. */
-export function giveWeapon(m: CharModel, kind: 'rifle' | 'shotgun' | 'club'): void {
-  const w = heldWeapon(kind);
+export function giveWeapon(m: CharModel, kind: 'rifle' | 'shotgun' | 'club', model: string = HELD_MODEL[kind]): void {
+  const w = heldWeapon(kind, model);
   m.pivots.armR!.add(w.group);
   const muzzle = new THREE.Object3D();
   muzzle.position.set(...w.muzzle);
   m.pivots.armR!.add(muzzle);
   m.pivots.muzzle = muzzle;
+  if (assets.weaponParts('tp')) return;
+  // Swap in the kitbashed weapon when the part library lands (keeping any offset the caller gave the group).
+  const off = assets.onLoaded(() => {
+    const kb = heldWeaponModel(model);
+    if (!kb) return;
+    off();
+    if (!w.group.parent) return;
+    w.group.clear();
+    w.group.add(...kb.group.children);
+    muzzle.position.add(new THREE.Vector3(kb.muzzle[0] - w.muzzle[0], kb.muzzle[1] - w.muzzle[1], kb.muzzle[2] - w.muzzle[2]));
+  });
 }
 
 export function raider(variant = 0): CharModel {
-  const m = humanoid({ outfit: 'raider', skin: variant % 5, hair: variant % 3, hairColor: (variant * 3) % 6, mask: variant % 2 === 0 });
-  giveWeapon(m, 'rifle');
+  const m = humanoid({ outfit: 'raider', skin: variant % 5, hair: variant % 3, hairColor: (variant * 3) % 6, mask: variant % 2 === 0 ? true : undefined });
+  armWith(m, 'rifle');
   // Scrap shoulder pad riveted over the right shoulder.
   m.pivots.armR!.add(
     sculpt(
@@ -438,8 +560,8 @@ export function raider(variant = 0): CharModel {
       0,
       0,
       (k) => {
-        k.cap('metal', 0.012, 0.0, 0, 0.092, 1.25, '#7a4a2a', { rot: [0, 0, -0.35], jitter: 0.2 }, 10, 0, true);
-        for (const a of [-0.6, 0, 0.6]) k.on('metal').sphere(0.04 + Math.abs(a) * 0.01, 0.07 - Math.abs(a) * 0.02, Math.sin(a) * 0.07, 0.008, '#9a8a70', {}, 6);
+        k.cap('metal', 0.008, -0.035, 0, 0.082, 1.25, '#7a4a2a', { rot: [0, 0, -0.35], jitter: 0.2 }, 10, 0, true);
+        for (const a of [-0.6, 0, 0.6]) k.on('metal').sphere(0.034 + Math.abs(a) * 0.01, 0.03 - Math.abs(a) * 0.02, Math.sin(a) * 0.062, 0.007, '#9a8a70', {}, 6);
       },
       { grime: 0.3, freq: 40 },
       'raider-pad',

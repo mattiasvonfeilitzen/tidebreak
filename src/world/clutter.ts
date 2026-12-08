@@ -20,6 +20,7 @@ import type { ChunkCtx, ContainerSpec, MatKey } from './ChunkCtx';
 import type { ContainerKind } from '../data/types';
 import { Rng } from '../core/Rng';
 import { pickWorldLoot, type LootTheme } from '../data/worldLoot';
+import { proto, type Proto } from '../render/protos';
 
 // ================================================================ core
 
@@ -54,25 +55,83 @@ export function shade(hex: string, f: number): string {
 let rock: THREE.BufferGeometry | null = null;
 const rockGeo = () => (rock ??= new THREE.DodecahedronGeometry(1, 0));
 
+/** Cosmetic variants per prototype kind: instances pick one by position, so a street of crates shares four models. */
+export const VARIANTS = 4;
+
+/** Prototype signature: a kind plus the parameters that change its geometry (numbers rounded to mm). */
+export function sig(kind: string, ...args: (number | string | boolean | undefined)[]): string {
+  return args.length ? `${kind}(${args.map((a) => (typeof a === 'number' ? +a.toFixed(3) : String(a))).join(',')})` : kind;
+}
+
+function hashStr(s: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619);
+  return h >>> 0;
+}
+
 /**
  * A local frame at (x, y, z) turned by yaw. Every draw call is skipped when
  * the origin lies outside the ctx clip rect, so a piece lands whole in one chunk.
+ *
+ * With a signature (`sig`) the piece is a prototype instance: the first time a
+ * signature (+ variant) is met its geometry is recorded once in local space
+ * (render/protos.ts), and every later piece of the same kind only adds an
+ * instance to the ctx. Such pieces must draw nothing that depends on their
+ * position: cosmetic randomness comes from `rng(salt)` (seeded by the
+ * variant), never from `hrng(x, y, z)`. Colliders and surfaces stay in world space.
  */
 export class Frame {
   readonly cs: number;
   readonly sn: number;
   readonly on: boolean;
   readonly hi = GeoBuilder.detail;
+  /** Cosmetic variant (0 .. variants−1) chosen from the position. */
+  readonly variant: number;
+  private readonly proto: Proto | null;
+  /** Whether draw calls are recorded (into the prototype or, without one, the chunk). */
+  private readonly draw: boolean;
+  // Drawing origin: the world frame, or the prototype's local frame.
+  private readonly dx: number;
+  private readonly dy: number;
+  private readonly dz: number;
+  private readonly dyaw: number;
+  private readonly dcs: number;
+  private readonly dsn: number;
   constructor(
     readonly ctx: ChunkCtx,
     readonly x: number,
     readonly y: number,
     readonly z: number,
     readonly yaw: number,
+    readonly sig?: string,
+    variants = 1,
   ) {
     this.cs = Math.cos(yaw);
     this.sn = Math.sin(yaw);
     this.on = ctx.inClip(x, z);
+    this.variant = variants > 1 ? hrng(x, y, z, 977).int(0, variants - 1) : 0;
+    if (sig) {
+      const p = proto(`${sig}#${this.variant}`);
+      this.proto = p;
+      // The first piece of a kind records it (even when clipped away); later ones only place an instance.
+      this.draw = !p.recorded;
+      p.recorded = true;
+      if (this.on) ctx.piece(p, x, y, z, yaw, 0.92 + hrng(x, y, z, 978).next() * 0.16);
+      this.dx = this.dy = this.dz = this.dyaw = 0;
+    } else {
+      this.proto = null;
+      this.draw = this.on;
+      this.dx = x;
+      this.dy = y;
+      this.dz = z;
+      this.dyaw = yaw;
+    }
+    this.dcs = Math.cos(this.dyaw);
+    this.dsn = Math.sin(this.dyaw);
+  }
+  /** Rng for cosmetic choices: per variant for prototype pieces, per position otherwise. */
+  rng(salt: number): Rng {
+    return this.sig ? new Rng((hashStr(this.sig) ^ Math.imul(salt + 1, 2654435761) ^ Math.imul(this.variant + 7, 40503)) >>> 0) : hrng(this.x, this.y, this.z, salt);
   }
   wx(lx: number, lz: number): number {
     return this.x + lx * this.cs + lz * this.sn;
@@ -80,86 +139,99 @@ export class Frame {
   wz(lx: number, lz: number): number {
     return this.z - lx * this.sn + lz * this.cs;
   }
+  // Drawing-space position of a local point.
+  private px(lx: number, lz: number): number {
+    return this.dx + lx * this.dcs + lz * this.dsn;
+  }
+  private pz(lx: number, lz: number): number {
+    return this.dz - lx * this.dsn + lz * this.dcs;
+  }
+  private g(key: MatKey): GeoBuilder {
+    return this.proto ? this.proto.sink(key) : this.ctx.prop(key);
+  }
   /** Box standing on (lx, ly, lz), extra yaw `rot`. */
   box(key: MatKey, lx: number, ly: number, lz: number, w: number, h: number, d: number, color: string, rot = 0, o: { bevel?: number; jitter?: number; uv?: [number, number] } = {}): this {
-    if (!this.on) return this;
-    this.ctx.prop(key).box(this.wx(lx, lz), this.y + ly, this.wz(lx, lz), w, h, d, { color, rotY: this.yaw + rot, bevel: o.bevel ?? BEV[key], jitter: o.jitter, uvScale: o.uv });
+    if (!this.draw) return this;
+    this.g(key).box(this.px(lx, lz), this.dy + ly, this.pz(lx, lz), w, h, d, { color, rotY: this.dyaw + rot, bevel: o.bevel ?? BEV[key], jitter: o.jitter, uvScale: o.uv });
     return this;
   }
   /** Vertical cylinder / cone standing on (lx, ly, lz). */
   cyl(key: MatKey, lx: number, ly: number, lz: number, r1: number, r2: number, h: number, seg: number, color: string, caps = true): this {
-    if (!this.on) return this;
-    this.ctx.prop(key).cylinder(this.wx(lx, lz), this.y + ly, this.wz(lx, lz), r1, r2, h, seg, color, caps);
+    if (!this.draw) return this;
+    this.g(key).cylinder(this.px(lx, lz), this.dy + ly, this.pz(lx, lz), r1, r2, h, seg, color, caps);
     return this;
   }
   private rot(axis: Axis, tilt: number, turn: number): [number, number, number] {
-    if (axis === 'y') return [0, this.yaw + turn, tilt];
-    if (axis === 'x') return [0, this.yaw + turn, Math.PI / 2 + tilt];
-    return [0, this.yaw + turn + Math.PI / 2, Math.PI / 2 + tilt];
+    if (axis === 'y') return [0, this.dyaw + turn, tilt];
+    if (axis === 'x') return [0, this.dyaw + turn, Math.PI / 2 + tilt];
+    return [0, this.dyaw + turn + Math.PI / 2, Math.PI / 2 + tilt];
   }
   /** Smooth cylinder centred on (lx, ly, lz) along a local axis; `tilt` rolls it about local Z, `turn` yaws it. */
   tube(key: MatKey, lx: number, ly: number, lz: number, r: number, h: number, color: string, axis: Axis = 'y', seg = 12, o: { r2?: number; open?: boolean; tilt?: number; turn?: number; scale?: [number, number, number] } = {}): this {
-    if (!this.on) return this;
-    this.ctx.prop(key).tube(this.wx(lx, lz), this.y + ly, this.wz(lx, lz), r, o.r2 ?? r, h, color, { rot: this.rot(axis, o.tilt ?? 0, o.turn ?? 0), scale: o.scale }, seg, o.open);
+    if (!this.draw) return this;
+    this.g(key).tube(this.px(lx, lz), this.dy + ly, this.pz(lx, lz), r, o.r2 ?? r, h, color, { rot: this.rot(axis, o.tilt ?? 0, o.turn ?? 0), scale: o.scale }, seg, o.open);
     return this;
   }
   /** Capsule centred on (lx, ly, lz) along a local axis. */
   cap(key: MatKey, lx: number, ly: number, lz: number, r: number, len: number, color: string, axis: Axis = 'x', seg = 10, o: { tilt?: number; turn?: number; scale?: [number, number, number]; jitter?: number } = {}): this {
-    if (!this.on) return this;
-    this.ctx.prop(key).capsule(this.wx(lx, lz), this.y + ly, this.wz(lx, lz), r, len, color, { rot: this.rot(axis, o.tilt ?? 0, o.turn ?? 0), scale: o.scale, jitter: o.jitter }, seg);
+    if (!this.draw) return this;
+    this.g(key).capsule(this.px(lx, lz), this.dy + ly, this.pz(lx, lz), r, len, color, { rot: this.rot(axis, o.tilt ?? 0, o.turn ?? 0), scale: o.scale, jitter: o.jitter }, seg);
     return this;
   }
   sph(key: MatKey, lx: number, ly: number, lz: number, r: number, color: string, scale?: [number, number, number], seg = 10, jitter = 0): this {
-    if (!this.on) return this;
-    this.ctx.prop(key).sphere(this.wx(lx, lz), this.y + ly, this.wz(lx, lz), r, color, { scale, rot: [0, this.yaw, 0], jitter }, seg);
+    if (!this.draw) return this;
+    this.g(key).sphere(this.px(lx, lz), this.dy + ly, this.pz(lx, lz), r, color, { scale, rot: [0, this.dyaw, 0], jitter }, seg);
     return this;
   }
   /** Rounded box standing on (lx, ly, lz); `tilt` rolls it about local Z. */
   rb(key: MatKey, lx: number, ly: number, lz: number, w: number, h: number, d: number, r: number, color: string, o: { tilt?: number; turn?: number; seg?: number; jitter?: number } = {}): this {
-    if (!this.on) return this;
-    this.ctx.prop(key).rbox(this.wx(lx, lz), this.y + ly + h / 2, this.wz(lx, lz), w, h, d, r, color, { rot: [0, this.yaw + (o.turn ?? 0), o.tilt ?? 0], jitter: o.jitter }, o.seg ?? 1);
+    if (!this.draw) return this;
+    this.g(key).rbox(this.px(lx, lz), this.dy + ly + h / 2, this.pz(lx, lz), w, h, d, r, color, { rot: [0, this.dyaw + (o.turn ?? 0), o.tilt ?? 0], jitter: o.jitter }, o.seg ?? 1);
     return this;
   }
   lathe(key: MatKey, pts: [number, number][], lx: number, ly: number, lz: number, color: string, seg = 12, tilt = 0): this {
-    if (!this.on) return this;
-    this.ctx.prop(key).lathe(pts, this.wx(lx, lz), this.y + ly, this.wz(lx, lz), color, { rot: [0, this.yaw, tilt] }, seg);
+    if (!this.draw) return this;
+    this.g(key).lathe(pts, this.px(lx, lz), this.dy + ly, this.pz(lx, lz), color, { rot: [0, this.dyaw, tilt] }, seg);
     return this;
   }
   /** Torus centred on (lx, ly, lz): flat (horizontal ring) or upright in the local XY plane (turned by `turn`). */
   ring(key: MatKey, lx: number, ly: number, lz: number, r: number, t: number, color: string, flat: boolean, seg = 12, turn = 0): this {
-    if (!this.on) return this;
-    this.ctx.prop(key).torus(this.wx(lx, lz), this.y + ly, this.wz(lx, lz), r, t, color, { rot: flat ? [Math.PI / 2, 0, 0] : [0, this.yaw + turn, 0] }, seg);
+    if (!this.draw) return this;
+    this.g(key).torus(this.px(lx, lz), this.dy + ly, this.pz(lx, lz), r, t, color, { rot: flat ? [Math.PI / 2, 0, 0] : [0, this.dyaw + turn, 0] }, seg);
     return this;
   }
   prism(key: MatKey, lx: number, ly: number, lz: number, w: number, h: number, d: number, color: string, rot = 0, sag = 0): this {
-    if (!this.on) return this;
-    this.ctx.prop(key).prism(this.wx(lx, lz), this.y + ly, this.wz(lx, lz), w, h, d, color, this.yaw + rot, sag);
+    if (!this.draw) return this;
+    this.g(key).prism(this.px(lx, lz), this.dy + ly, this.pz(lx, lz), w, h, d, color, this.dyaw + rot, sag);
     return this;
   }
   /** A rubble chunk (dodecahedron) centred on (lx, ly, lz) with random rotation. */
   rock(key: MatKey, lx: number, ly: number, lz: number, r: number, color: string, j: Rng, flat = 0.6): this {
-    if (!this.on) return this;
-    this.ctx.prop(key).geo(rockGeo(), this.wx(lx, lz), this.y + ly, this.wz(lx, lz), color, { rot: [j.range(0, TAU), j.range(0, TAU), j.range(0, TAU)], scale: [r * j.range(0.8, 1.3), r * flat, r * j.range(0.8, 1.3)], jitter: 0.2 });
+    // The rng is consumed whether or not anything is drawn, so callers' sequences never depend on it.
+    const rot: [number, number, number] = [j.range(0, TAU), j.range(0, TAU), j.range(0, TAU)];
+    const scale: [number, number, number] = [r * j.range(0.8, 1.3), r * flat, r * j.range(0.8, 1.3)];
+    if (!this.draw) return this;
+    this.g(key).geo(rockGeo(), this.px(lx, lz), this.dy + ly, this.pz(lx, lz), color, { rot, scale, jitter: 0.2 });
     return this;
   }
   /** A flat quad lying at height ly (papers, stains, posters on the floor). */
   flat(key: MatKey, lx: number, ly: number, lz: number, w: number, d: number, color: string, rot = 0): this {
-    if (!this.on) return this;
+    if (!this.draw) return this;
     const c = Math.cos(rot),
       s = Math.sin(rot);
     const p = (u: number, v: number) => {
       const ax = lx + u * c + v * s,
         az = lz - u * s + v * c;
-      return [this.wx(ax, az), this.y + ly, this.wz(ax, az)];
+      return [this.px(ax, az), this.dy + ly, this.pz(ax, az)];
     };
-    this.ctx.prop(key).quadAuto(p(-w / 2, d / 2), p(w / 2, d / 2), p(w / 2, -d / 2), p(-w / 2, -d / 2), new THREE.Color(color));
+    this.g(key).quadAuto(p(-w / 2, d / 2), p(w / 2, d / 2), p(w / 2, -d / 2), p(-w / 2, -d / 2), new THREE.Color(color));
     return this;
   }
   /** A vertical quad facing local +Z (posters, signs on a wall). */
   plate(key: MatKey, lx: number, ly: number, lz: number, w: number, h: number, color: string): this {
-    if (!this.on) return this;
-    const p = (u: number, v: number) => [this.wx(lx + u, lz), this.y + ly + v, this.wz(lx + u, lz)];
-    this.ctx.prop(key).quadAuto(p(-w / 2, 0), p(w / 2, 0), p(w / 2, h), p(-w / 2, h), new THREE.Color(color));
+    if (!this.draw) return this;
+    const p = (u: number, v: number) => [this.px(lx + u, lz), this.dy + ly + v, this.pz(lx + u, lz)];
+    this.g(key).quadAuto(p(-w / 2, 0), p(w / 2, 0), p(w / 2, h), p(-w / 2, h), new THREE.Color(color));
     return this;
   }
   /** Collider enclosing the local rectangle [lx0, lx1] × [lz0, lz1] from ly0 to ly1. */
@@ -320,10 +392,8 @@ const DRUM_COLS = ['#2a4a6a', '#7a2e22', '#3a5a3a', '#a07a2a', '#4a4a44', '#6a3a
  * container. (c.x, c.y, c.z) is the floor under its centre, local +Z its front.
  */
 export function containerModel(ctx: ChunkCtx, c: ContainerSpec): void {
-  const f = new Frame(ctx, c.x, c.y, c.z, c.yaw);
-  if (!f.on) return;
-  const j = hrng(c.x, c.y, c.z, 41);
-  DRAW[c.kind](f, j);
+  const f = new Frame(ctx, c.x, c.y, c.z, c.yaw, sig(`c:${c.kind}`), VARIANTS);
+  DRAW[c.kind](f, f.rng(41));
 }
 
 type Draw = (f: Frame, j: Rng) => void;
@@ -690,8 +760,8 @@ const DRAW: Record<ContainerKind, Draw> = {
  * loot): decorative crates, barrels, lockers, filing cabinets … Returns the top.
  */
 export function prop(ctx: ChunkCtx, kind: ContainerKind, x: number, y: number, z: number, yaw = 0): Surface[] {
-  const f = new Frame(ctx, x, y, z, yaw);
-  if (f.on) DRAW[kind](f, hrng(x, y, z, 43));
+  const f = new Frame(ctx, x, y, z, yaw, sig(`c:${kind}`), VARIANTS);
+  DRAW[kind](f, f.rng(41));
   const s = containerSurface(kind, x, y, z, yaw);
   return s ? [s] : [];
 }
@@ -703,8 +773,8 @@ const FABRIC = ['#5a4a6a', '#6a3a3a', '#3a5a5a', '#7a6a4a', '#4a5a3a', '#6a5a5a'
 
 /** Table: wooden, metal or folding. Collider + top surface. */
 export function table(ctx: ChunkCtx, x: number, y: number, z: number, yaw = 0, w = 1.2, d = 0.8, h = 0.76, style: 'wood' | 'metal' | 'plastic' = 'wood'): Surface[] {
-  const f = new Frame(ctx, x, y, z, yaw);
-  const j = hrng(x, y, z, 1);
+  const f = new Frame(ctx, x, y, z, yaw, sig('table', w, d, h, style), VARIANTS);
+  const j = f.rng(1);
   const key: MatKey = style === 'wood' ? 'wood' : style === 'metal' ? 'metal' : 'prop';
   const col = style === 'wood' ? j.pick(WOOD) : style === 'metal' ? j.pick(['#8a8e88', '#6a7470', '#9a9488']) : j.pick(['#d8d4c8', '#b8c0b8', '#c8a070']);
   f.solidC(w, d, h, style === 'wood' ? 'wood' : 'metal');
@@ -728,9 +798,9 @@ export function table(ctx: ChunkCtx, x: number, y: number, z: number, yaw = 0, w
 
 /** Chair (wooden, metal office or plastic), facing local +Z; `out` pushes it back from a table. Decorative: High/Medium only. */
 export function chair(ctx: ChunkCtx, x: number, y: number, z: number, yaw = 0, style: 'wood' | 'office' | 'plastic' = 'wood', tipped = false): Surface[] {
-  const f = new Frame(ctx, x, y, z, yaw);
+  const f = new Frame(ctx, x, y, z, yaw, sig('chair', style, tipped), VARIANTS);
   if (!f.hi) return [];
-  const j = hrng(x, y, z, 2);
+  const j = f.rng(2);
   if (tipped) {
     // On its back: seat vertical, legs pointing at you.
     const col = style === 'wood' ? j.pick(WOOD) : '#5a5c58';
@@ -765,7 +835,7 @@ export function chair(ctx: ChunkCtx, x: number, y: number, z: number, yaw = 0, s
 
 /** Bar stool. High/Medium only. */
 export function stool(ctx: ChunkCtx, x: number, y: number, z: number, h = 0.65): Surface[] {
-  const f = new Frame(ctx, x, y, z, hrng(x, y, z, 3).range(0, TAU));
+  const f = new Frame(ctx, x, y, z, hrng(x, y, z, 3).range(0, TAU), sig('stool', h));
   if (!f.hi) return [];
   f.cyl('wood', 0, h - 0.04, 0, 0.17, 0.17, 0.04, 10, '#6a5038');
   for (let k = 0; k < 3; k++) {
@@ -779,7 +849,7 @@ export function stool(ctx: ChunkCtx, x: number, y: number, z: number, h = 0.65):
 
 /** Bench (park / platform / wooden). */
 export function bench(ctx: ChunkCtx, x: number, y: number, z: number, yaw = 0, w = 2.0, style: 'wood' | 'metal' = 'wood'): Surface[] {
-  const f = new Frame(ctx, x, y, z, yaw);
+  const f = new Frame(ctx, x, y, z, yaw, sig('bench', w, style));
   const col = style === 'wood' ? '#6a5a44' : '#5a6a6a';
   const key: MatKey = style === 'wood' ? 'wood' : 'metal';
   f.solidC(w, 0.55, 0.85, key);
@@ -798,8 +868,8 @@ export function bench(ctx: ChunkCtx, x: number, y: number, z: number, yaw = 0, w
 
 /** Bookshelf with books (some leaning, some gone). Shelf gaps become surfaces. */
 export function bookshelf(ctx: ChunkCtx, x: number, y: number, z: number, yaw = 0, w = 1.0, h = 1.9, d = 0.34): Surface[] {
-  const f = new Frame(ctx, x, y, z, yaw);
-  const j = hrng(x, y, z, 4);
+  const f = new Frame(ctx, x, y, z, yaw, sig('bookshelf', w, h, d), VARIANTS);
+  const j = f.rng(4);
   const col = j.pick(WOOD);
   f.solidC(w, d, h);
   f.box('wood', 0, 0, -d / 2 + 0.01, w, h, 0.02, shade(col, 0.7));
@@ -813,7 +883,7 @@ export function bookshelf(ctx: ChunkCtx, x: number, y: number, z: number, yaw = 
     const fill = j.range(0.2, 0.75);
     const bw = (w - 0.06) * fill;
     if (f.hi) {
-      const jb = hrng(x + k, y, z, 404);
+      const jb = f.rng(404 + k * 13);
       let bx = -w / 2 + 0.04;
       while (bx < -w / 2 + 0.04 + bw) {
         const t = jb.range(0.025, 0.06);
@@ -833,8 +903,8 @@ export function bookshelf(ctx: ChunkCtx, x: number, y: number, z: number, yaw = 
 
 /** Steel shelving (store, warehouse, cellar). Every level is a surface; `boxes` puts cartons on the bottom. */
 export function metalShelf(ctx: ChunkCtx, x: number, y: number, z: number, yaw = 0, w = 1.8, h = 1.9, d = 0.5, boxes = true): Surface[] {
-  const f = new Frame(ctx, x, y, z, yaw);
-  const j = hrng(x, y, z, 5);
+  const f = new Frame(ctx, x, y, z, yaw, sig('metalShelf', w, h, d, boxes), VARIANTS);
+  const j = f.rng(5);
   const col = j.pick(['#7a8a8a', '#6a7070', '#8a8a80', '#5a6a6a', '#9a8a6a']);
   f.solidC(w, d, h, 'metal');
   const levels = h > 1.5 ? [0.12, 0.62, 1.12, 1.62] : [0.12, 0.6, 1.08];
@@ -858,8 +928,8 @@ export function metalShelf(ctx: ChunkCtx, x: number, y: number, z: number, yaw =
 
 /** Shop counter / bar. */
 export function counter(ctx: ChunkCtx, x: number, y: number, z: number, yaw = 0, w = 2.0, d = 0.6, h = 0.95): Surface[] {
-  const f = new Frame(ctx, x, y, z, yaw);
-  const j = hrng(x, y, z, 6);
+  const f = new Frame(ctx, x, y, z, yaw, sig('counter', w, d, h), VARIANTS);
+  const j = f.rng(6);
   const col = j.pick(['#6a5a4a', '#8a7a62', '#5a6a6a', '#7a4a3a', '#a8a090']);
   f.solidC(w, d, h);
   f.box('wood', 0, 0, 0, w, h - 0.04, d - 0.04, col, 0, { jitter: 0.06 });
@@ -876,8 +946,8 @@ export function counter(ctx: ChunkCtx, x: number, y: number, z: number, yaw = 0,
  * a stove, and (High) wall cabinets. Returns the clear worktop stretches.
  */
 export function kitchen(ctx: ChunkCtx, x: number, y: number, z: number, yaw = 0, w = 2.4): Surface[] {
-  const f = new Frame(ctx, x, y, z, yaw);
-  const j = hrng(x, y, z, 7);
+  const f = new Frame(ctx, x, y, z, yaw, sig('kitchen', w), VARIANTS);
+  const j = f.rng(7);
   const col = j.pick(['#c8c0a8', '#a8b8a8', '#d8d0c0', '#8a6a4a', '#b8a888']);
   const n = Math.max(1, Math.round(w / 0.6));
   const mw = w / n;
@@ -933,7 +1003,7 @@ export function kitchen(ctx: ChunkCtx, x: number, y: number, z: number, yaw = 0,
 
 /** A single cooker standing free (camp / galley). */
 export function stove(ctx: ChunkCtx, x: number, y: number, z: number, yaw = 0): Surface[] {
-  const f = new Frame(ctx, x, y, z, yaw);
+  const f = new Frame(ctx, x, y, z, yaw, sig('stove'));
   f.solidC(0.6, 0.6, 0.9, 'metal');
   f.box('metal', 0, 0, 0, 0.6, 0.88, 0.6, '#d0d0c4', 0, { jitter: 0.1 });
   if (!f.hi) return [];
@@ -946,8 +1016,8 @@ export function stove(ctx: ChunkCtx, x: number, y: number, z: number, yaw = 0): 
 
 /** Bed with frame, mattress, pillow and a rumpled blanket. */
 export function bed(ctx: ChunkCtx, x: number, y: number, z: number, yaw = 0, w = 1.4, l = 2.0): Surface[] {
-  const f = new Frame(ctx, x, y, z, yaw);
-  const j = hrng(x, y, z, 8);
+  const f = new Frame(ctx, x, y, z, yaw, sig('bed', w, l), VARIANTS);
+  const j = f.rng(8);
   const col = j.pick(WOOD);
   const cloth = j.pick(FABRIC);
   // Local X across, Z along: head at -Z (against the wall).
@@ -965,8 +1035,8 @@ export function bed(ctx: ChunkCtx, x: number, y: number, z: number, yaw = 0, w =
 
 /** Steel bunk bed (two mattresses). */
 export function bunk(ctx: ChunkCtx, x: number, y: number, z: number, yaw = 0, l = 2.0): Surface[] {
-  const f = new Frame(ctx, x, y, z, yaw);
-  const j = hrng(x, y, z, 9);
+  const f = new Frame(ctx, x, y, z, yaw, sig('bunk', l), VARIANTS);
+  const j = f.rng(9);
   const w = 0.9;
   const col = j.pick(['#5a5a54', '#4a5a5a', '#6a6a60']);
   f.solidC(l, w, 1.75, 'metal');
@@ -987,8 +1057,8 @@ export function bunk(ctx: ChunkCtx, x: number, y: number, z: number, yaw = 0, l 
 
 /** Mattress on the floor (+ blanket). */
 export function mattress(ctx: ChunkCtx, x: number, y: number, z: number, yaw = 0): Surface[] {
-  const f = new Frame(ctx, x, y, z, yaw);
-  const j = hrng(x, y, z, 10);
+  const f = new Frame(ctx, x, y, z, yaw, sig('mattress'), VARIANTS);
+  const j = f.rng(10);
   if (!f.hi) {
     f.box('cloth', 0, 0, 0, 0.9, 0.15, 1.9, '#b8b098');
     return [];
@@ -1002,8 +1072,8 @@ export function mattress(ctx: ChunkCtx, x: number, y: number, z: number, yaw = 0
 
 /** Sofa (2–3 seats) with cushions, arms and back. */
 export function sofa(ctx: ChunkCtx, x: number, y: number, z: number, yaw = 0, w = 2.0, armchair = false): Surface[] {
-  const f = new Frame(ctx, x, y, z, yaw);
-  const j = hrng(x, y, z, 11);
+  const f = new Frame(ctx, x, y, z, yaw, sig('sofa', w, armchair), VARIANTS);
+  const j = f.rng(11);
   const col = j.pick(FABRIC);
   if (armchair) w = 0.95;
   const d = 0.88;
@@ -1030,9 +1100,9 @@ export function sofa(ctx: ChunkCtx, x: number, y: number, z: number, yaw = 0, w 
 
 /** Toilet (bowl, tank, seat). High/Medium only. */
 export function toilet(ctx: ChunkCtx, x: number, y: number, z: number, yaw = 0): Surface[] {
-  const f = new Frame(ctx, x, y, z, yaw);
+  const f = new Frame(ctx, x, y, z, yaw, sig('toilet'), VARIANTS);
   if (!f.hi) return [];
-  const j = hrng(x, y, z, 12);
+  const j = f.rng(12);
   const col = j.pick(['#e0dcd0', '#d0ccc0', '#c8c4a8']);
   f.lathe('prop', [[0.12, 0], [0.13, 0.2], [0.2, 0.32], [0.21, 0.4], [0.17, 0.4]], 0, 0, 0.05, col, 14);
   f.box('prop', 0, 0.4, 0.05, 0.36, 0.025, 0.42, j.chance(0.5) ? '#d8d4c8' : '#3a3a3a');
@@ -1044,7 +1114,7 @@ export function toilet(ctx: ChunkCtx, x: number, y: number, z: number, yaw = 0):
 
 /** Wash basin on a pedestal with a mirror above. Returns the basin rim shelf. */
 export function basin(ctx: ChunkCtx, x: number, y: number, z: number, yaw = 0): Surface[] {
-  const f = new Frame(ctx, x, y, z, yaw);
+  const f = new Frame(ctx, x, y, z, yaw, sig('basin'));
   const col = '#dcd8cc';
   if (!f.hi) {
     f.box('prop', 0, 0.75, 0, 0.55, 0.12, 0.42, col);
@@ -1063,8 +1133,8 @@ export function basin(ctx: ChunkCtx, x: number, y: number, z: number, yaw = 0): 
 
 /** Bathtub with claw feet (or tiled), filthy water optional. */
 export function bathtub(ctx: ChunkCtx, x: number, y: number, z: number, yaw = 0): Surface[] {
-  const f = new Frame(ctx, x, y, z, yaw);
-  const j = hrng(x, y, z, 13);
+  const f = new Frame(ctx, x, y, z, yaw, sig('bathtub'), VARIANTS);
+  const j = f.rng(13);
   f.solidC(1.7, 0.78, 0.6, 'concrete');
   if (!f.hi) {
     f.box('prop', 0, 0, 0, 1.7, 0.58, 0.78, '#d8d4c8');
@@ -1080,8 +1150,8 @@ export function bathtub(ctx: ChunkCtx, x: number, y: number, z: number, yaw = 0)
 
 /** Old CRT television on a low cabinet; the cabinet top beside it is a surface. */
 export function tv(ctx: ChunkCtx, x: number, y: number, z: number, yaw = 0): Surface[] {
-  const f = new Frame(ctx, x, y, z, yaw);
-  const j = hrng(x, y, z, 14);
+  const f = new Frame(ctx, x, y, z, yaw, sig('tv'), VARIANTS);
+  const j = f.rng(14);
   const col = j.pick(WOOD);
   f.solidC(1.2, 0.45, 1.05);
   f.box('wood', 0, 0, 0, 1.2, 0.5, 0.45, col);
@@ -1099,8 +1169,8 @@ export function tv(ctx: ChunkCtx, x: number, y: number, z: number, yaw = 0): Sur
 
 /** Big valve radio cabinet. Top surface. */
 export function radio(ctx: ChunkCtx, x: number, y: number, z: number, yaw = 0): Surface[] {
-  const f = new Frame(ctx, x, y, z, yaw);
-  const j = hrng(x, y, z, 15);
+  const f = new Frame(ctx, x, y, z, yaw, sig('radio'), VARIANTS);
+  const j = f.rng(15);
   const col = j.pick(['#6a4a2e', '#5a3a22', '#7a5a3a']);
   f.solidC(0.7, 0.4, 0.95);
   f.box('wood', 0, 0.15, 0, 0.7, 0.8, 0.4, col);
@@ -1115,9 +1185,9 @@ export function radio(ctx: ChunkCtx, x: number, y: number, z: number, yaw = 0): 
 
 /** Standing lamp, shade askew. High/Medium only. */
 export function floorLamp(ctx: ChunkCtx, x: number, y: number, z: number): Surface[] {
-  const f = new Frame(ctx, x, y, z, 0);
+  const f = new Frame(ctx, x, y, z, 0, sig('floorLamp'), VARIANTS);
   if (!f.hi) return [];
-  const j = hrng(x, y, z, 16);
+  const j = f.rng(16);
   f.cyl('metal', 0, 0, 0, 0.15, 0.15, 0.03, 10, '#2a2a28');
   f.tube('metal', 0, 0.8, 0, 0.015, 1.55, '#3a3a36', 'y', 6);
   f.lathe('cloth', [[0.22, 0], [0.14, 0.26], [0.13, 0.27]], 0, 1.4, 0, j.pick(['#c8b890', '#a86a4a', '#d8d0b8']), 12, j.range(-0.25, 0.25));
@@ -1126,9 +1196,9 @@ export function floorLamp(ctx: ChunkCtx, x: number, y: number, z: number): Surfa
 
 /** Rug (flat, worn, sometimes rumpled). High/Medium only. */
 export function rug(ctx: ChunkCtx, x: number, y: number, z: number, yaw = 0, w = 2.0, d = 1.4): Surface[] {
-  const f = new Frame(ctx, x, y, z, yaw);
+  const f = new Frame(ctx, x, y, z, yaw, sig('rug', w, d), VARIANTS);
   if (!f.hi) return [];
-  const j = hrng(x, y, z, 17);
+  const j = f.rng(17);
   const col = j.pick(['#6a3a3a', '#3a4a6a', '#6a5a3a', '#4a3a4a', '#5a6a5a']);
   f.flat('cloth', 0, 0.006, 0, w, d, col);
   f.flat('cloth', 0, 0.008, 0, w * 0.75, d * 0.65, shade(col, 1.25));
@@ -1138,8 +1208,8 @@ export function rug(ctx: ChunkCtx, x: number, y: number, z: number, yaw = 0, w =
 
 /** One or a few cardboard boxes, some open. Tops are surfaces. */
 export function cardboard(ctx: ChunkCtx, x: number, y: number, z: number, yaw = 0, n = 1): Surface[] {
-  const f = new Frame(ctx, x, y, z, yaw);
-  const j = hrng(x, y, z, 18);
+  const f = new Frame(ctx, x, y, z, yaw, sig('cardboard', n), VARIANTS);
+  const j = f.rng(18);
   const out: Surface[] = [];
   let ly = 0;
   for (let k = 0; k < n; k++) {
@@ -1151,7 +1221,7 @@ export function cardboard(ctx: ChunkCtx, x: number, y: number, z: number, yaw = 
     const r = j.range(-0.25, 0.25);
     const col = j.pick(['#b09a70', '#a08a60', '#c0a878', '#9a8458']);
     f.box('prop', ox, ly, oz, w, h, d, col, r, { jitter: 0.12 });
-    if (f.hi && hrng(x, y + k, z, 405).chance(0.4)) {
+    if (f.hi && f.rng(405 + k).chance(0.4)) {
       for (const s of [-1, 1]) f.box('prop', ox + s * (w / 2 + 0.1) * Math.cos(r), ly + h - 0.02, oz - s * (w / 2 + 0.1) * Math.sin(r), 0.2, 0.015, d, shade(col, 0.9), r);
     } else if (f.hi) f.box('prop', ox, ly + h, oz, 0.05, 0.003, d + 0.01, '#c8b890', r);
     ly += h;
@@ -1163,9 +1233,9 @@ export function cardboard(ctx: ChunkCtx, x: number, y: number, z: number, yaw = 
 
 /** A heap of bin bags. High/Medium only. */
 export function trashBags(ctx: ChunkCtx, x: number, y: number, z: number, n = 3): Surface[] {
-  const f = new Frame(ctx, x, y, z, 0);
+  const f = new Frame(ctx, x, y, z, 0, sig('trashBags', n), VARIANTS);
   if (!f.hi) return [];
-  const j = hrng(x, y, z, 19);
+  const j = f.rng(19);
   for (let k = 0; k < n; k++) {
     const a = j.range(0, TAU),
       r = k ? j.range(0.25, 0.5) : 0;
@@ -1179,9 +1249,9 @@ export function trashBags(ctx: ChunkCtx, x: number, y: number, z: number, n = 3)
 
 /** Tyres: a stack, or one lying around. High/Medium only. */
 export function tyres(ctx: ChunkCtx, x: number, y: number, z: number, n = 1): Surface[] {
-  const f = new Frame(ctx, x, y, z, 0);
+  const f = new Frame(ctx, x, y, z, 0, sig('tyres', n), VARIANTS);
   if (!f.hi) return [];
-  const j = hrng(x, y, z, 20);
+  const j = f.rng(20);
   for (let k = 0; k < n; k++) f.ring('prop', j.range(-0.04, 0.04), 0.1 + k * 0.2, j.range(-0.04, 0.04), 0.27, 0.1, '#1a1a18', true, 12);
   if (n >= 2) f.solidC(0.74, 0.74, n * 0.2, 'cloth');
   return [];
@@ -1189,8 +1259,8 @@ export function tyres(ctx: ChunkCtx, x: number, y: number, z: number, n = 1): Su
 
 /** Wooden pallet; the deck is a surface. */
 export function pallet(ctx: ChunkCtx, x: number, y: number, z: number, yaw = 0, n = 1): Surface[] {
-  const f = new Frame(ctx, x, y, z, yaw);
-  const j = hrng(x, y, z, 21);
+  const f = new Frame(ctx, x, y, z, yaw, sig('pallet', n), VARIANTS);
+  const j = f.rng(21);
   const col = j.pick(['#a08a60', '#8a7450', '#9a8458']);
   const H = 0.105;
   for (let k = 0; k < n; k++) {
@@ -1209,8 +1279,8 @@ export function pallet(ctx: ChunkCtx, x: number, y: number, z: number, yaw = 0, 
 
 /** A wall of sandbags, `len` long along local X, `rows` high. */
 export function sandbags(ctx: ChunkCtx, x: number, y: number, z: number, yaw = 0, len = 2.4, rows = 3): Surface[] {
-  const f = new Frame(ctx, x, y, z, yaw);
-  const j = hrng(x, y, z, 22);
+  const f = new Frame(ctx, x, y, z, yaw, sig('sandbags', len, rows), VARIANTS);
+  const j = f.rng(22);
   const h = rows * 0.2;
   f.solidC(len, 0.5, h, 'cloth');
   if (!f.hi) {
@@ -1232,8 +1302,8 @@ export function sandbags(ctx: ChunkCtx, x: number, y: number, z: number, yaw = 0
 /** Oil drum (no loot). Lid is a surface. */
 export function drum(ctx: ChunkCtx, x: number, y: number, z: number, tipped = false): Surface[] {
   if (!tipped) return prop(ctx, 'barrel', x, y, z, hrng(x, y, z, 23).range(0, TAU)).concat([{ x, y: y + 0.9, z, w: 0.36, d: 0.36, yaw: 0 }]);
-  const f = new Frame(ctx, x, y, z, hrng(x, y, z, 24).range(0, TAU));
-  const col = hrng(x, y, z, 25).pick(DRUM_COLS);
+  const f = new Frame(ctx, x, y, z, hrng(x, y, z, 24).range(0, TAU), sig('drumDown'), VARIANTS);
+  const col = f.rng(25).pick(DRUM_COLS);
   f.tube('metal', 0, 0.3, 0, 0.3, 0.88, col, 'x', 12);
   if (f.hi) for (const s of [-0.15, 0.15]) f.tube('metal', s, 0.3, 0, 0.31, 0.03, shade(col, 0.8), 'x', 16, { open: true });
   f.solidC(0.88, 0.6, 0.6, 'metal');
@@ -1242,8 +1312,8 @@ export function drum(ctx: ChunkCtx, x: number, y: number, z: number, tipped = fa
 
 /** Cable reel (big wooden spool); its flat top is a surface (camp table). */
 export function cableReel(ctx: ChunkCtx, x: number, y: number, z: number): Surface[] {
-  const f = new Frame(ctx, x, y, z, 0);
-  const j = hrng(x, y, z, 26);
+  const f = new Frame(ctx, x, y, z, 0, sig('cableReel'), VARIANTS);
+  const j = f.rng(26);
   f.solidC(0.9, 0.9, 0.75);
   f.cyl('wood', 0, 0.7, 0, 0.5, 0.5, 0.05, 10, '#8a6a44');
   f.cyl('wood', 0, 0.05, 0, 0.32, 0.32, 0.65, 10, j.chance(0.5) ? '#2a2a28' : '#6a3a22');
@@ -1256,9 +1326,9 @@ export function cableReel(ctx: ChunkCtx, x: number, y: number, z: number): Surfa
 
 /** Traffic cone, maybe knocked over. High/Medium only. */
 export function cone(ctx: ChunkCtx, x: number, y: number, z: number): Surface[] {
-  const f = new Frame(ctx, x, y, z, hrng(x, y, z, 27).range(0, TAU));
+  const f = new Frame(ctx, x, y, z, hrng(x, y, z, 27).range(0, TAU), sig('cone'), VARIANTS);
   if (!f.hi) return [];
-  const down = hrng(x, y, z, 28).chance(0.3);
+  const down = f.rng(28).chance(0.3);
   if (down) {
     f.tube('prop', 0, 0.16, 0, 0.16, 0.6, '#d0582a', 'x', 10, { r2: 0.03 });
     f.box('prop', -0.32, 0, 0, 0.04, 0.34, 0.34, '#2a2a28');
@@ -1272,8 +1342,8 @@ export function cone(ctx: ChunkCtx, x: number, y: number, z: number): Surface[] 
 
 /** Sign on a post (street sign, warning triangle, faded notice). */
 export function sign(ctx: ChunkCtx, x: number, y: number, z: number, yaw = 0, kind: 'street' | 'warning' | 'notice' = 'street'): Surface[] {
-  const f = new Frame(ctx, x, y, z, yaw);
-  const j = hrng(x, y, z, 29);
+  const f = new Frame(ctx, x, y, z, yaw, sig('sign', kind), VARIANTS);
+  const j = f.rng(29);
   const tilt = j.range(-0.12, 0.12);
   f.solidC(0.12, 0.12, 2.4, 'metal');
   if (!f.hi) {
@@ -1299,8 +1369,8 @@ export function sign(ctx: ChunkCtx, x: number, y: number, z: number, yaw = 0, ki
 
 /** A fence panel `len` long: chain-link or planks. */
 export function fence(ctx: ChunkCtx, x: number, y: number, z: number, yaw = 0, len = 3.0, style: 'chain' | 'wood' | 'sheet' = 'chain'): Surface[] {
-  const f = new Frame(ctx, x, y, z, yaw);
-  const j = hrng(x, y, z, 30);
+  const f = new Frame(ctx, x, y, z, yaw, sig('fence', len, style), VARIANTS);
+  const j = f.rng(30);
   const h = 1.8;
   f.solidC(len, 0.1, h, style === 'wood' ? 'wood' : 'metal');
   if (style === 'sheet') {
@@ -1325,9 +1395,9 @@ export function fence(ctx: ChunkCtx, x: number, y: number, z: number, yaw = 0, l
 
 /** Bicycle, standing on its kickstand or dumped flat. High/Medium only. */
 export function bicycle(ctx: ChunkCtx, x: number, y: number, z: number, yaw = 0): Surface[] {
-  const j = hrng(x, y, z, 31);
+  const f = new Frame(ctx, x, y, z, yaw, sig('bicycle'), VARIANTS);
+  const j = f.rng(31);
   const down = j.chance(0.5);
-  const f = new Frame(ctx, x, y, z, yaw);
   if (!f.hi) return [];
   const col = j.pick(['#2a4a6a', '#7a2a2a', '#3a5a3a', '#6a6a6a', '#a07a2a']);
   if (down) {
@@ -1351,9 +1421,9 @@ export function bicycle(ctx: ChunkCtx, x: number, y: number, z: number, yaw = 0)
 
 /** Shopping trolley (wire basket), sometimes on its side. High/Medium only. */
 export function cart(ctx: ChunkCtx, x: number, y: number, z: number, yaw = 0): Surface[] {
-  const f = new Frame(ctx, x, y, z, yaw);
+  const f = new Frame(ctx, x, y, z, yaw, sig('cart'), VARIANTS);
   if (!f.hi) return [];
-  const j = hrng(x, y, z, 32);
+  const j = f.rng(32);
   const c = '#8a8e8a';
   const L = 0.85,
     W = 0.52;
@@ -1378,9 +1448,9 @@ export function cart(ctx: ChunkCtx, x: number, y: number, z: number, yaw = 0): S
 
 /** Pram with a hood, left behind. High/Medium only. */
 export function pram(ctx: ChunkCtx, x: number, y: number, z: number, yaw = 0): Surface[] {
-  const f = new Frame(ctx, x, y, z, yaw);
+  const f = new Frame(ctx, x, y, z, yaw, sig('pram'), VARIANTS);
   if (!f.hi) return [];
-  const j = hrng(x, y, z, 33);
+  const j = f.rng(33);
   const col = j.pick(['#2a3a5a', '#5a2a3a', '#3a4a3a', '#6a6a6a']);
   f.solidC(0.85, 0.55, 1.0, 'metal');
   f.rb('cloth', 0, 0.38, 0, 0.75, 0.32, 0.5, 0.12, col);
@@ -1393,9 +1463,9 @@ export function pram(ctx: ChunkCtx, x: number, y: number, z: number, yaw = 0): S
 
 /** Rubble pile: concrete chunks, bent rebar, a plank. Low collider on big piles. */
 export function rubble(ctx: ChunkCtx, x: number, y: number, z: number, r = 1.0, color = '#7a7a72'): Surface[] {
-  const f = new Frame(ctx, x, y, z, 0);
+  const f = new Frame(ctx, x, y, z, 0, sig('rubble', r, color), VARIANTS);
   if (!f.hi) return [];
-  const j = hrng(x, y, z, 34);
+  const j = f.rng(34);
   const n = Math.round(4 + r * 5);
   for (let k = 0; k < n; k++) {
     const a = j.range(0, TAU),
@@ -1411,8 +1481,8 @@ export function rubble(ctx: ChunkCtx, x: number, y: number, z: number, r = 1.0, 
 
 /** A pile of planks (salvage), stacked crosswise. Top is a surface. */
 export function planks(ctx: ChunkCtx, x: number, y: number, z: number, yaw = 0, layers = 3): Surface[] {
-  const f = new Frame(ctx, x, y, z, yaw);
-  const j = hrng(x, y, z, 35);
+  const f = new Frame(ctx, x, y, z, yaw, sig('planks', layers), VARIANTS);
+  const j = f.rng(35);
   if (!f.hi) {
     f.box('wood', 0, 0, 0, 2.0, layers * 0.05, 0.6, '#7a6a52');
     return [f.surf(0, layers * 0.05, 0, 1.4, 0.4)];
@@ -1425,27 +1495,27 @@ export function planks(ctx: ChunkCtx, x: number, y: number, z: number, yaw = 0, 
 
 /** Broken glass shards. High/Medium only. */
 export function glass(ctx: ChunkCtx, x: number, y: number, z: number, r = 0.6): Surface[] {
-  const f = new Frame(ctx, x, y, z, 0);
+  const f = new Frame(ctx, x, y, z, 0, sig('glass', r), VARIANTS);
   if (!f.hi) return [];
-  const j = hrng(x, y, z, 36);
+  const j = f.rng(36);
   for (let k = 0; k < 8; k++) f.flat('prop', j.range(-r, r), 0.004 + k * 0.0005, j.range(-r, r), j.range(0.04, 0.16), j.range(0.03, 0.12), j.pick(['#8aa0a8', '#6a8088', '#a8b8c0']), j.range(0, 3));
   return [];
 }
 
 /** Papers strewn on the floor. High/Medium only. */
 export function papers(ctx: ChunkCtx, x: number, y: number, z: number, r = 0.8, n = 7): Surface[] {
-  const f = new Frame(ctx, x, y, z, 0);
+  const f = new Frame(ctx, x, y, z, 0, sig('papers', r, n), VARIANTS);
   if (!f.hi) return [];
-  const j = hrng(x, y, z, 37);
+  const j = f.rng(37);
   for (let k = 0; k < n; k++) f.flat('prop', j.range(-r, r), 0.003 + k * 0.0006, j.range(-r, r), 0.21, 0.29, j.pick(['#e8e4d8', '#d8d0b8', '#c8c0a8', '#e0d8c8']), j.range(0, 3));
   return [];
 }
 
 /** A fallen ceiling panel with dangling wires. High/Medium only. */
 export function ceilingPanel(ctx: ChunkCtx, x: number, y: number, z: number, ceil = 3.2): Surface[] {
-  const f = new Frame(ctx, x, y, z, hrng(x, y, z, 38).range(0, TAU));
+  const f = new Frame(ctx, x, y, z, hrng(x, y, z, 38).range(0, TAU), sig('ceilingPanel', ceil), VARIANTS);
   if (!f.hi) return [];
-  const j = hrng(x, y, z, 39);
+  const j = f.rng(39);
   f.box('prop', 0, 0, 0, 1.2, 0.02, 0.6, '#c8c4b8', 0);
   f.box('prop', 0.3, 0.02, 0.25, 0.6, 0.02, 0.6, '#b8b4a8', 0.7);
   for (let k = 0; k < 2; k++) f.tube('prop', j.range(-0.4, 0.4), ceil - 0.5, j.range(-0.3, 0.3), 0.008, 1.0, '#1a1a1a', 'y', 4, { tilt: j.range(-0.3, 0.3) });
@@ -1455,8 +1525,8 @@ export function ceilingPanel(ctx: ChunkCtx, x: number, y: number, z: number, cei
 
 /** A pipe run along local X at height h, with brackets and a valve wheel. */
 export function pipeRun(ctx: ChunkCtx, x: number, y: number, z: number, yaw = 0, len = 3.0, h = 2.4, n = 2): Surface[] {
-  const f = new Frame(ctx, x, y, z, yaw);
-  const j = hrng(x, y, z, 40);
+  const f = new Frame(ctx, x, y, z, yaw, sig('pipeRun', len, h, n), VARIANTS);
+  const j = f.rng(40);
   for (let k = 0; k < n; k++) {
     const r = j.range(0.05, 0.12);
     f.tube('metal', 0, h - k * 0.32, 0, r, len, j.pick(['#5a5e5a', '#6a5a4a', '#4a5a5a', '#7a4a32']), 'x', 10);
@@ -1471,8 +1541,8 @@ export function pipeRun(ctx: ChunkCtx, x: number, y: number, z: number, yaw = 0,
 
 /** A pup tent of patched canvas. Collider on its body. */
 export function tent(ctx: ChunkCtx, x: number, y: number, z: number, yaw = 0, color?: string): Surface[] {
-  const f = new Frame(ctx, x, y, z, yaw);
-  const j = hrng(x, y, z, 42);
+  const f = new Frame(ctx, x, y, z, yaw, sig('tent', color), VARIANTS);
+  const j = f.rng(42);
   const col = color ?? j.pick(['#5b7a3a', '#2f6f7a', '#a0522d', '#8a7a4a', '#6a6a58']);
   // Ridge along local Z; open end towards +Z.
   f.solidC(1.9, 2.0, 1.3, 'cloth', 0, -0.1);
@@ -1487,8 +1557,8 @@ export function tent(ctx: ChunkCtx, x: number, y: number, z: number, yaw = 0, co
 
 /** Sleeping bag / bedroll, rolled or spread. High/Medium; on Low a flat box. */
 export function bedroll(ctx: ChunkCtx, x: number, y: number, z: number, yaw = 0): Surface[] {
-  const f = new Frame(ctx, x, y, z, yaw);
-  const j = hrng(x, y, z, 44);
+  const f = new Frame(ctx, x, y, z, yaw, sig('bedroll'), VARIANTS);
+  const j = f.rng(44);
   const col = j.pick(['#5a5a6a', '#6a4a3a', '#3a4a5a', '#4a5a3a', '#7a6a3a']);
   if (!f.hi) {
     f.box('cloth', 0, 0, 0, 0.8, 0.08, 1.9, col);
@@ -1507,8 +1577,8 @@ export function bedroll(ctx: ChunkCtx, x: number, y: number, z: number, yaw = 0)
 
 /** Campfire: stone ring, logs, glowing embers, a light; optional tripod pot. */
 export function campfire(ctx: ChunkCtx, x: number, y: number, z: number, lit = true, pot = false): Surface[] {
-  const f = new Frame(ctx, x, y, z, hrng(x, y, z, 45).range(0, TAU));
-  const j = hrng(x, y, z, 46);
+  const f = new Frame(ctx, x, y, z, hrng(x, y, z, 45).range(0, TAU), sig('campfire', lit, pot), VARIANTS);
+  const j = f.rng(46);
   if (lit && f.on) ctx.light({ x, y: y + 0.8, z, color: '#ff8a3a', intensity: 4, distance: 9, flicker: true });
   if (lit) f.cyl('glowWarm', 0, 0, 0, 0.28, 0.06, 0.18, 6, '#ffb070');
   if (!f.hi) {
@@ -1535,8 +1605,8 @@ export function campfire(ctx: ChunkCtx, x: number, y: number, z: number, lit = t
 
 /** A washing line between two posts with clothes on it. */
 export function laundry(ctx: ChunkCtx, x: number, y: number, z: number, yaw = 0, len = 4.0): Surface[] {
-  const f = new Frame(ctx, x, y, z, yaw);
-  const j = hrng(x, y, z, 47);
+  const f = new Frame(ctx, x, y, z, yaw, sig('laundry', len), VARIANTS);
+  const j = f.rng(47);
   for (const s of [-1, 1]) {
     f.box('wood', s * len / 2, 0, 0, 0.08, 1.9, 0.08, '#5b4330');
     f.solidC(0.12, 0.12, 1.9, 'wood', s * len / 2, 0);
@@ -1555,8 +1625,8 @@ export function laundry(ctx: ChunkCtx, x: number, y: number, z: number, yaw = 0,
 
 /** Planter box or kelp pot. Pot is High/Medium; box always (with surface rim). */
 export function planterPot(ctx: ChunkCtx, x: number, y: number, z: number, kind: 'pot' | 'box' | 'bucket' = 'pot'): Surface[] {
-  const f = new Frame(ctx, x, y, z, hrng(x, y, z, 48).range(0, TAU));
-  const j = hrng(x, y, z, 49);
+  const f = new Frame(ctx, x, y, z, hrng(x, y, z, 48).range(0, TAU), sig('planterPot', kind), VARIANTS);
+  const j = f.rng(49);
   const green = j.pick(['#3c5a2a', '#4a6a30', '#5a7a3a', '#3a6a4a']);
   if (kind === 'box') {
     f.solidC(1.4, 0.6, 0.5);
@@ -1578,8 +1648,8 @@ export function planterPot(ctx: ChunkCtx, x: number, y: number, z: number, kind:
 
 /** An open crate of goods (fish, produce, scrap, bottles). Decorative fill on High/Medium. */
 export function goodsCrate(ctx: ChunkCtx, x: number, y: number, z: number, yaw = 0, goods: 'fish' | 'produce' | 'scrap' | 'bottles' = 'produce'): Surface[] {
-  const f = new Frame(ctx, x, y, z, yaw);
-  const j = hrng(x, y, z, 50);
+  const f = new Frame(ctx, x, y, z, yaw, sig('goodsCrate', goods), VARIANTS);
+  const j = f.rng(50);
   f.solidC(0.7, 0.5, 0.35);
   f.box('wood', 0, 0, 0, 0.7, 0.3, 0.5, j.pick(CRATE_WOOD), 0, { jitter: 0.15 });
   if (!f.hi) return [];
@@ -1598,9 +1668,9 @@ export function goodsCrate(ctx: ChunkCtx, x: number, y: number, z: number, yaw =
 
 /** A heap of fishing net with floats. High/Medium only. */
 export function netHeap(ctx: ChunkCtx, x: number, y: number, z: number): Surface[] {
-  const f = new Frame(ctx, x, y, z, hrng(x, y, z, 51).range(0, TAU));
+  const f = new Frame(ctx, x, y, z, hrng(x, y, z, 51).range(0, TAU), sig('netHeap'), VARIANTS);
   if (!f.hi) return [];
-  const j = hrng(x, y, z, 52);
+  const j = f.rng(52);
   f.sph('cloth', 0, 0.05, 0, 0.6, '#3a4a3a', [1.3, 0.35, 1], 10, 0.2);
   f.sph('cloth', 0.3, 0.12, 0.2, 0.35, '#4a4a38', [1.2, 0.4, 1], 8, 0.2);
   for (let k = 0; k < 6; k++) f.sph('prop', j.range(-0.6, 0.6), 0.12, j.range(-0.4, 0.4), 0.06, j.pick(['#d0582a', '#e8e4d8', '#d8b030']), [1.4, 1, 1], 6);
@@ -1609,9 +1679,9 @@ export function netHeap(ctx: ChunkCtx, x: number, y: number, z: number): Surface
 
 /** Mooring buoy / fender. */
 export function buoyProp(ctx: ChunkCtx, x: number, y: number, z: number): Surface[] {
-  const f = new Frame(ctx, x, y, z, hrng(x, y, z, 53).range(0, TAU));
+  const f = new Frame(ctx, x, y, z, hrng(x, y, z, 53).range(0, TAU), sig('buoyProp'), VARIANTS);
   if (!f.hi) return [];
-  const j = hrng(x, y, z, 54);
+  const j = f.rng(54);
   const col = j.pick(['#c03a2a', '#e8e4d8', '#d8b030', '#d0582a']);
   f.sph('prop', 0, 0.28, 0, 0.3, col, [1, 0.95, 1], 12);
   f.ring('metal', 0, 0.6, 0, 0.06, 0.015, '#4a4a46', false, 8);
@@ -1620,7 +1690,7 @@ export function buoyProp(ctx: ChunkCtx, x: number, y: number, z: number): Surfac
 
 /** Water cooler with a half-empty bottle. High/Medium only. */
 export function waterCooler(ctx: ChunkCtx, x: number, y: number, z: number, yaw = 0): Surface[] {
-  const f = new Frame(ctx, x, y, z, yaw);
+  const f = new Frame(ctx, x, y, z, yaw, sig('waterCooler'));
   if (!f.hi) return [];
   f.box('metal', 0, 0, 0, 0.32, 1.0, 0.32, '#d8d8d0');
   f.box('prop', 0, 0.6, 0.161, 0.2, 0.12, 0.01, '#2a2a2a');
@@ -1631,8 +1701,8 @@ export function waterCooler(ctx: ChunkCtx, x: number, y: number, z: number, yaw 
 
 /** Metro ticket machine with a dead (or barely lit) screen. */
 export function ticketMachine(ctx: ChunkCtx, x: number, y: number, z: number, yaw = 0): Surface[] {
-  const f = new Frame(ctx, x, y, z, yaw);
-  const j = hrng(x, y, z, 55);
+  const f = new Frame(ctx, x, y, z, yaw, sig('ticketMachine'), VARIANTS);
+  const j = f.rng(55);
   f.solidC(0.7, 0.5, 1.7, 'metal');
   f.box('metal', 0, 0, 0, 0.7, 1.7, 0.5, '#3a5a6a', 0, { bevel: 0.04 });
   if (!f.hi) return [];
@@ -1646,9 +1716,9 @@ export function ticketMachine(ctx: ChunkCtx, x: number, y: number, z: number, ya
 
 /** A poster / notice flat on a wall (the wall face is local z = 0). High/Medium only. */
 export function poster(ctx: ChunkCtx, x: number, y: number, z: number, yaw = 0, h = 1.4): Surface[] {
-  const f = new Frame(ctx, x, y, z, yaw);
+  const f = new Frame(ctx, x, y, z, yaw, sig('poster', h), VARIANTS);
   if (!f.hi) return [];
-  const j = hrng(x, y, z, 56);
+  const j = f.rng(56);
   const w = j.range(0.45, 0.8),
     ph = w * 1.4;
   f.plate('prop', 0, h, 0.01, w, ph, j.pick(['#c8b890', '#a8c0c8', '#d8a888', '#b8c8a0', '#e0d8c8']));
@@ -1659,8 +1729,8 @@ export function poster(ctx: ChunkCtx, x: number, y: number, z: number, yaw = 0, 
 
 /** Heavy workbench with a vice and a pegboard. Top is a surface. */
 export function workbench(ctx: ChunkCtx, x: number, y: number, z: number, yaw = 0, w = 2.0): Surface[] {
-  const f = new Frame(ctx, x, y, z, yaw);
-  const j = hrng(x, y, z, 57);
+  const f = new Frame(ctx, x, y, z, yaw, sig('workbench', w), VARIANTS);
+  const j = f.rng(57);
   f.solidC(w, 0.8, 0.95);
   f.box('wood', 0, 0.88, 0, w, 0.07, 0.8, '#6b4a2e', 0, { jitter: 0.12 });
   if (!f.hi) {
@@ -1681,7 +1751,7 @@ export function workbench(ctx: ChunkCtx, x: number, y: number, z: number, yaw = 
 
 /** Rack of improvised rifles and harpoons (decor geometry). */
 export function weaponRack(ctx: ChunkCtx, x: number, y: number, z: number, yaw = 0): Surface[] {
-  const f = new Frame(ctx, x, y, z, yaw);
+  const f = new Frame(ctx, x, y, z, yaw, sig('weaponRack'), VARIANTS);
   f.solidC(1.4, 0.4, 1.4);
   f.box('wood', 0, 0, -0.1, 1.4, 0.1, 0.35, '#5b4330');
   if (!f.hi) {
@@ -1690,7 +1760,7 @@ export function weaponRack(ctx: ChunkCtx, x: number, y: number, z: number, yaw =
   }
   f.box('wood', 0, 1.15, -0.15, 1.4, 0.08, 0.12, '#5b4330');
   for (const s of [-1, 1]) f.box('wood', s * 0.66, 0, -0.15, 0.08, 1.3, 0.08, '#4a3622');
-  const j = hrng(x, y, z, 58);
+  const j = f.rng(58);
   for (let k = 0; k < 5; k++) {
     if (!j.chance(0.75)) continue;
     const lx = -0.5 + k * 0.25;
@@ -1702,8 +1772,8 @@ export function weaponRack(ctx: ChunkCtx, x: number, y: number, z: number, yaw =
 
 /** Control console with screens and buttons (labs, subs, Konsortiet). Surface on the front ledge. */
 export function controlConsole(ctx: ChunkCtx, x: number, y: number, z: number, yaw = 0, w = 1.6, clean = false): Surface[] {
-  const f = new Frame(ctx, x, y, z, yaw);
-  const j = hrng(x, y, z, 59);
+  const f = new Frame(ctx, x, y, z, yaw, sig('controlConsole', w, clean), VARIANTS);
+  const j = f.rng(59);
   const col = clean ? '#e6eaec' : j.pick(['#5a6264', '#4a5a5a', '#6a6a60']);
   f.solidC(w, 0.7, 1.2, 'metal');
   f.box('metal', 0, 0, -0.05, w, 0.8, 0.6, col);
@@ -1722,7 +1792,7 @@ export function controlConsole(ctx: ChunkCtx, x: number, y: number, z: number, y
 /** Chart table: a table with a sea chart, dividers and a lamp. */
 export function chartTable(ctx: ChunkCtx, x: number, y: number, z: number, yaw = 0): Surface[] {
   const s = table(ctx, x, y, z, yaw, 1.6, 1.0, 0.9, 'wood');
-  const f = new Frame(ctx, x, y, z, yaw);
+  const f = new Frame(ctx, x, y, z, yaw, sig('chartTop'));
   if (f.hi) {
     f.flat('prop', 0, 0.902, 0, 1.2, 0.8, '#d8d0b0', 0.05);
     f.flat('prop', 0.1, 0.904, 0.05, 0.5, 0.35, '#8ab0b8', 0.2);
@@ -1733,8 +1803,8 @@ export function chartTable(ctx: ChunkCtx, x: number, y: number, z: number, yaw =
 
 /** Cluster of candles (glowing) on a puddle of wax. High/Medium; one glow nub on Low. */
 export function candles(ctx: ChunkCtx, x: number, y: number, z: number, n = 5, r = 0.25): Surface[] {
-  const f = new Frame(ctx, x, y, z, 0);
-  const j = hrng(x, y, z, 60);
+  const f = new Frame(ctx, x, y, z, 0, sig('candles', n, r), VARIANTS);
+  const j = f.rng(60);
   if (!f.hi) {
     f.cyl('glowWarm', 0, 0, 0, 0.05, 0.05, 0.2, 4, '#fff');
     return [];
@@ -1752,9 +1822,9 @@ export function candles(ctx: ChunkCtx, x: number, y: number, z: number, n = 5, r
 
 /** Offering pile: shells, bones, kelp. High/Medium only. */
 export function offerings(ctx: ChunkCtx, x: number, y: number, z: number, r = 0.4): Surface[] {
-  const f = new Frame(ctx, x, y, z, 0);
+  const f = new Frame(ctx, x, y, z, 0, sig('offerings', r), VARIANTS);
   if (!f.hi) return [];
-  const j = hrng(x, y, z, 61);
+  const j = f.rng(61);
   for (let k = 0; k < 10; k++) {
     const a = j.range(0, TAU),
       d = j.range(0, r);
@@ -1767,8 +1837,8 @@ export function offerings(ctx: ChunkCtx, x: number, y: number, z: number, r = 0.
 
 /** Lab bench (white, with glassware and a fume hood or rack). Top is a surface. */
 export function labBench(ctx: ChunkCtx, x: number, y: number, z: number, yaw = 0, w = 2.0): Surface[] {
-  const f = new Frame(ctx, x, y, z, yaw);
-  const j = hrng(x, y, z, 62);
+  const f = new Frame(ctx, x, y, z, yaw, sig('labBench', w), VARIANTS);
+  const j = f.rng(62);
   f.solidC(w, 0.75, 0.92, 'metal');
   f.box('metal', 0, 0, 0, w, 0.88, 0.72, '#c8d0d4', 0, { jitter: 0.05 });
   f.box('metal', 0, 0.88, 0, w + 0.04, 0.04, 0.76, '#2a3236');
@@ -1787,7 +1857,7 @@ export function labBench(ctx: ChunkCtx, x: number, y: number, z: number, yaw = 0
 
 /** Specimen tank (glowing cylinder) – lab / Konsortiet. */
 export function tankProp(ctx: ChunkCtx, x: number, y: number, z: number, color = '#6fa'): Surface[] {
-  const f = new Frame(ctx, x, y, z, 0);
+  const f = new Frame(ctx, x, y, z, 0, sig('tankProp', color));
   f.solidC(1.3, 1.3, 2.5, 'metal');
   f.cyl('metal', 0, 0, 0, 0.65, 0.65, 0.3, 12, '#6a7276');
   f.cyl('glowCyan', 0, 0.3, 0, 0.55, 0.55, 1.9, 12, color, false);
@@ -1813,9 +1883,9 @@ export function crateStack(ctx: ChunkCtx, x: number, y: number, z: number, yaw =
 
 /** Ladder/steps-free litter: tin cans, a bottle, a rag – purely decorative scraps. High/Medium only. */
 export function litter(ctx: ChunkCtx, x: number, y: number, z: number, r = 0.8, n = 5): Surface[] {
-  const f = new Frame(ctx, x, y, z, 0);
+  const f = new Frame(ctx, x, y, z, 0, sig('litter', r, n), VARIANTS);
   if (!f.hi) return [];
-  const j = hrng(x, y, z, 64);
+  const j = f.rng(64);
   for (let k = 0; k < n; k++) {
     const lx = j.range(-r, r),
       lz = j.range(-r, r);
@@ -1830,8 +1900,8 @@ export function litter(ctx: ChunkCtx, x: number, y: number, z: number, r = 0.8, 
 
 /** Solar panels on frames, some smashed, cables everywhere. */
 export function solarRack(ctx: ChunkCtx, x: number, y: number, z: number, yaw = 0, broken = true): Surface[] {
-  const f = new Frame(ctx, x, y, z, yaw);
-  const j = hrng(x, y, z, 65);
+  const f = new Frame(ctx, x, y, z, yaw, sig('solarRack', broken), VARIANTS);
+  const j = f.rng(65);
   f.solidC(2.4, 1.4, 1.2, 'metal');
   if (!f.hi) {
     f.box('metal', 0, 0.6, 0, 2.4, 0.06, 1.3, '#1d2a3a');
@@ -1857,8 +1927,8 @@ export function solarRack(ctx: ChunkCtx, x: number, y: number, z: number, yaw = 
 
 /** Rain catcher: a tarp funnel on a frame over a barrel. */
 export function rainCatcher(ctx: ChunkCtx, x: number, y: number, z: number, yaw = 0): Surface[] {
-  const f = new Frame(ctx, x, y, z, yaw);
-  const j = hrng(x, y, z, 66);
+  const f = new Frame(ctx, x, y, z, yaw, sig('rainCatcher'), VARIANTS);
+  const j = f.rng(66);
   prop(ctx, 'barrel', x, y, z, yaw);
   if (!f.hi) return [];
   for (const [a, b] of [[-0.8, -0.8], [0.8, -0.8], [-0.8, 0.8], [0.8, 0.8]] as const) f.tube('wood', a, 0.8, b, 0.03, 1.6, '#5b4330', 'y', 5);
@@ -1870,8 +1940,8 @@ export function rainCatcher(ctx: ChunkCtx, x: number, y: number, z: number, yaw 
 
 /** Drop the floor-level scrap items in a heap: decorative junk heap with scrap shapes. */
 export function junkHeap(ctx: ChunkCtx, x: number, y: number, z: number, r = 1.5): Surface[] {
-  const f = new Frame(ctx, x, y, z, 0);
-  const j = hrng(x, y, z, 67);
+  const f = new Frame(ctx, x, y, z, 0, sig('junkHeap', r), VARIANTS);
+  const j = f.rng(67);
   f.solidC(r * 1.2, r * 1.2, 0.5, 'metal');
   if (!f.hi) {
     f.box('metal', 0, 0, 0, r * 1.2, 0.5, r * 1.2, '#5a4a3a', j.range(0, 1));

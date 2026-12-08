@@ -1,6 +1,9 @@
 /**
- * Shared materials, all physically based with procedural albedo, normal and
- * roughness maps (see pbr.ts); hue comes from vertex colours.
+ * Shared materials, all physically based. The city's surfaces (facades,
+ * concrete, asphalt, sheet metal, planks, steel) use photographed CC0 PBR
+ * sets once they have downloaded (surfaces.ts), sampled by box projection in
+ * metres; until then, and without assets, procedural albedo, normal and
+ * roughness maps (pbr.ts). Hue comes from vertex colours.
  *
  * Buildings use one facade material per style whose data texture encodes
  * R = wall albedo, G = window glass mask, B = lit-window mask. The glass is
@@ -12,6 +15,7 @@
 import * as THREE from 'three';
 import { Rng } from '../core/Rng';
 import { dataTexture, normalFromHeight, pbrSet, TileNoise, type SurfaceKind } from './pbr';
+import { bindSurface, setSurfaceDetail, surfaceUniforms, SURF_AO, SURF_COLOR, SURF_NORMAL, SURF_PARS, SURF_PUDDLE, SURF_ROUGH, type SurfaceSpec, type SurfaceUniforms } from './surfaces';
 
 export const sharedUniforms = {
   uNight: { value: 0 },
@@ -23,9 +27,10 @@ export const sharedUniforms = {
   uWaterY: { value: 0 },
 };
 
-/** Low quality: plain dark glass instead of interior-mapped rooms. */
+/** Low quality: plain dark glass instead of interior-mapped rooms, and no normal maps on the photographed surfaces. */
 let cheap = false;
 export function setMaterialDetail(high: boolean): void {
+  setSurfaceDetail(high);
   if (cheap === !high) return;
   cheap = !high;
   for (const m of facadeMats ?? []) {
@@ -118,7 +123,9 @@ function facadeTextures(variant: number): { data: THREE.Texture; normal: THREE.T
       data[i] = Math.max(0, Math.min(255, r));
       data[i + 1] = inWin ? 255 : 0;
       data[i + 2] = inWin && lit[fl * bays + bay] ? 255 : 0;
-      data[i + 3] = 255;
+      // Alpha: 0 on window frames, sills and floor slabs (they keep their relief
+      // and turn to cast stone when the photographed wall surface is on).
+      data[i + 3] = (nearWin && !inWin) || band ? 0 : 255;
       height[y * W + x] = h;
     }
   const tex = dataTexture(data, W, H, false);
@@ -127,17 +134,26 @@ function facadeTextures(variant: number): { data: THREE.Texture; normal: THREE.T
   return { data: tex, normal: nm };
 }
 
-function addWorldY(shader: THREE.WebGLProgramParametersWithUniforms, world = false): void {
+/**
+ * Varyings and shared uniforms for the stain/wet effects: world height,
+ * optionally world position and normal (`world`), and the object-space
+ * position and normal the photographed surfaces are projected with
+ * (`surf`: uniforms to bind).
+ */
+function addWorldY(shader: THREE.WebGLProgramParametersWithUniforms, world = false, surf: SurfaceUniforms | null = null): void {
+  const w = world ? '\nvarying vec3 vWorldPos;\nvarying vec3 vWorldN;' : '';
+  const sv = surf ? '\nvarying vec3 vSurfP;\nvarying vec3 vSurfN;' : '';
   shader.vertexShader = shader.vertexShader
-    .replace('#include <common>', `#include <common>\nvarying float vWorldY;${world ? '\nvarying vec3 vWorldPos;\nvarying vec3 vWorldN;' : ''}`)
+    .replace('#include <common>', `#include <common>\nvarying float vWorldY;${w}${sv}`)
     .replace(
       '#include <worldpos_vertex>',
-      `#include <worldpos_vertex>\nvWorldY = (modelMatrix * vec4(transformed, 1.0)).y;${world ? '\nvWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;\nvWorldN = normalize(mat3(modelMatrix) * objectNormal);' : ''}`,
+      `#include <worldpos_vertex>\nvWorldY = (modelMatrix * vec4(transformed, 1.0)).y;${world ? '\nvWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;\nvWorldN = normalize(mat3(modelMatrix) * objectNormal);' : ''}${surf ? '\nvSurfP = transformed;\nvSurfN = objectNormal;' : ''}`,
     );
   shader.fragmentShader = shader.fragmentShader.replace(
     '#include <common>',
-    `#include <common>\nvarying float vWorldY;${world ? '\nvarying vec3 vWorldPos;\nvarying vec3 vWorldN;' : ''}\nuniform float uNight;\nuniform float uStainTop;\nuniform float uWet;\nuniform float uWaterY;`,
+    `#include <common>\nvarying float vWorldY;${w}${sv}\nuniform float uNight;\nuniform float uStainTop;\nuniform float uWet;\nuniform float uWaterY;${surf ? SURF_PARS : ''}`,
   );
+  if (surf) Object.assign(shader.uniforms, surf);
   shader.uniforms.uNight = sharedUniforms.uNight;
   shader.uniforms.uStainTop = sharedUniforms.uStainTop;
   shader.uniforms.uWet = sharedUniforms.uWet;
@@ -155,6 +171,9 @@ const STAIN = /* glsl */ `
 const WET_ROUGH = /* glsl */ `
   roughnessFactor = mix(roughnessFactor, 0.16, wet * 0.8);
 `;
+
+/** Wall surface per facade style: rendered plaster, brick, concrete spandrels, painted sheet that rusts through. */
+const FACADE_SURFACE: SurfaceSpec[] = [{ main: 'plaster' }, { main: 'brick' }, { main: 'concrete' }, { main: 'corrugated', second: { name: 'rust', blend: 'patches' } }];
 
 let facadeMats: THREE.MeshStandardMaterial[] | null = null;
 export function facadeMaterials(): THREE.MeshStandardMaterial[] {
@@ -220,8 +239,7 @@ export function facadeMaterials(): THREE.MeshStandardMaterial[] {
           vec4 fac = texture2D(map, vMapUv);
           float glass = smoothstep(0.35, 0.65, fac.g);
           float lit = fac.b;
-          diffuseColor.rgb *= mix(vec3(0.45 + 0.55 * fac.r / 0.8), vec3(0.03, 0.035, 0.04), glass);
-          ${STAIN}
+          float frame = 1.0 - fac.a;
           vec3 interior = vec3(0.0);
           #ifndef CHEAP
           if (glass > 0.01) {
@@ -236,7 +254,44 @@ export function facadeMaterials(): THREE.MeshStandardMaterial[] {
           #endif
         `,
         )
-        .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.06, glass);\n${WET_ROUGH}`)
+        .replace(
+          '#include <color_fragment>',
+          /* glsl */ `#include <color_fragment>
+          #ifdef WORLD_SURF
+            ${SURF_COLOR}
+            // Frames, sills and slabs in cast stone; the glass stays dark.
+            float sVl = dot(vColor.rgb, vec3(0.2126, 0.7152, 0.0722));
+            vec3 frameCol = vec3(0.5, 0.49, 0.46) * (0.7 + 0.5 * sVl) * (0.8 + 0.4 * sMacro);
+            diffuseColor.rgb = mix(diffuseColor.rgb, frameCol, frame * 0.85);
+            // Rain grime runs down from each sill.
+            vec2 gCell = vec2(vMapUv.x * BAYS, vMapUv.y * 8.0);
+            vec2 gF = fract(gCell);
+            float gX = smoothstep(WIN_X0 - 0.02, WIN_X0 + 0.06, gF.x) * smoothstep(WIN_X1 + 0.02, WIN_X1 - 0.06, gF.x);
+            float grime = gX * smoothstep(0.0, WIN_Y0, gF.y) * step(gF.y, WIN_Y0) * (0.5 + 0.5 * texture2D(tMacro, vec2(gCell.x * 3.1, gCell.y * 0.07)).r);
+            diffuseColor.rgb *= 1.0 - grime * 0.35 * (1.0 - frame);
+            sOrm.r = mix(sOrm.r, 1.0, glass);
+            diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.03, 0.035, 0.04), glass);
+          #else
+            diffuseColor.rgb *= mix(vec3(0.45 + 0.55 * fac.r / 0.8), vec3(0.03, 0.035, 0.04), glass);
+          #endif
+          ${STAIN}`,
+        )
+        .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>\n${SURF_ROUGH}\nroughnessFactor = mix(roughnessFactor, 0.06, glass);\nmetalnessFactor *= 1.0 - glass;\n${WET_ROUGH}`)
+        .replace(
+          '#include <normal_fragment_maps>',
+          /* glsl */ `
+          #ifdef WORLD_SURF
+            ${SURF_NORMAL}
+            // Frames keep the facade's own relief; glass is flat.
+            vec3 facMapN = texture2D(normalMap, vNormalMapUv).xyz * 2.0 - 1.0;
+            facMapN.xy *= normalScale;
+            vec3 facN = normalize(tbn * facMapN);
+            normal = normalize(mix(sNormal, facN, max(frame, glass)));
+          #else
+            #include <normal_fragment_maps>
+          #endif`,
+        )
+        .replace('#include <aomap_fragment>', `#include <aomap_fragment>\n${SURF_AO}`)
         .replace(
           '#include <emissivemap_fragment>',
           /* glsl */ `
@@ -248,10 +303,12 @@ export function facadeMaterials(): THREE.MeshStandardMaterial[] {
           #endif
         `,
         );
-      addWorldY(shader, true);
+      addWorldY(shader, true, su);
     };
     m.customProgramCacheKey = () => `facade${v}${cheap ? 'c' : ''}`;
     m.name = `facade${v}`;
+    const su = surfaceUniforms(FACADE_SURFACE[v]!);
+    bindSurface(m, FACADE_SURFACE[v]!, su, true);
     return m;
   });
   return facadeMats;
@@ -271,24 +328,33 @@ function maps(kind: SurfaceKind, repeat = 1): { map: THREE.Texture; normalMap: T
   return { map: r(s.map), normalMap: r(s.normalMap), roughnessMap: r(s.roughnessMap) };
 }
 
-/** Cached material; `stain` adds the tide-line algae stain and wetness (static city
- * geometry only – floating and moving things ride the tide, so a world-height stain would be wrong). */
-function stained(key: string, make: () => THREE.MeshStandardMaterial, stain = true): THREE.MeshStandardMaterial {
+/**
+ * Cached material; `stain` adds the tide-line algae stain and wetness (static city
+ * geometry only – floating and moving things ride the tide, so a world-height stain would be wrong).
+ * `surf` puts a photographed surface on it once the set has downloaded (surfaces.ts).
+ */
+function stained(key: string, make: () => THREE.MeshStandardMaterial, stain = true, surf: SurfaceSpec | null = null): THREE.MeshStandardMaterial {
   const hit = cache.get(key);
   if (hit) return hit as THREE.MeshStandardMaterial;
   const m = make();
   m.name = key;
-  if (!stain) {
+  if (!stain && !surf) {
     cache.set(key, m);
     return m;
   }
+  const su = surf ? surfaceUniforms(surf) : null;
   m.onBeforeCompile = (shader) => {
-    addWorldY(shader);
+    addWorldY(shader, false, su);
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <color_fragment>', `#include <color_fragment>\n${STAIN}`)
-      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>\n${WET_ROUGH}`);
+      .replace('#include <color_fragment>', `#include <color_fragment>\n${su ? SURF_COLOR : ''}\n${stain ? STAIN : ''}`)
+      .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>\n${su ? SURF_ROUGH : ''}\n${stain ? WET_ROUGH : ''}\n${su && stain ? `#define SURF_WET\n${SURF_PUDDLE}` : ''}`);
+    if (su)
+      shader.fragmentShader = shader.fragmentShader
+        .replace('#include <normal_fragment_maps>', `#ifdef WORLD_SURF\n${SURF_NORMAL}\nnormal = sNormal;\n#else\n#include <normal_fragment_maps>\n#endif`)
+        .replace('#include <aomap_fragment>', `#include <aomap_fragment>\n${SURF_AO}`);
   };
   m.customProgramCacheKey = () => key;
+  if (surf && su) bindSurface(m, surf, su);
   cache.set(key, m);
   return m;
 }
@@ -296,13 +362,15 @@ function stained(key: string, make: () => THREE.MeshStandardMaterial, stain = tr
 const std = (kind: SurfaceKind, o: THREE.MeshStandardMaterialParameters, repeat = 1, normal = 1) => new THREE.MeshStandardMaterial({ ...maps(kind, repeat), normalScale: new THREE.Vector2(normal, normal), vertexColors: true, ...o });
 
 /** Concrete (roofs, streets, piers). */
-export const concreteMaterial = () => stained('concrete', () => std('concrete', { roughness: 1 }));
+export const concreteMaterial = () => stained('concrete', () => std('concrete', { roughness: 1 }), true, { main: 'concrete' });
 /** Corrugated sheet metal (containers, sheds, roofs): ribs along U. */
-export const corrugatedMaterial = () => stained('corrugated', () => std('corrugated', { roughness: 1, metalness: 0.25 }));
-/** Streets and yards: worn paving with puddles. */
-export const groundMaterial = () => stained('ground', () => std('asphalt', { roughness: 1 }, 1, 1));
-export const woodMaterial = () => stained('wood', () => std('wood', { roughness: 1 }, 1, 1.2), false);
-export const metalMaterial = () => stained('metal', () => std('metal', { roughness: 1, metalness: 0.25 }));
+export const corrugatedMaterial = () => stained('corrugated', () => std('corrugated', { roughness: 1, metalness: 0.25 }), true, { main: 'corrugated', second: { name: 'rust', blend: 'patches' } });
+/** Streets and yards: cracked asphalt, silted over wherever the tide reaches. */
+export const groundMaterial = () => stained('ground', () => std('asphalt', { roughness: 1 }, 1, 1), true, { main: 'asphalt', second: { name: 'silt', blend: 'tide' } });
+/** Weathered planks (piers, decks, rafts). */
+export const woodMaterial = () => stained('wood', () => std('wood', { roughness: 1 }, 1, 1.2), false, { main: 'planks' });
+/** Rusty steel plate (beams, railings, hulls). */
+export const metalMaterial = () => stained('metal', () => std('metal', { roughness: 1, metalness: 0.25 }), true, { main: 'steel' });
 /** Vertex-coloured material for props and models; smooth geometry shades round, boxes stay crisp. */
 export const propMaterial = () => stained('prop', () => std('grain', { roughness: 1 }, 1, 0.6), false);
 /** Cloth/tarp, double-sided. */

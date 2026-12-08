@@ -20,6 +20,13 @@ export class Loop {
   private running = false;
   /** Smoothed frames per second, for the debug overlay and auto quality. */
   fps = 60;
+  /**
+   * Draw at most this many frames a second (0 = every animation frame).
+   * Without a cap a 120–144 Hz display makes the GPU do two to three times
+   * the work of 60 fps for little visible gain.
+   */
+  maxFps = 0;
+  private lastDraw = 0;
 
   constructor(
     private cb: LoopCallbacks,
@@ -36,6 +43,9 @@ export class Loop {
     const tick = (now: number) => {
       if (!this.running) return;
       this.raf = requestAnimationFrame(tick);
+      // Skip this vsync if the cap says it is too early (1 ms slack for timer jitter).
+      if (this.maxFps > 0 && now - this.lastDraw < 1000 / this.maxFps - 1) return;
+      this.lastDraw = now;
       this.frame(now);
     };
     this.raf = requestAnimationFrame(tick);

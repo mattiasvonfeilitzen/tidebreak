@@ -586,9 +586,27 @@ export function assignJob(s: GameStateData, id: string, job: SettlerJob, route?:
 const SPEC_OUTFIT: Record<SettlerSpec, string> = { technician: 'diver', farmer: 'farmer', guard: 'flottan', trader: 'broker', doctor: 'medic', smuggler: 'fisher' };
 
 /** A settler's look, from their seed and work clothes. */
-export function settlerLook(x: SettlerState): { skin: number; hair: number; hairColor: number; outfit: string; height: number } {
+export function settlerLook(x: SettlerState): { skin: number; hair: number; hairColor: number; outfit: string; height: number; body: 'm' | 'f' } {
   const r = new Rng(x.seed);
-  return { skin: r.int(0, 4), hair: r.int(0, 3), hairColor: r.int(0, 5), outfit: SPEC_OUTFIT[x.spec], height: 0.92 + r.next() * 0.14 };
+  const look = { skin: r.int(0, 4), hair: r.int(0, 3), hairColor: r.int(0, 5), outfit: SPEC_OUTFIT[x.spec], height: 0.92 + r.next() * 0.14 };
+  // Drawn last so the earlier looks stay what they were. The body follows the
+  // first name when it is clearly female or male, else the seed decides.
+  const seeded: 'm' | 'f' = r.next() < 0.5 ? 'f' : 'm';
+  return { ...look, body: nameBody(x.name) ?? seeded };
+}
+
+/** Female names in the mixed tail of the name list (after the 30 female and 30 male names). */
+const FEMALE_TAIL = new Set(['Bodil', 'Eira', 'Freja', 'Idun', 'Linnéa', 'Noomi', 'Ingrid', 'Majvor', 'Runa']);
+const MALE_TAIL = new Set(['Alrik', 'Dag', 'Rasmus', 'Ebbe', 'Sixten', 'Tore', 'Gösta']);
+
+/** 'f' / 'm' when a settler's first name says so, null for neutral or unknown names. */
+export function nameBody(name: string): 'm' | 'f' | null {
+  const fn = name.split(' ')[0] ?? '';
+  if (FEMALE_TAIL.has(fn)) return 'f';
+  if (MALE_TAIL.has(fn)) return 'm';
+  const i = settlementsText.names.first.indexOf(fn);
+  if (i < 0 || i >= 60) return null;
+  return i < 30 ? 'f' : 'm';
 }
 
 /** Difficulty of talking a quarrel down (Charisma check). */

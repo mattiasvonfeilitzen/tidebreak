@@ -78,13 +78,17 @@ const deskSet =
   (c, x, y, z, yaw) => {
     const [tx, tz] = W(x, z, yaw, 0, -0.35);
     const s = K.table(c, tx, y, tz, yaw, 1.4, 0.7, 0.76, style);
-    const f = new Frame(c, tx, y, tz, yaw);
     const j = hrng(x, y, z, 501);
-    if (f.hi && j.chance(0.6)) {
-      const mx = j.range(-0.35, 0.35);
-      f.box('prop', mx, 0.76, -0.2, 0.2, 0.03, 0.16, '#2a2c2e');
-      f.box('prop', mx, 0.79, -0.22, 0.04, 0.16, 0.04, '#2a2c2e');
-      f.box('prop', mx, 0.9, -0.2, 0.52, 0.32, 0.04, '#1e2022', j.range(-0.1, 0.1));
+    if (hrng(x, y, z, 512).chance(0.6)) {
+      // A dead monitor on the desk (a prototype of its own; four looks).
+      const f = new Frame(c, tx, y, tz, yaw, K.sig('deskMonitor'), K.VARIANTS);
+      const m = f.rng(501);
+      if (f.hi) {
+        const mx = m.range(-0.35, 0.35);
+        f.box('prop', mx, 0.76, -0.2, 0.2, 0.03, 0.16, '#2a2c2e');
+        f.box('prop', mx, 0.79, -0.22, 0.04, 0.16, 0.04, '#2a2c2e');
+        f.box('prop', mx, 0.9, -0.2, 0.52, 0.32, 0.04, '#1e2022', m.range(-0.1, 0.1));
+      }
     }
     const [cx, cz] = W(x, z, yaw, j.range(-0.3, 0.3), 0.3);
     K.chair(c, cx, y, cz, yaw + Math.PI + j.range(-0.6, 0.6), style === 'wood' ? 'office' : 'plastic', j.chance(0.15));
@@ -118,8 +122,8 @@ const drums: Draw = (c, x, y, z, yaw) => {
 };
 
 const coffin: Draw = (c, x, y, z, yaw) => {
-  const f = new Frame(c, x, y, z, yaw);
-  const j = hrng(x, y, z, 504);
+  const f = new Frame(c, x, y, z, yaw, K.sig('coffin'), K.VARIANTS);
+  const j = f.rng(504);
   f.solidC(0.75, 2.0, 0.6);
   f.box('wood', 0, 0, 0, 0.7, 0.5, 1.95, '#2a1e18', j.range(-0.05, 0.05), { jitter: 0.1 });
   if (f.hi) {
@@ -130,7 +134,7 @@ const coffin: Draw = (c, x, y, z, yaw) => {
 };
 
 const whiteCrate: Draw = (c, x, y, z, yaw) => {
-  const f = new Frame(c, x, y, z, yaw);
+  const f = new Frame(c, x, y, z, yaw, K.sig('whiteCrate'));
   f.solidC(1.6, 1.1, 1.1, 'metal');
   f.box('metal', 0, 0, 0, 1.6, 1.1, 1.1, '#e6eaec');
   f.box('glowCyan', 0, 0.5, 0.555, 1.5, 0.06, 0.01, '#bff', 0, { bevel: 0 });
@@ -139,8 +143,8 @@ const whiteCrate: Draw = (c, x, y, z, yaw) => {
 };
 
 const seatRow: Draw = (c, x, y, z, yaw) => {
-  const f = new Frame(c, x, y, z, yaw);
-  const j = hrng(x, y, z, 505);
+  const f = new Frame(c, x, y, z, yaw, K.sig('seatRow'), K.VARIANTS);
+  const j = f.rng(505);
   const col = j.pick(['#4a5a6a', '#5a4a4a', '#4a5a4a']);
   f.solidC(2.4, 0.75, 0.5, 'cloth');
   for (let k = -1; k <= 1; k++) {
@@ -157,8 +161,8 @@ const seatRow: Draw = (c, x, y, z, yaw) => {
 };
 
 const kelpClump: Draw = (c, x, y, z) => {
-  const f = new Frame(c, x, y, z, 0);
-  const j = hrng(x, y, z, 506);
+  const f = new Frame(c, x, y, z, 0, K.sig('kelpClump'), K.VARIANTS);
+  const j = f.rng(506);
   if (!f.hi) {
     f.box('cloth', 0, 0, 0, 0.15, 1.4, 0.4, '#3c5a2a', 0.5);
     return [];
@@ -168,7 +172,7 @@ const kelpClump: Draw = (c, x, y, z) => {
 };
 
 const fireBarrel: Draw = (c, x, y, z) => {
-  const f = new Frame(c, x, y, z, 0);
+  const f = new Frame(c, x, y, z, 0, K.sig('fireBarrel'));
   f.solidC(0.62, 0.62, 0.9, 'metal');
   f.cyl('metal', 0, 0, 0, 0.32, 0.32, 0.9, 10, '#3a2a22');
   f.cyl('glowWarm', 0, 0.85, 0, 0.27, 0.05, 0.35, 6, '#fff');
@@ -177,7 +181,7 @@ const fireBarrel: Draw = (c, x, y, z) => {
 };
 
 const pumpCore: Draw = (c, x, y, z, _yaw, sp) => {
-  const f = new Frame(c, x, y, z, 0);
+  const f = new Frame(c, x, y, z, 0, K.sig('pumpCore', sp.ceil));
   c.cyl('metal', x, y, z, 1.4, 1.4, 2.4, 14, '#4a5a5a');
   f.cyl('metal', 0, 2.4, 0, 0.4, 0.4, Math.min(1.2, sp.ceil - 2.4), 10, '#5a6a6a');
   if (f.hi) {
@@ -189,7 +193,7 @@ const pumpCore: Draw = (c, x, y, z, _yaw, sp) => {
 };
 
 const pillars: Draw = (c, x, y, z, yaw, sp) => {
-  const f = new Frame(c, x, y, z, yaw);
+  const f = new Frame(c, x, y, z, yaw, K.sig('pillarGlow'));
   for (const s of [-1, 1]) {
     const [px, pz] = W(x, z, yaw, s * 2.5, 0);
     c.box('concrete', px, y, pz, 0.7, sp.ceil, 0.7, { color: '#9a968a' });
@@ -201,7 +205,7 @@ const pillars: Draw = (c, x, y, z, yaw, sp) => {
 };
 
 const altar: Draw = (c, x, y, z, yaw) => {
-  const f = new Frame(c, x, y, z, yaw);
+  const f = new Frame(c, x, y, z, yaw, K.sig('altar'));
   f.solidC(1.6, 1.0, 0.9, 'concrete');
   f.box('concrete', 0, 0, 0, 1.6, 0.9, 1.0, '#2a2a28', 0, { jitter: 0.15 });
   if (f.hi) f.box('cloth', 0, 0.9, 0, 1.0, 0.01, 1.04, '#5a1a1a');
@@ -212,7 +216,7 @@ const altar: Draw = (c, x, y, z, yaw) => {
 };
 
 const consortium: Draw = (c, x, y, z, yaw) => {
-  const f = new Frame(c, x, y, z, yaw);
+  const f = new Frame(c, x, y, z, yaw, K.sig('consortiumGlow'));
   for (const s of [-1, 1]) c.box('metal', f.wx(s * 1.2, 0), y, f.wz(s * 1.2, 0), 0.3, 2.6, 0.3, { color: '#e6eaec' });
   f.box('glowCyan', 0, 2.6, 0, 2.7, 0.2, 0.3, '#fff', 0, { bevel: 0 });
   return K.controlConsole(c, x, y, z, yaw, 1.4, true);

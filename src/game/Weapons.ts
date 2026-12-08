@@ -9,6 +9,8 @@ import * as THREE from 'three';
 import type { DamageType, ThrownInfo, WeaponDef } from '../data/types';
 import { WEAPON, ITEM, MOD, LEGENDARY } from '../data';
 import { VIEWMODELS, muzzleFlash, attachMods, fistsViewModel, type ViewModel } from '../render/models/weapons';
+import { weaponViewModel, weaponPartsReady } from '../render/weapons';
+import { assets } from '../render/assets';
 import { effectiveWeapon, derive } from './stats';
 import { equipWeaponId, equippedStack } from './equipment';
 import type { Input } from '../input/Input';
@@ -160,6 +162,10 @@ export class WeaponSystem {
     this.flash.scale.setScalar(1);
     this.vm.muzzle.add(this.flash);
     this.applyLayers();
+    // The kitbashed weapons replace the procedural fallback once the part library has loaded.
+    assets.onLoaded(() => {
+      if (this.vmKey !== 'fists' && !this.vmKey.endsWith('|k') && weaponPartsReady()) this.syncFromState();
+    });
   }
 
   get state(): GameStateData {
@@ -204,7 +210,7 @@ export class WeaponSystem {
     const visuals = Object.values(st!.mods ?? {})
       .map((m) => MOD.get(m)?.visual)
       .filter((v): v is string => !!v);
-    this.setWeapon(eff, `${base.id}|${visuals.sort().join(',')}`, visuals);
+    this.setWeapon(eff, `${base.id}|${visuals.sort().join(',')}|${weaponPartsReady() ? 'k' : 'p'}`, visuals, base.base ? base.id : null);
     // Removing a magazine mod can leave too many rounds loaded: return them.
     if (eff.ammo && this.mag > eff.magazine) {
       const extra = this.mag - eff.magazine;
@@ -236,16 +242,24 @@ export class WeaponSystem {
     if (!this.state.equipped.weapon) this.equipItem(itemId);
   }
 
-  private setWeapon(def: PlayerWeapon, key: string, visuals: string[]): void {
+  private setWeapon(def: PlayerWeapon, key: string, visuals: string[], unique: string | null = null): void {
     this.current = def;
     this.melee = def.mode === 'melee';
     if (key === this.vmKey) return;
     this.vmKey = key;
-    this.holder.remove(this.vm.group);
-    this.vm = def === FISTS ? fistsModel() : (VIEWMODELS[def.model] ?? fistsModel)();
-    if (visuals.length) attachMods(this.vm, visuals);
+    const old = this.vm;
+    this.holder.remove(old.group);
+    // Kitbashed from scanned parts when the library is loaded; the procedural model otherwise.
+    const kit = def === FISTS ? null : weaponViewModel(def.model, visuals, unique);
+    if (kit) this.vm = kit;
+    else {
+      this.vm = def === FISTS ? fistsModel() : (VIEWMODELS[def.model] ?? fistsModel)();
+      if (visuals.length) attachMods(this.vm, visuals);
+    }
     this.holder.add(this.vm.group);
     this.vm.muzzle.add(this.flash);
+    // Each build owns its geometry (materials are shared).
+    old.group.traverse((o) => (o as THREE.Mesh).geometry?.dispose());
     this.applyLayers();
     this.reloadT = 0;
     if (this.state.equipped.mags[def.id] === undefined) this.state.equipped.mags[def.id] = 0;
@@ -810,7 +824,7 @@ export class WeaponSystem {
       hipY = -0.2,
       hipZ = -0.42;
     const adsX = 0,
-      adsY = -0.115,
+      adsY = -(this.vm.sight ?? 0.115),
       adsZ = -0.32;
     const bob = Math.sin(p.bobPhase * 2) * 0.012 * p.bobAmp * (1 - ads * 0.8);
     const bobX = Math.cos(p.bobPhase) * 0.016 * p.bobAmp * (1 - ads * 0.8);
@@ -835,6 +849,11 @@ export class WeaponSystem {
         g.position.x -= s * 0.15;
       }
     }
+    // Slide / bolt kicks back on a shot; the magazine drops out and back in during a reload.
+    const slide = this.vm.extra?.slide;
+    if (slide?.userData.rest) slide.position.z = (slide.userData.rest as THREE.Vector3).z + Math.max(0, this.flashT) * 0.4;
+    const magPart = this.vm.extra?.mag;
+    if (magPart?.userData.rest) magPart.position.y = (magPart.userData.rest as THREE.Vector3).y - rl * 0.09;
     // Harpoon: hide the spear while empty
     const spear = this.vm.extra?.spear;
     if (spear) spear.visible = this.mag > 0 || this.reloadT > 0.4;

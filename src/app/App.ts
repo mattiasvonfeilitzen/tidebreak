@@ -23,6 +23,8 @@ import { audio } from '../audio/AudioEngine';
 import { setLocale, t } from '../i18n';
 import { h, button, clear, toast, uiHooks } from '../ui/dom';
 import { mainMenu, slotsScreen, settingsScreen, creditsScreen, LoadingScreen, pauseMenu, nextPaint } from '../ui/menus';
+import { assets } from '../render/assets';
+import { zoneAt } from '../world/City';
 
 type Screen = 'menu' | 'loading' | 'playing' | 'paused';
 
@@ -56,6 +58,9 @@ export class App {
     if (isTouchDevice()) this.input.setDevice('touch');
     this.gamepad = new GamepadPoller(this.input);
     this.renderer = new Renderer(canvas, this.settings.data.quality);
+    // Textures and models: the core group starts downloading behind the menu.
+    assets.init(this.renderer.gl, this.settings.data.quality === 'low' ? 'lo' : 'hi');
+    void assets.loadGroup('core');
     this.touch = new TouchControls(this.ui, this.input, this.settings.data.touchLayout, (l) => this.settings.set('touchLayout', l));
     this.loop = new Loop({ update: (dt) => this.update(dt), render: (_a, fdt) => this.render(fdt) });
     uiHooks.click = () => audio.uiClick();
@@ -138,6 +143,10 @@ export class App {
   }
 
   private render(frameDt: number): void {
+    // Menus, pause and world-freezing panels need no more than 30 fps.
+    const cap = this.settings.data.fpsCap;
+    const idle = this.screen !== 'playing' || !!this.game?.worldFrozen;
+    this.loop.maxFps = idle ? (cap > 0 ? Math.min(cap, 30) : 30) : cap;
     if (this.game) {
       this.game.render(this.screen === 'paused' ? 0 : frameDt);
       this.game.hud?.setFps(this.settings.data.showFps ? this.loop.fps : null);
@@ -149,6 +158,11 @@ export class App {
     this.overlay?.remove();
     this.overlay = el;
     if (el && !el.isConnected) this.ui.appendChild(el);
+  }
+
+  /** Asset loader (debugging and the e2e test). */
+  get assets(): typeof assets {
+    return assets;
   }
 
   async showMainMenu(): Promise<void> {
@@ -259,6 +273,10 @@ export class App {
     await nextPaint();
     this.game?.dispose();
     this.game = null;
+    // Core assets plus the starting zone (usually already loaded behind the menu).
+    const zone = zoneAt(state.player.pos[0], state.player.pos[2]);
+    await assets.loadGroup('core', (f) => loading.progress(0.1 + f * 0.25));
+    if (zone) await assets.loadGroup(zone.id, (f) => loading.progress(0.35 + f * 0.15));
     loading.progress(0.5);
     await nextPaint();
     this.game = new Game(this.renderer, this.input, state, this.settings.data, this.ui);
